@@ -86,6 +86,21 @@ filesystem permissions.
   `~/.local/share/rex` are files any process running as you can read. Known gap: the
   socket, state directories and files currently get their modes from your
   umask, not from rex. Tightening this is planned.
+- **Agents you run that drive rex (`rex hook pre-tool-use`).** An agent
+  you start outside rex can use the CLI with your rights. The optional
+  PreToolUse hook makes Claude Code ask you before such an agent ends or
+  deletes sessions, writes to a session outside its `-own` fleet, or
+  answers a session that shows a permission prompt, and refuses daemon,
+  setup, trust and settings commands. It decides from the Bash command
+  line it is shown. A literal rex call in that line that the hook passes
+  although its rules say ask or deny is in scope. With `-strict` it asks for
+  every command it cannot read. A line that rex or
+  the shell reads differently from the hook (flag values, repeated flags,
+  launchers, shells, patterns) is in scope. A rex call it cannot see is
+  not: a script file run by a line that does not mention rex, a command
+  name set in an earlier command, another language's process call, or a
+  tool other than Bash. It is a guard
+  against mistakes, not a sandbox.
 - **Transcripts and state on disk.** Every session's full terminal output is
   written to `~/.local/share/rex/sessions/<id>/transcript.log`, next to its
   `meta.json`. Logs go to `~/.local/state/rex/`. Agents may print secrets,

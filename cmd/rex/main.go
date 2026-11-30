@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/tristanbietsch/rex/internal/surface/cli/core"
+	"github.com/tristanbietsch/rex/internal/surface/cli/hook"
 	"github.com/tristanbietsch/rex/internal/surface/cli/inspect"
 	"github.com/tristanbietsch/rex/internal/surface/cli/lifecycle"
 	"github.com/tristanbietsch/rex/internal/surface/cli/loopcli"
@@ -192,6 +193,8 @@ func run(args []string) error {
 		return workspace.RunWs(args[1:])
 	case "here":
 		return workspace.RunHere(args[1:])
+	case "hook":
+		return hook.RunHook(args[1:])
 	default:
 		return unknownCommand(args[0])
 	}

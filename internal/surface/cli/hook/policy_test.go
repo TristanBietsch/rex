@@ -1,0 +1,373 @@
+package hook
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/tristanbietsch/rex/internal/wire/protocol"
+)
+
+// board is the daemon snapshot the policy tests resolve selectors against.
+// ab12 and cd34 belong to the caller (fleet mgr-demo); 4cba and 4cbb do not.
+var board = []protocol.SessionSummary{
+	{ID: "ab12f780-561d-4432-826a-30a311eac23d", ShortID: "ab12", Slug: "mgr-fix-tests", Fleet: "mgr-demo", State: protocol.StateNeedsInput, WaitReason: protocol.WaitReview},
+	{ID: "cd34f780-561d-4432-826a-30a311eac23d", ShortID: "cd34", Slug: "mgr-needs-perm", Fleet: "mgr-demo", State: protocol.StateNeedsInput, WaitReason: protocol.WaitInput},
+	{ID: "4cbac700-13ae-4a83-9097-92db4e76fae0", ShortID: "4cba", Slug: "cc.opus.ob-effort-high", State: protocol.StateNeedsInput, WaitReason: protocol.WaitReview},
+	{ID: "4cbbc700-13ae-4a83-9097-92db4e76fae0", ShortID: "4cbb", Slug: "other-user-session", Fleet: "team", State: protocol.StateWorking},
+}
+
+func policy(own string) Policy {
+	return Policy{Own: own, Sessions: func() ([]protocol.SessionSummary, error) { return board, nil }}
+}
+
+func TestPolicy_CheckBash(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		want Decision
+	}{
+		// Read-only rex calls and commands that only mention rex pass.
+		{"rex ls", Pass},
+		{"rex ls -o json | jq .", Pass},
+		{"rex status; rex log ab12 -n 50", Pass},
+		{"rex -o json ls", Pass},
+		{"rex wait 4cba -until needs_input -timeout 10m", Pass},
+		{"rex export 4cba -o txt | tail -40", Pass},
+		{"rex daemon status", Pass},
+		{"rex trust -ls", Pass},
+		{"rex config get max_concurrent_sessions", Pass},
+		{"rex loop ls", Pass},
+		{"rex fleet ls", Pass},
+		{"rex prune -dry-run", Pass},
+		{"rex --help", Pass},
+		{"rex rm -h", Pass},
+		{"cd ~/dev/rex && go build ./...", Pass},
+		{"grep -rn rex README.md", Pass},
+		{"cat > notes.md <<'EOF'\nrex rm ab12 -force\nEOF", Pass},
+		{"echo 'rex rm ab12 -force'", Pass},
+		// Spawning: only into the caller's fleet, never with -trust.
+		{"rex new -tool claude -model haiku -fleet mgr-t -- hi", Pass},
+		{"rex new -tool claude -model haiku -fleet=mgr-t -cwd /tmp -- hi", Pass},
+		{"rex new -tool claude -model haiku --fleet mgr-t < brief.txt", Pass},
+		{"rex new -tool claude -model haiku < brief.txt", Deny},
+		{"rex new -tool claude -fleet team -- hi", Deny},
+		{`rex new -tool claude -fleet "$F" -- hi`, Deny},
+		{"rex new -tool claude -fleet mgr-t -trust -- hi", Deny},
+		// Ending or deleting sessions always asks, mine or not.
+		{"rex rm ab12 -force", Ask},
+		{"rex prune -yes", Ask},
+		{"ls; rex prune -yes", Ask},
+		{"rex done ab12", Ask},
+		{"rex retire ab12", Ask},
+		{"rex complete ab12", Ask},
+		{"rex archive ab12", Ask},
+		{"rex undo ab12 -turns 1 -yes", Ask},
+		{"rex --agent rm ab12 -force", Ask},
+		{"REX_AGENT=1 rex rm ab12 -force", Ask},
+		{"/Users/x/.local/bin/rex rm ab12 -force", Ask},
+		{"echo ab12 | xargs rex rm -force", Ask},
+		{`bash -c "rex rm ab12 -force"`, Ask},
+		{`sh -c 'rex ls && rex rm ab12 -force'`, Ask},
+		{`eval "rex rm ab12 -force"`, Ask},
+		{"x=$(rex rm ab12 -force)", Ask},
+		{"x=`rex rm ab12 -force`", Ask},
+		{"for i in ab12; do rex rm $i -force; done", Ask},
+		{"f() { rex rm \"$1\" -force; }; f ab12", Ask},
+		{"nohup env FOO=1 rex rm ab12 -force &", Ask},
+		{"timeout 10 rex rm ab12 -force", Ask},
+		{"find . -name x -exec rex rm {} -force \\;", Ask},
+		// Steering: pass on the caller's sessions, ask on anyone else's,
+		// ask on a session that shows a prompt or question.
+		{"rex reply ab12 -- run the tests again", Pass},
+		{"rex reply mgr-fix-tests -- hi", Pass},
+		{"rex reply ab12f780-561d-4432-826a-30a311eac23d -- hi", Pass},
+		{"printf 'more\\n' | rex send ab12", Pass},
+		{"rex name ab12 -- better name", Pass},
+		{"rex name -clear ab12", Ask}, // a flag before the selector could take it as its value
+		{"rex fleet set ab12 mgr-other", Pass},
+		{"rex undone ab12", Pass},
+		{"rex reply cd34 -- 1", Ask},
+		{"rex send cd34", Ask},
+		{"rex reply 4cba -- yes", Ask},
+		{"rex send 4cba", Ask},
+		{"rex reply 4cb -- yes", Ask},
+		{"rex reply zzzz -- hi", Ask},
+		{"rex reply $ID -- hi", Ask},
+		{"rex reply -socket /tmp/other.sock ab12 -- hi", Ask},
+		{"rex reply", Ask},
+		{"rex resume 4cba", Ask},
+		{"rex name 4cba x", Ask},
+		{"rex rename 4cba mine-now", Ask},
+		{"rex fleet set 4cba mgr-mine-now", Ask},
+		{"rex fleet unset 4cbb", Ask},
+		{"rex frobnicate", Ask},
+		{"$REX rm ab12", Pass}, // the guard cannot see through a variable command name
+		// Daemon, setup, trust, settings, loops and interactive commands: deny.
+		{"rex", Deny},
+		{"rex attach ab12", Deny},
+		{"rex here", Deny},
+		{"rex daemon stop", Deny},
+		{"rex daemon restart", Deny},
+		{"rex daemon", Deny},
+		{"rex reload", Deny},
+		{"rex update", Deny},
+		{"rex upgrade", Deny},
+		{"rex uninstall", Deny},
+		{"rex setup -yes", Deny},
+		{"rex trust -rm /tmp", Deny},
+		{"rex trust ~/dev/api", Deny},
+		{"rex config set skip_permissions true", Deny},
+		{"rex loop start fix", Deny},
+		{"rex onboard", Deny},
+		{"rex-daemon -socket /tmp/x.sock", Deny},
+		{"/usr/local/bin/rex-daemon", Deny},
+		{"pkill -f rex-daemon", Deny},
+		{"killall rex", Deny},
+		// The strictest decision across a compound command wins.
+		{"rex ls && rex daemon stop && rex rm ab12 -force", Deny},
+		{"rex reply ab12 -- ok; rex rm ab12 -force", Ask},
+		// A command that does not parse but names rex asks.
+		{"rex reply ab12 -- 'oops", Ask},
+		{"echo 'oops", Pass},
+	}
+	p := policy("mgr-")
+	for _, tc := range cases {
+		if got := p.CheckBash(tc.cmd); got.Decision != tc.want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.want)
+		}
+	}
+}
+
+// Without -own every session counts as the caller's: steering passes unless
+// the session shows a prompt, and new needs no fleet.
+func TestPolicy_NoOwner(t *testing.T) {
+	p := policy("")
+	for cmd, want := range map[string]Decision{
+		"rex reply 4cba -- yes":          Pass,
+		"rex reply cd34 -- 1":            Ask,
+		"rex new -tool claude -- hi":     Pass,
+		"rex new -trust -- hi":           Deny,
+		"rex rm 4cba -force":             Ask,
+		"rex daemon stop":                Deny,
+		"rex fleet set 4cba mgr-x":       Pass,
+		"echo hi | xargs rex reply 4cba": Ask,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// When the daemon cannot be asked, steering fails closed; commands that need
+// no lookup still decide.
+func TestPolicy_SessionsUnavailable(t *testing.T) {
+	calls := 0
+	p := Policy{Own: "mgr-", Sessions: func() ([]protocol.SessionSummary, error) {
+		calls++
+		return nil, errors.New("daemon down")
+	}}
+	if got := p.CheckBash("rex reply ab12 -- hi; rex send ab12"); got.Decision != Ask {
+		t.Fatalf("reply with daemon down = %v, want ask", got.Decision)
+	}
+	if calls != 1 {
+		t.Errorf("Sessions called %d times, want 1", calls)
+	}
+	if got := p.CheckBash("rex ls"); got.Decision != Pass {
+		t.Errorf("ls with daemon down = %v, want pass", got.Decision)
+	}
+}
+
+func TestPolicy_ReasonsNameTheCall(t *testing.T) {
+	got := policy("mgr-").CheckBash("rex reply 4cba -- yes")
+	if len(got.Reasons) != 1 || !strings.Contains(got.Reasons[0], "4cba") || !strings.Contains(got.Reasons[0], "cc.opus.ob-effort-high") {
+		t.Fatalf("reasons = %q", got.Reasons)
+	}
+}
+
+func TestPolicy_DeeplyNestedShellAsks(t *testing.T) {
+	cmd := `bash -c "bash -c \"bash -c 'bash -c \\\"rex ls\\\"'\""`
+	if got := policy("mgr-").CheckBash(cmd); got.Decision != Ask {
+		t.Fatalf("nested = %v %q, want ask", got.Decision, got.Reasons)
+	}
+}
+
+// Command lines that read differently to the guard and to rex or the shell
+// must not pass: each of these was a bypass of an earlier version.
+func TestPolicy_NoParserDifferential(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		want Decision
+	}{
+		// rex new is parsed with rex's own flag set: arity, duplicates, bools.
+		{"rex new -tool claude -name -h -- x", Deny},
+		{"rex new -tool claude -name -fleet mgr-x -- hi", Deny},
+		{"rex new -tool claude -fleet mgr-x -fleet other -- hi", Deny},
+		{"rex new -tool claude -fleet other -fleet mgr-x -- hi", Pass},
+		{"rex new -tool claude -fleet mgr-x -trust=false -- hi", Pass},
+		{"rex new -tool claude -fleet mgr-x -trust=1 -- hi", Deny},
+		{"rex new -tool claude -fleet mgr-x -bogus -- hi", Deny},
+		{"rex new -tool claude -fleet mgr-x hello -fleet team", Deny},
+		{"rex new -h", Pass},
+		// Read-only flags count only when true.
+		{"rex update -check=false", Deny},
+		{"rex uninstall -dry-run=false", Deny},
+		{"rex prune -dry-run=false", Ask},
+		// The selector must come first; -socket anywhere asks.
+		{"rex reply -raw 4cba -- yes", Ask},
+		{"rex reply ab12 --socket=/tmp/other.sock -- hi", Ask},
+		{"rex fleet set -o json 4cba mgr-x", Ask},
+		// Launchers reach shells, eval and kill commands too.
+		{`env bash -c "rex rm ab12 -force"`, Ask},
+		{`nohup sh -c 'rex daemon stop'`, Deny},
+		{"sudo pkill -f rex-daemon", Deny},
+		{"env eval rex rm ab12 -force", Ask},
+		{`xargs -I{} sh -c 'rex reply {} -- hi'`, Ask},
+		// A shell reading a script, stdin or a heredoc cannot be checked.
+		{"echo 'rex rm ab12 -force' | sh", Ask},
+		{"bash <<'EOF'\nrex daemon stop\nEOF", Ask},
+		{`bash <<< "rex rm ab12 -force"`, Ask},
+		{"source ./rex-cleanup.sh", Ask},
+		{". ./rex-cleanup.sh", Ask},
+		{"bash ./build.sh", Pass},
+		// A command name built at run time.
+		{"re? rm ab12 -force", Ask},
+		{"{rex,} daemon stop", Ask},
+		{"/usr/local/bin/r*x ls", Ask},
+		{"REX=rex; $REX rm ab12 -force", Ask},
+		{"$EDITOR notes.md", Pass},
+	}
+	p := policy("mgr-")
+	for _, tc := range cases {
+		if got := p.CheckBash(tc.cmd); got.Decision != tc.want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.want)
+		}
+	}
+}
+
+// Launchers that take a whole command line as one argument (script -c,
+// env -S, ssh, watch) have that line read too.
+func TestPolicy_LauncherCommandStrings(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`script -q -c "rex rm ab12 -force" /dev/null`: Ask,
+		`env -S "rex daemon stop"`:                    Deny,
+		`ssh host 'rex rm ab12 -force'`:               Ask,
+		`watch -n 5 'rex daemon stop'`:                Deny,
+		`ssh host 'cd /srv && rex ls'`:                Ask, // ssh re-splits its string
+		`ssh host uptime`:                             Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Strict asks for any code the guard cannot read, whether or not the line
+// mentions rex; the default asks only when it does.
+func TestPolicy_Strict(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{"bash ./build.sh", Ask, Pass},
+		{"echo hi | sh", Ask, Pass},
+		{"source ~/.zshrc", Ask, Pass},
+		{"$EDITOR notes.md", Ask, Pass},
+		{"x=r; ${x}ex rm ab12 -force", Ask, Pass},
+		{`bash -c "$CMD"`, Ask, Pass},
+		{"ls -la && go test ./...", Pass, Pass},
+		{"rex ls", Pass, Pass},
+		{"rex rm ab12 -force", Ask, Ask},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}
+
+// fleet's subcommand must come first: a flag before it could leave the
+// guard resolving the subcommand word as the selector.
+func TestPolicy_FleetSubcommandFirst(t *testing.T) {
+	sessions := append([]protocol.SessionSummary{
+		{ID: "5e7f0000-0000-4000-8000-000000000000", ShortID: "5e7f", Slug: "set", Fleet: "mgr-demo", State: protocol.StateNeedsInput, WaitReason: protocol.WaitReview},
+	}, board...)
+	p := Policy{Own: "mgr-", Sessions: func() ([]protocol.SessionSummary, error) { return sessions, nil }}
+	for cmd, want := range map[string]Decision{
+		"rex fleet --agent set 4cba mgr-x": Ask,
+		"rex fleet -o json set ab12 mgr-x": Ask,
+		"rex fleet set ab12 mgr-x":         Pass,
+		"rex fleet set 4cba mgr-x":         Ask,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Launchers that hand their arguments to a shell as one string (ssh, watch,
+// script, parallel, flock -c, env -S, su) re-split them, so a rex word in
+// their arguments asks at least, and both readings count.
+func TestPolicy_ShellStringLaunchers(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`ssh host bash -c "'rex rm ab12 -force'"`:     Ask,
+		`env -S 'rex rm ab12 -force' rex ls`:          Ask,
+		`parallel 'rex rm {} -force' ::: ab12`:        Ask,
+		`flock /tmp/l -c 'rex daemon stop'`:           Deny,
+		`ssh host rex daemon stop`:                    Deny,
+		`watch rex status`:                            Ask,
+		`su -c 'rex rm ab12 -force' me`:               Ask,
+		`timeout 10 rex wait ab12 -until needs_input`: Pass,
+		`env FOO=1 rex ls`:                            Pass,
+		`nohup rex wait ab12 -until needs_input &`:    Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// A shell-string launcher's arguments are read again joined, the way the
+// shell that receives them sees them: escapes and quotes are undone, and
+// the command may start after the launcher's own options and host.
+func TestPolicy_ShellStringJoined(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`ssh host "r\ex rm ab12 -force"`:             Ask,
+		`env -iS 'rex daemon stop'`:                  Deny,
+		`ssh -p 22 host 'bash -c "rex daemon stop"'`: Deny,
+		`ssh host 'r\e\x daemon stop'`:               Deny,
+		`watch -n 5 "re""x daemon stop"`:             Deny,
+		`env -iS 'rex ls'`:                           Ask, // -S in a cluster
+		`ssh host ls`:                                Pass,
+		`ssh -p 22 host 'tail -f /var/log/app.log'`:  Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// GNU env accepts any unique prefix of a long option, so --split and --s
+// mean --split-string.
+func TestPolicy_EnvSplitStringAbbreviations(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`env --split 'rex ls'`:            Ask,
+		`env --s='rex ls'`:                Ask,
+		`env --split-string='rex ls'`:     Ask,
+		`env --unset=FOO rex ls`:          Pass,
+		`env --ignore-environment rex ls`: Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
