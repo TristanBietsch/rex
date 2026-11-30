@@ -253,7 +253,7 @@ func TestPolicy_LauncherCommandStrings(t *testing.T) {
 		`env -S "rex daemon stop"`:                    Deny,
 		`ssh host 'rex rm ab12 -force'`:               Ask,
 		`watch -n 5 'rex daemon stop'`:                Deny,
-		`ssh host 'cd /srv && rex ls'`:                Pass,
+		`ssh host 'cd /srv && rex ls'`:                Ask, // ssh re-splits its string
 		`ssh host uptime`:                             Pass,
 	} {
 		if got := p.CheckBash(cmd); got.Decision != want {
@@ -288,6 +288,48 @@ func TestPolicy_Strict(t *testing.T) {
 		}
 		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
 			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}
+
+// fleet's subcommand must come first: a flag before it could leave the
+// guard resolving the subcommand word as the selector.
+func TestPolicy_FleetSubcommandFirst(t *testing.T) {
+	sessions := append([]protocol.SessionSummary{
+		{ID: "5e7f0000-0000-4000-8000-000000000000", ShortID: "5e7f", Slug: "set", Fleet: "mgr-demo", State: protocol.StateNeedsInput, WaitReason: protocol.WaitReview},
+	}, board...)
+	p := Policy{Own: "mgr-", Sessions: func() ([]protocol.SessionSummary, error) { return sessions, nil }}
+	for cmd, want := range map[string]Decision{
+		"rex fleet --agent set 4cba mgr-x": Ask,
+		"rex fleet -o json set ab12 mgr-x": Ask,
+		"rex fleet set ab12 mgr-x":         Pass,
+		"rex fleet set 4cba mgr-x":         Ask,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Launchers that hand their arguments to a shell as one string (ssh, watch,
+// script, parallel, flock -c, env -S, su) re-split them, so a rex word in
+// their arguments asks at least, and both readings count.
+func TestPolicy_ShellStringLaunchers(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`ssh host bash -c "'rex rm ab12 -force'"`:     Ask,
+		`env -S 'rex rm ab12 -force' rex ls`:          Ask,
+		`parallel 'rex rm {} -force' ::: ab12`:        Ask,
+		`flock /tmp/l -c 'rex daemon stop'`:           Deny,
+		`ssh host rex daemon stop`:                    Deny,
+		`watch rex status`:                            Ask,
+		`su -c 'rex rm ab12 -force' me`:               Ask,
+		`timeout 10 rex wait ab12 -until needs_input`: Pass,
+		`env FOO=1 rex ls`:                            Pass,
+		`nohup rex wait ab12 -until needs_input &`:    Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
 		}
 	}
 }
