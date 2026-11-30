@@ -227,6 +227,13 @@ func (c *checker) source(src string, depth int) error {
 func (c *checker) call(words []string, appended bool, depth int) error {
 	name := filepath.Base(words[0])
 	args := words[1:]
+	// Strict backstop: a command other than rex that takes rex in its
+	// arguments may run it in a way no rule below knows (rg --pre, git
+	// rebase -x, sort --compress-program), so it asks. The rules below
+	// still run and may decide more strictly.
+	if c.p.Strict && name != "rex" && mentionRex(args) {
+		c.v.add(Ask, name+" takes rex in its arguments; strict mode asks")
+	}
 	switch {
 	case words[0] == patternWord:
 		c.v.add(Ask, "a command name built from a glob or brace pattern")
@@ -236,7 +243,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		c.rex(args, appended)
 	case name == "rex-daemon":
 		c.v.add(Deny, "never run rex-daemon directly; the user runs the daemon")
-	case (name == "pkill" || name == "killall") && anyContains(args, "rex"):
+	case (name == "pkill" || name == "killall") && mentionRex(args):
 		c.v.add(Deny, "never signal rex processes")
 	case shells[name]:
 		if script, ok := dashC(args); ok && script != dynamicWord {
@@ -249,10 +256,12 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		// A rex word anywhere in its arguments asks, however the flags are
 		// written; otherwise inline code is code the guard cannot read.
 		switch {
-		case anyContains(args, "rex"):
+		case mentionRex(args):
 			c.v.add(Ask, name+" code or arguments mention rex")
 		case hasInlineCode(interpreter(name), args):
 			c.unreadable(name + " runs inline code the guard cannot read")
+		case !hasScriptFile(args):
+			c.unreadable(name + " reads code from stdin or a heredoc the guard cannot read")
 		}
 	case optionExec[name] != nil:
 		// Every such option counts. Its value is read as the command line
@@ -277,7 +286,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case launchers[name]:
 		// Both readings count: the argv one below and, for a launcher that
 		// hands a shell one string, at least an ask when rex is in it.
-		if shellString(name, args) && anyContains(args, "rex") {
+		if shellString(name, args) && mentionRex(args) {
 			c.v.add(Ask, name+" hands its arguments to a shell as one string")
 		}
 		for i, a := range args {
@@ -303,8 +312,8 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case !readers[name]:
 		// An unknown command may be a wrapper: a rex program among its
 		// arguments starts a rex call whose arguments it may change.
-		for i := range args {
-			if rexProgramAt(args, i) {
+		for i, a := range args {
+			if b := filepath.Base(a); rexProgramAt(args, i) || shells[b] || sourcing[b] || b == "eval" || launchers[b] {
 				return c.call(args[i:], true, depth)
 			}
 		}
@@ -352,12 +361,16 @@ func hasInlineCode(family string, args []string) bool {
 	case "sed", "gsed", "pwsh", "powershell":
 		return len(args) > 0
 	case "awk", "gawk", "mawk", "nawk":
+		file := false
 		for _, a := range args {
-			if a == "-f" || strings.HasPrefix(a, "--file") {
-				return false
+			switch {
+			case a == "-e" || strings.HasPrefix(a, "--source") || strings.HasPrefix(a, "--include"):
+				return true // inline program text, even beside -f
+			case a == "-f" || strings.HasPrefix(a, "--file"):
+				file = true
 			}
 		}
-		return len(args) > 0
+		return !file && len(args) > 0
 	}
 	for i, a := range args {
 		if a == "--" {
@@ -607,9 +620,10 @@ func dashC(args []string) (string, bool) {
 	return "", false
 }
 
-func anyContains(args []string, s string) bool {
+// mentionRex reports whether any argument contains the text "rex".
+func mentionRex(args []string) bool {
 	for _, a := range args {
-		if strings.Contains(a, s) {
+		if strings.Contains(a, "rex") {
 			return true
 		}
 	}
@@ -642,6 +656,19 @@ func shellString(name string, args []string) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// hasScriptFile reports whether an interpreter's arguments name a script
+// to run: a first non-flag argument that is not stdin (- or /dev/stdin)
+// and not computed. With none, it reads code from stdin or a heredoc.
+func hasScriptFile(args []string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") && a != "-" {
+			continue
+		}
+		return a != "-" && a != "/dev/stdin" && a != dynamicWord && a != patternWord
 	}
 	return false
 }

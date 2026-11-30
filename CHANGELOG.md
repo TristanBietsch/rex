@@ -19,7 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every command it cannot read (a script, stdin, a computed name). It also
   reads rex calls behind wrappers it does not know (setsid, strace,
   taskset, chroot, tmux, …) and asks about inline interpreter code that
-  mentions rex (python -c, perl -e, node -e). See
+  mentions rex (python -c, perl -e, node -e). Under `-strict` any command
+  other than rex that takes rex in its arguments asks, and so does an
+  interpreter reading code from stdin. See
   [docs/howto/agents.md](docs/howto/agents.md#guard-an-agent-that-drives-rex).
 - Every command in the registry now states its effect (read, steer, spawn,
   remove, admin or interactive), per subcommand where they differ; a test

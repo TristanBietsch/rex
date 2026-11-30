@@ -76,9 +76,13 @@ the strictest decision wins:
 | `daemon stop`, `reload`, `upgrade`, `update`, `uninstall`, `setup`, `trust`, `config set`, `loop start`, `attach`, the board, `rex-daemon`, `pkill`/`killall` of rex | deny |
 
 `-strict` asks for every command the hook cannot read (a shell running a
-script or stdin, `source`, a command name built at run time), not only in
-lines that mention rex; a name such as `${x}ex` gets past the default.
-Use it for an agent whose job is driving rex.
+script or stdin, `source`, a command name built at run time, inline or
+stdin interpreter code), not only in lines that mention rex; a name such
+as `${x}ex` gets past the default. It also asks whenever a command other
+than rex takes rex in its arguments, which covers ways to run a command
+that no rule lists (`rg --pre`, `git rebase -x`, `sort
+--compress-program`). Use it for an agent whose job is driving rex: plain
+`rex …` calls and scripts run by path still pass.
 
 `ask` makes Claude Code show you a permission prompt even in its
 auto-approve modes. Without `-own`, every session counts as the agent's:

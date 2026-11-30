@@ -94,7 +94,9 @@ filesystem permissions.
   setup, trust and settings commands. It decides from the Bash command
   line it is shown. A literal rex call in that line that the hook passes
   although its rules say ask or deny is in scope. With `-strict` it asks for
-  every command it cannot read. A line that rex or
+  every command it cannot read and for any other command that takes rex in
+  its arguments; a line that passes `-strict` and still runs a rex write is
+  in scope. Without `-strict` the hook is best effort. A line that rex or
   the shell reads differently from the hook (flag values, repeated flags,
   launchers, shells, patterns) is in scope. A rex call it cannot see is
   not: a script file run by a line that does not mention rex, a command

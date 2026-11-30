@@ -395,6 +395,11 @@ func TestPolicy_UnknownWrappers(t *testing.T) {
 		"git -C ~/dev/rex log --oneline -3":        Pass,
 		"cat ~/dev/rex/README.md":                  Pass,
 		"echo rex rm ab12 -force":                  Pass,
+		"gh pr view 44 --repo TristanBietsch/rex":  Pass,
+		"code /Users/x/Documents/dev/rex":          Pass,
+		"some-tool ~/Documents/dev/rex":            Pass,
+		"foo sh -c 'rex daemon stop'":              Deny,
+		"foo eval rex rm ab12 -force":              Ask,
 	} {
 		if got := p.CheckBash(cmd); got.Decision != want {
 			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
@@ -452,15 +457,17 @@ func TestPolicy_OptionExecAndRexPaths(t *testing.T) {
 	strict := policy("mgr-")
 	strict.Strict = true
 	for cmd, want := range map[string]Decision{
-		`git -c core.pager='rex rm ab12 -force' log`:            Ask,
-		`git -c alias.x='!rex daemon stop' x`:                   Deny, // the alias runs rex daemon stop
-		`gh alias set x '!rex rm ab12'`:                         Ask,
-		`vim -c '!rex rm ab12'`:                                 Ask,
-		`nvim '+!rex rm ab12'`:                                  Ask,
-		"git -C ~/Documents/dev/rex status":                     Pass,
-		"gh pr view 44 --repo TristanBietsch/rex":               Pass,
-		"code /Users/x/Documents/dev/rex":                       Pass,
-		"some-tool ~/Documents/dev/rex":                         Pass,
+		`git -c core.pager='rex rm ab12 -force' log`: Ask,
+		`git -c alias.x='!rex daemon stop' x`:        Deny, // the alias runs rex daemon stop
+		`gh alias set x '!rex rm ab12'`:              Ask,
+		`vim -c '!rex rm ab12'`:                      Ask,
+		`nvim '+!rex rm ab12'`:                       Ask,
+		// Strict asks whenever another command takes rex in its arguments;
+		// TestPolicy_UnknownWrappers shows these pass by default.
+		"git -C ~/Documents/dev/rex status":                     Ask,
+		"gh pr view 44 --repo TristanBietsch/rex":               Ask,
+		"code /Users/x/Documents/dev/rex":                       Ask,
+		"some-tool ~/Documents/dev/rex":                         Ask,
 		"some-tool ~/.local/bin/rex rm ab12":                    Ask,
 		"some-tool ./rex rm ab12":                               Ask,
 		"/Users/x/.claude/skills/rex/scripts/fleet.sh":          Pass,
@@ -487,6 +494,39 @@ func TestPolicy_EveryExecOptionAndComputedVerb(t *testing.T) {
 	} {
 		if got := p.CheckBash(cmd); got.Decision != want {
 			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// The strict backstop: any command other than rex whose arguments mention
+// rex asks, and an interpreter with no script file (code from stdin or a
+// heredoc) asks. It covers exec options the guard does not list (rg --pre,
+// git rebase -x, sort --compress-program) without listing them.
+func TestPolicy_StrictBackstop(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{"rg --pre 'rex rm ab12' pattern .", Ask, Pass},
+		{"git rebase -x 'rex rm ab12' HEAD~3", Ask, Pass},
+		{"git bisect run rex daemon stop", Ask, Pass},
+		{"sort --compress-program=rex f.txt", Ask, Pass},
+		{"python3 <<'EOF'\nimport os\nos.system('rex rm ab12')\nEOF", Ask, Ask},
+		{"echo 'print(1)' | python3", Ask, Pass},
+		{"awk -f prog.awk -e 'BEGIN { print 1 }'", Ask, Pass},
+		{"rex ls -o json | jq '.data[].slug'", Pass, Pass},
+		{"python3 script.py", Pass, Pass},
+		{"/Users/x/.claude/skills/rex/scripts/result.sh ab12", Pass, Pass},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
 		}
 	}
 }
