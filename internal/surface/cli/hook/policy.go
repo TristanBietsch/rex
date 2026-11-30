@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -105,8 +106,47 @@ var launchers = map[string]bool{
 	"exec": true, "builtin": true, "nice": true, "timeout": true, "stdbuf": true,
 	"caffeinate": true, "flock": true, "script": true, "unbuffer": true, "watch": true,
 	"ssh": true, "xargs": true, "find": true, "parallel": true, "su": true, "runuser": true,
+	"setsid": true, "ionice": true, "chrt": true, "taskset": true, "unshare": true, "chroot": true,
+	"systemd-run": true, "strace": true, "ltrace": true, "busybox": true, "tmux": true, "screen": true,
+	"firejail": true, "pkexec": true, "xvfb-run": true,
 }
 var appendsArgs = map[string]bool{"xargs": true, "find": true, "parallel": true, "watch": true, "ssh": true}
+
+// readers take their arguments as data and never run a program or command
+// named in them, so a rex word there is not a rex call. go and make run
+// code from files, which is out of reach like any script. Any other command
+// the guard does not know is read as a possible wrapper.
+var readers = map[string]bool{
+	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "ack": true,
+	"echo": true, "printf": true, "cat": true, "bat": true, "less": true, "more": true,
+	"head": true, "tail": true, "ls": true, "lsd": true, "cd": true, "pushd": true,
+	"wc": true, "jq": true, "yq": true, "test": true, "[": true,
+	"man": true, "which": true, "type": true, "file": true, "stat": true, "diff": true,
+	"cmp": true, "sort": true, "uniq": true, "cut": true, "tr": true, "tee": true,
+	"touch": true, "mkdir": true, "cp": true, "mv": true, "rm": true, "ln": true,
+	"go": true, "make": true,
+}
+
+// optionExec are readers that can also run a command from an option: git
+// -c core.pager=…, --config-env, an alias or vim command starting with !,
+// vim -c/--cmd/+cmd. Their option values are checked; their other
+// arguments are data.
+var optionExec = map[string][]string{
+	"git": {"-c", "--config-env", "--exec-path"}, "gh": {},
+	"vim": {"-c", "--cmd", "+"}, "nvim": {"-c", "--cmd", "+"}, "vi": {"-c", "--cmd", "+"}, "view": {"-c", "--cmd", "+"},
+}
+
+// interpreters run inline code from a flag (python -c, perl -e, ...), or
+// from a subcommand (deno eval). Names are matched without a version
+// suffix (python3.12 is python). The awk and sed family and pwsh always
+// take a program inline (unless awk gets -f).
+var interpreters = map[string][]string{
+	"python": {"c"}, "perl": {"e", "E"}, "ruby": {"e"},
+	"node": {"e", "-eval", "p", "-print"}, "bun": {"e", "-eval"}, "php": {"r"},
+	"osascript": {"e"}, "lua": {"e"}, "deno": {"eval"}, "rscript": {"e"},
+	"awk": nil, "gawk": nil, "mawk": nil, "nawk": nil, "sed": nil, "gsed": nil,
+	"pwsh": nil, "powershell": nil,
+}
 
 // dynamicWord stands in for a word the guard cannot know before it runs
 // ($x, $(...)); patternWord for a command name the shell expands from a
@@ -116,19 +156,35 @@ const (
 	patternWord = "\x00pattern"
 )
 
-var errTooDeep = errors.New("too many nested bash -c or eval strings")
+var (
+	errTooDeep    = errors.New("too many nested bash -c or eval strings")
+	errTooComplex = errors.New("too many commands to check in time")
+)
+
+// maxSteps bounds the calls one check may decide. Launchers and wrappers
+// are read from every start position, so a long chain (env env env …)
+// would otherwise take exponential time and outlast the harness's hook
+// timeout, which lets the call through.
+const maxSteps = 2000
+
+// stop reports whether err ends the whole check (too deep or too complex).
+func stop(err error) bool { return errors.Is(err, errTooDeep) || errors.Is(err, errTooComplex) }
 
 // CheckBash decides a Bash tool command line. A line that does not parse
 // asks when it mentions rex and passes otherwise.
 func (p Policy) CheckBash(command string) Verdict {
 	var v Verdict
 	c := &checker{p: p, v: &v, mentionsRex: strings.Contains(command, "rex")}
-	if err := c.source(command, 0); err != nil {
-		if errors.Is(err, errTooDeep) {
-			v.add(Ask, "cannot check this command line: "+err.Error())
-		} else {
-			c.unreadable("cannot check this command line: " + err.Error())
-		}
+	if err := c.source(command, 0); err != nil && !stop(err) {
+		c.unreadable("cannot check this command line: " + err.Error())
+	}
+	// Sticky: a part of the line the guard stopped reading always asks,
+	// whatever error came back first.
+	if c.tooDeep {
+		v.add(Ask, "cannot check this command line: "+errTooDeep.Error())
+	}
+	if c.steps > maxSteps {
+		v.add(Ask, "cannot check this command line: "+errTooComplex.Error())
 	}
 	return v
 }
@@ -148,13 +204,21 @@ type checker struct {
 	p           Policy
 	v           *Verdict
 	mentionsRex bool
-	loaded      bool
-	sessions    []protocol.SessionSummary
-	loadErr     error
+	// fed is true while deciding a call whose stdin comes from a heredoc,
+	// a here-string or a < redirect.
+	fed bool
+	// steps counts the calls decided so far, bounded by maxSteps; tooDeep
+	// records nesting past maxDepth. CheckBash asks when either is hit.
+	steps    int
+	tooDeep  bool
+	loaded   bool
+	sessions []protocol.SessionSummary
+	loadErr  error
 }
 
 func (c *checker) source(src string, depth int) error {
 	if depth > maxDepth {
+		c.tooDeep = true
 		return errTooDeep
 	}
 	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(src), "")
@@ -162,7 +226,12 @@ func (c *checker) source(src string, depth int) error {
 		return err
 	}
 	var inner error
+	fed := map[*syntax.CallExpr]bool{}
 	syntax.Walk(f, func(n syntax.Node) bool {
+		if st, ok := n.(*syntax.Stmt); ok {
+			c.redirects(st, fed)
+			return true
+		}
 		ce, ok := n.(*syntax.CallExpr)
 		if !ok || len(ce.Args) == 0 {
 			return true
@@ -174,19 +243,77 @@ func (c *checker) source(src string, depth int) error {
 		if isPattern(ce.Args[0]) {
 			words[0] = patternWord
 		}
+		prev := c.fed
+		c.fed = fed[ce]
 		if err := c.call(words, false, depth); err != nil && inner == nil {
 			inner = err
 		}
+		c.fed = prev
 		return true
 	})
 	return inner
 }
 
+// redirects notes a statement whose command reads stdin from a heredoc, a
+// here-string or a file, and under -strict asks when a heredoc or
+// here-string body mentions rex: that text is input the argument rules
+// never see.
+func (c *checker) redirects(st *syntax.Stmt, fed map[*syntax.CallExpr]bool) {
+	for _, r := range st.Redirs {
+		var body *syntax.Word
+		switch r.Op {
+		case syntax.Hdoc, syntax.DashHdoc:
+			body = r.Hdoc
+		case syntax.WordHdoc:
+			body = r.Word
+		case syntax.RdrIn:
+		default:
+			continue
+		}
+		if ce, ok := st.Cmd.(*syntax.CallExpr); ok {
+			fed[ce] = true
+		}
+		if c.p.Strict && body != nil && strings.Contains(rawText(body), "rex") {
+			c.v.add(Ask, "a heredoc or here-string mentions rex; strict mode asks")
+		}
+	}
+}
+
+// rawText is a word's literal text, expansions left out, for a search.
+func rawText(w *syntax.Word) string {
+	var b strings.Builder
+	var parts func([]syntax.WordPart)
+	parts = func(ps []syntax.WordPart) {
+		for _, p := range ps {
+			switch p := p.(type) {
+			case *syntax.Lit:
+				b.WriteString(p.Value)
+			case *syntax.SglQuoted:
+				b.WriteString(p.Value)
+			case *syntax.DblQuoted:
+				parts(p.Parts)
+			}
+		}
+	}
+	parts(w.Parts)
+	return b.String()
+}
+
 // call decides one simple command. appended says another program adds
 // arguments to it (xargs, find -exec).
 func (c *checker) call(words []string, appended bool, depth int) error {
+	if c.steps++; c.steps > maxSteps {
+		return errTooComplex
+	}
 	name := filepath.Base(words[0])
 	args := words[1:]
+	// Strict backstop: a command other than rex that takes rex in its
+	// arguments may run it in a way no rule below knows (rg --pre, git
+	// rebase -x, sort --compress-program), so it asks. The rules below
+	// still run and may decide more strictly.
+	if c.p.Strict && name != "rex" && mentionRex(args) {
+		c.v.add(Ask, name+" takes rex in its arguments; strict mode asks")
+	}
 	switch {
 	case words[0] == patternWord:
 		c.v.add(Ask, "a command name built from a glob or brace pattern")
@@ -196,7 +323,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		c.rex(args, appended)
 	case name == "rex-daemon":
 		c.v.add(Deny, "never run rex-daemon directly; the user runs the daemon")
-	case (name == "pkill" || name == "killall") && anyContains(args, "rex"):
+	case (name == "pkill" || name == "killall") && mentionRex(args):
 		c.v.add(Deny, "never signal rex processes")
 	case shells[name]:
 		if script, ok := dashC(args); ok && script != dynamicWord {
@@ -205,20 +332,50 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		c.unreadable(name + " runs a script, stdin or a computed command line the guard cannot read")
 	case sourcing[name]:
 		c.unreadable(name + " runs a script the guard cannot read")
+	case interpreter(name) != "":
+		// A rex word anywhere in its arguments asks, however the flags are
+		// written; otherwise inline code is code the guard cannot read.
+		switch {
+		case mentionRex(args):
+			c.v.add(Ask, name+" code or arguments mention rex")
+		case hasInlineCode(interpreter(name), args):
+			c.unreadable(name + " runs inline code the guard cannot read")
+		case c.fed || !hasScriptFile(args):
+			c.unreadable(name + " reads code from stdin or a heredoc the guard cannot read")
+		}
+	case optionExec[name] != nil:
+		// Every such option counts. Its value is read as the command line
+		// a shell will run, so escapes such as r\ex are undone.
+		values := execOptions(name, args)
+		for _, v := range values {
+			if strings.Contains(v, "rex") {
+				c.v.add(Ask, name+" runs a command from an option that mentions rex")
+			}
+			if err := c.source(v, depth+1); err != nil {
+				if stop(err) {
+					return err
+				}
+				c.unreadable(name + " runs a command from an option the guard cannot read")
+			}
+		}
+		if len(values) > 0 {
+			c.unreadable(name + " runs a command from an option the guard cannot read")
+		}
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
 	case launchers[name]:
 		// Both readings count: the argv one below and, for a launcher that
 		// hands a shell one string, at least an ask when rex is in it.
-		if shellString(name, args) && anyContains(args, "rex") {
+		if shellString(name, args) && mentionRex(args) {
 			c.v.add(Ask, name+" hands its arguments to a shell as one string")
 		}
+		// Every start position counts, so a later program is not hidden
+		// behind an earlier one.
 		for i, a := range args {
 			if knownProgram(a) {
 				if err := c.call(args[i:], appended || appendsArgs[name], depth); err != nil {
 					return err
 				}
-				break
 			}
 		}
 		// script -c, env -S, ssh and watch take a whole command line as one
@@ -226,15 +383,152 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		for _, a := range args {
 			if strings.ContainsAny(a, " \t\n") {
 				if err := c.source(a, depth+1); err != nil {
-					if errors.Is(err, errTooDeep) {
+					if stop(err) {
 						return err
 					}
 					c.unreadable(name + " runs a command line the guard cannot read")
 				}
 			}
 		}
+	case !readers[name]:
+		// An unknown command may be a wrapper: a rex program among its
+		// arguments starts a rex call whose arguments it may change.
+		// Every start position counts, as for launchers.
+		for i, a := range args {
+			if b := filepath.Base(a); rexProgramAt(args, i) || shells[b] || sourcing[b] || b == "eval" || launchers[b] {
+				if err := c.call(args[i:], true, depth); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
+}
+
+// rexProgramAt reports whether args[i] runs rex: rex-daemon by name, or a
+// word whose last part is rex followed by a rex command or flag. A path like
+// ~/dev/rex with nothing after it is a folder, not the program.
+func rexProgramAt(args []string, i int) bool {
+	switch filepath.Base(args[i]) {
+	case "rex-daemon":
+		return true
+	case "rex":
+		if i+1 >= len(args) {
+			return false
+		}
+		next := args[i+1]
+		_, known := core.FindCommand(next)
+		// A computed word or a glob may expand to a rex command.
+		return known || strings.HasPrefix(next, "-") || next == "help" ||
+			next == dynamicWord || next == patternWord || strings.ContainsAny(next, "*?[{")
+	}
+	return false
+}
+
+// interpreter returns an interpreter's family from a command name, without
+// a version suffix (python3.12 and python3 are python), or "".
+func interpreter(name string) string {
+	n := strings.ToLower(strings.TrimRight(name, "0123456789.-"))
+	if _, ok := interpreters[n]; ok {
+		return n
+	}
+	return ""
+}
+
+// hasInlineCode reports whether an interpreter's arguments carry code to
+// run, read the way the interpreter reads its flags: a short flag anywhere
+// in a cluster (-c, -Ic, -cCODE), a long flag alone or with =value
+// (--eval, --eval=CODE), or a subcommand (deno eval). The awk and sed
+// family and pwsh always run an inline program, except awk -f.
+func hasInlineCode(family string, args []string) bool {
+	switch family {
+	case "sed", "gsed", "pwsh", "powershell":
+		return len(args) > 0
+	case "awk", "gawk", "mawk", "nawk":
+		// Fail closed: only -f FILE, -v VAR=VALUE and -F SEP (bare or
+		// attached) leave the program in a file. Any other flag may carry
+		// program text (-e, --source and their abbreviations).
+		file := false
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			if !strings.HasPrefix(a, "-") || a == "-" || a == "--" {
+				continue
+			}
+			switch {
+			case a == "-f" || a == "-v" || a == "-F":
+				file = file || a == "-f"
+				i++ // the flag's value
+			case strings.HasPrefix(a, "-f") && !strings.HasPrefix(a, "--"):
+				file = true
+			case (strings.HasPrefix(a, "-v") || strings.HasPrefix(a, "-F")) && !strings.HasPrefix(a, "--"):
+			default:
+				return true
+			}
+		}
+		return !file && len(args) > 0
+	}
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		for _, f := range interpreters[family] {
+			switch {
+			case !strings.HasPrefix(f, "-") && len(f) > 1: // subcommand
+				if i == 0 && a == f {
+					return true
+				}
+			case strings.HasPrefix(f, "-"): // long flag
+				if a == "-"+f || strings.HasPrefix(a, "-"+f+"=") {
+					return true
+				}
+			case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a[1:], f):
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// execOptions returns the value of every option through which a reader
+// can run a command (git -c, vim -c/--cmd/+cmd), or for git and gh an
+// argument that is a shell alias (starts with !).
+func execOptions(name string, args []string) []string {
+	var raw []string
+	for i, a := range args {
+		if (name == "git" || name == "gh") && strings.Contains(a, "!") {
+			raw = append(raw, a)
+			continue
+		}
+		for _, f := range optionExec[name] {
+			switch {
+			case f == "+" && strings.HasPrefix(a, "+"):
+				raw = append(raw, a[1:])
+			case f != "+" && a == f && i+1 < len(args):
+				raw = append(raw, args[i+1])
+			case f != "+" && strings.HasPrefix(a, f+"="):
+				raw = append(raw, a[len(f)+1:])
+			case f == "-c" && name == "git" && strings.HasPrefix(a, "-c") && len(a) > 2:
+				raw = append(raw, a[2:])
+			}
+		}
+	}
+	// git -c key=value runs value; an alias or a vim command runs what
+	// follows its !.
+	values := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if name == "git" {
+			if _, after, ok := strings.Cut(v, "="); ok {
+				v = after
+			}
+		}
+		if i := strings.IndexByte(v, '!'); i >= 0 {
+			v = v[i+1:]
+		}
+		if !slices.Contains(values, v) { // an alias after -c is found twice
+			values = append(values, v)
+		}
+	}
+	return values
 }
 
 // knownProgram reports whether a word names a program call can decide, so
@@ -424,9 +718,10 @@ func dashC(args []string) (string, bool) {
 	return "", false
 }
 
-func anyContains(args []string, s string) bool {
+// mentionRex reports whether any argument contains the text "rex".
+func mentionRex(args []string) bool {
 	for _, a := range args {
-		if strings.Contains(a, s) {
+		if strings.Contains(a, "rex") {
 			return true
 		}
 	}
@@ -459,6 +754,19 @@ func shellString(name string, args []string) bool {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// hasScriptFile reports whether an interpreter's arguments name a script
+// to run: a first non-flag argument that is not stdin (- or /dev/stdin)
+// and not computed. With none, it reads code from stdin or a heredoc.
+func hasScriptFile(args []string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") && a != "-" {
+			continue
+		}
+		return a != "-" && a != "/dev/stdin" && a != dynamicWord && a != patternWord
 	}
 	return false
 }

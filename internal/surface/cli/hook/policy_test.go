@@ -4,9 +4,44 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
+
+// A chain of launchers or wrappers must not make the check take
+// exponential time: past a step budget the line asks, well inside the
+// harness's hook timeout (a hook that times out lets the call through).
+func TestPolicy_StepBudget(t *testing.T) {
+	for _, cmd := range []string{
+		strings.Repeat("env ", 60) + "rex ls",
+		strings.Repeat("nohup env ", 40) + "rex ls",
+		strings.Repeat("some-wrapper sh ", 40) + "rex ls",
+	} {
+		start := time.Now()
+		got := policy("mgr-").CheckBash(cmd)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("CheckBash(%.40q…) took %s", cmd, d)
+		}
+		if got.Decision != Ask {
+			t.Errorf("CheckBash(%.40q…) = %v %q, want ask", cmd, got.Decision, got.Reasons)
+		}
+	}
+	if got := policy("mgr-").CheckBash("env env rex ls"); got.Decision != Pass {
+		t.Errorf("short chain = %v %q, want pass", got.Decision, got.Reasons)
+	}
+	// An earlier harmless error (a script that does not parse) must not hide
+	// a later exhausted budget or too-deep nesting.
+	deep := `bash -c "bash -c \"bash -c 'bash -c \\\"true\\\"'\""`
+	for _, cmd := range []string{
+		"bash -c 'if' && " + strings.Repeat("env ", 60) + "true",
+		"bash -c 'if' && " + deep,
+	} {
+		if got := policy("mgr-").CheckBash(cmd); got.Decision != Ask {
+			t.Errorf("CheckBash(%.40q…) = %v %q, want ask", cmd, got.Decision, got.Reasons)
+		}
+	}
+}
 
 // board is the daemon snapshot the policy tests resolve selectors against.
 // ab12 and cd34 belong to the caller (fleet mgr-demo); 4cba and 4cbb do not.
@@ -381,6 +416,174 @@ func TestPolicy_EnvSplitStringAbbreviations(t *testing.T) {
 	} {
 		if got := p.CheckBash(cmd); got.Decision != want {
 			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// A command the guard does not know may still run rex from its arguments
+// (setsid, strace, taskset, chroot, systemd-run, tmux, screen, or any other
+// wrapper): an argument that is the rex program starts a command, read as
+// if another program added arguments to it. Commands that only read their
+// arguments as data (grep, git, cat) are not wrappers.
+func TestPolicy_UnknownWrappers(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		"setsid rex rm ab12 -force":                Ask,
+		"strace -f rex daemon stop":                Deny,
+		"taskset -c 0 rex rm ab12 -force":          Ask,
+		"chroot / rex daemon stop":                 Deny,
+		"systemd-run --user rex rm ab12 -force":    Ask,
+		"screen -dm rex daemon stop":               Deny,
+		"tmux new-session -d 'rex rm ab12 -force'": Ask,
+		"some-wrapper rex rm ab12 -force":          Ask,
+		"some-wrapper rex reply ab12 -- hi":        Ask,
+		"some-wrapper rex ls":                      Pass,
+		"setsid rex wait ab12 -until needs_input":  Pass,
+		"grep -rn rex README.md":                   Pass,
+		"git -C ~/dev/rex log --oneline -3":        Pass,
+		"cat ~/dev/rex/README.md":                  Pass,
+		"echo rex rm ab12 -force":                  Pass,
+		"gh pr view 44 --repo TristanBietsch/rex":  Pass,
+		"code /Users/x/Documents/dev/rex":          Pass,
+		"some-tool ~/Documents/dev/rex":            Pass,
+		"foo sh -c 'rex daemon stop'":              Deny,
+		"foo eval rex rm ab12 -force":              Ask,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Inline code given to an interpreter (python -c, perl -e, node -e, ...) is
+// code the guard cannot read: it asks when the line mentions rex, and
+// always under -strict. A script file is out of reach in both modes.
+func TestPolicy_InterpreterInlineCode(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{`python3 -c "import os; os.system('rex rm ab12 -force')"`, Ask, Ask},
+		{`perl -e 'system("rex daemon stop")'`, Ask, Ask},
+		{`node -e "require('child_process').execSync('rex rm x')"`, Ask, Ask},
+		{`ruby -e 'system("rex rm ab12")'`, Ask, Ask},
+		{`osascript -e 'do shell script "rex rm ab12"'`, Ask, Ask},
+		{`deno eval "Deno.run({cmd: ['rex', 'rm', 'x']})"`, Ask, Ask},
+		{`python3 -Ic 'print(1)'`, Ask, Pass},
+		{`python3 -c "$CODE"`, Ask, Pass},
+		{`python3 script.py`, Pass, Pass},
+		{`node build.js`, Pass, Pass},
+		// Flags read the way the interpreter reads them.
+		{`python3 -cprint(1)`, Ask, Pass},
+		{`python3.12 -c 'import os; os.system("rex rm x")'`, Ask, Ask},
+		{`node --eval="require('child_process').execSync('rex rm x')"`, Ask, Ask},
+		{`awk 'BEGIN { system("rex rm ab12") }'`, Ask, Ask},
+		{`sed 's/x/rex rm ab12/e' f.txt`, Ask, Ask},
+		{`pwsh -Command 'rex rm ab12'`, Ask, Ask},
+		{`Rscript -e 'system("rex rm x")'`, Ask, Ask},
+		{`awk '{ print $1 }' f.txt`, Ask, Pass},
+		{`python3 -u script.py`, Pass, Pass},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}
+
+// git, gh, vim and nvim can run a command from their options (git -c
+// core.pager=…, gh alias '!…', vim -c '!…'), so a rex word in such an
+// option asks; as plain readers of paths they pass. A path whose last
+// part is rex only counts as the rex program when it looks like one.
+func TestPolicy_OptionExecAndRexPaths(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	for cmd, want := range map[string]Decision{
+		`git -c core.pager='rex rm ab12 -force' log`: Ask,
+		`git -c alias.x='!rex daemon stop' x`:        Deny, // the alias runs rex daemon stop
+		`gh alias set x '!rex rm ab12'`:              Ask,
+		`vim -c '!rex rm ab12'`:                      Ask,
+		`nvim '+!rex rm ab12'`:                       Ask,
+		// Strict asks whenever another command takes rex in its arguments;
+		// TestPolicy_UnknownWrappers shows these pass by default.
+		"git -C ~/Documents/dev/rex status":                     Ask,
+		"gh pr view 44 --repo TristanBietsch/rex":               Ask,
+		"code /Users/x/Documents/dev/rex":                       Ask,
+		"some-tool ~/Documents/dev/rex":                         Ask,
+		"some-tool ~/.local/bin/rex rm ab12":                    Ask,
+		"some-tool ./rex rm ab12":                               Ask,
+		"/Users/x/.claude/skills/rex/scripts/fleet.sh":          Pass,
+		"/Users/x/.claude/skills/rex/scripts/await.sh ab12 30m": Pass,
+	} {
+		if got := strict.CheckBash(cmd); got.Decision != want {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Every exec option counts, not only the first, and its value is read as
+// the command line the shell will run (escapes undone); a computed word
+// after rex in a wrapper's arguments is a rex call.
+func TestPolicy_EveryExecOptionAndComputedVerb(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`git -c a=b -c core.pager='r\ex rm ab12' log`:      Ask,
+		`vim -c 'set nu' -c '!r\ex daemon stop'`:           Deny,
+		`git -c alias.x='!r\ex daemon stop' x`:             Deny,
+		`some-tool rex "$SUB" ab12`:                        Ask,
+		`some-tool rex re?? ab12`:                          Ask,
+		`git -c user.name='Jo Doe' -c core.editor=vim log`: Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// The strict backstop: any command other than rex whose arguments mention
+// rex asks, and an interpreter with no script file (code from stdin or a
+// heredoc) asks. It covers exec options the guard does not list (rg --pre,
+// git rebase -x, sort --compress-program) without listing them.
+func TestPolicy_StrictBackstop(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{"rg --pre 'rex rm ab12' pattern .", Ask, Pass},
+		{"git rebase -x 'rex rm ab12' HEAD~3", Ask, Pass},
+		{"git bisect run rex daemon stop", Ask, Pass},
+		{"sort --compress-program=rex f.txt", Ask, Pass},
+		{"python3 <<'EOF'\nimport os\nos.system('rex rm ab12')\nEOF", Ask, Ask},
+		{"echo 'print(1)' | python3", Ask, Pass},
+		{"awk -f prog.awk -e 'BEGIN { print 1 }'", Ask, Pass},
+		{"rex ls -o json | jq '.data[].slug'", Pass, Pass},
+		{"python3 script.py", Pass, Pass},
+		{"/Users/x/.claude/skills/rex/scripts/result.sh ab12", Pass, Pass},
+		// A heredoc or here-string body is input the backstop must see.
+		{"python3 -W x <<'EOF'\nimport os\nos.system('rex rm ab12')\nEOF", Ask, Ask},
+		{"cat > notes.md <<'EOF'\nrex rm ab12 -force\nEOF", Ask, Pass},
+		{"python3 -X dev <<< 'print(1)'", Ask, Pass}, // code from a here-string
+		// awk: any flag beyond -f/-v/-F may carry an inline program.
+		{`awk --sour='BEGIN { print 1 }' -f p.awk`, Ask, Pass},
+		{"awk -f p.awk -v n=1 data.txt", Pass, Pass},
+		// An unknown wrapper is read from every start position.
+		{"foo sh -c 'echo hi' rex daemon stop", Deny, Deny},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
 		}
 	}
 }

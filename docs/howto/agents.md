@@ -89,13 +89,20 @@ the strictest decision wins:
 | A selector it cannot resolve or that is not the first argument, a `-socket`, an unknown command | ask |
 | A shell reading a script, stdin or a heredoc, `source`, or a command name from a variable, glob or brace pattern, in a line that mentions rex | ask |
 | `ssh`, `watch`, `script`, `parallel`, `su`, `env -S` or `flock -c` with rex in its arguments (they hand a shell one string), and `fleet` with anything but a spelled-out `set` or `unset` as its subcommand (a flag, `$x`, a pattern, an unknown word) | ask |
+| A rex call behind a wrapper (`setsid`, `strace`, `taskset`, `chroot`, `systemd-run`, `tmux`, `screen`, or any command not known to only read its arguments) | as if the wrapper may add arguments: writes ask |
+| Inline interpreter code (`python -c`, `perl -e`, `node -e`, `ruby -e`, `awk`, `sed`, `pwsh`, `Rscript -e`, `osascript -e`, `deno eval`) with rex in its arguments; with `-strict`, any inline code | ask |
+| A command run from an option (`git -c core.pager=…`, a `!` alias in git or gh, `vim -c`/`+cmd`) that mentions rex; with `-strict`, any such option | ask |
 | `new` without `-fleet <own prefix>…`, or with `-trust` | deny |
 | `daemon stop`, `reload`, `upgrade`, `update`, `uninstall`, `setup`, `trust`, `config set`, `loop start`, `attach`, the board, `rex-daemon`, `pkill`/`killall` of rex | deny |
 
 `-strict` asks for every command the hook cannot read (a shell running a
-script or stdin, `source`, a command name built at run time), not only in
-lines that mention rex; a name such as `${x}ex` gets past the default.
-Use it for an agent whose job is driving rex.
+script or stdin, `source`, a command name built at run time, inline or
+stdin interpreter code), not only in lines that mention rex; a name such
+as `${x}ex` gets past the default. It also asks whenever a command other
+than rex takes rex in its arguments, which covers ways to run a command
+that no rule lists (`rg --pre`, `git rebase -x`, `sort
+--compress-program`). Use it for an agent whose job is driving rex: plain
+`rex …` calls and scripts run by path still pass.
 
 `ask` makes Claude Code show you a permission prompt even in its
 auto-approve modes. Without `-own`, every session counts as the agent's:
