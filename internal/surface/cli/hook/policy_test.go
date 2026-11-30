@@ -243,3 +243,51 @@ func TestPolicy_NoParserDifferential(t *testing.T) {
 		}
 	}
 }
+
+// Launchers that take a whole command line as one argument (script -c,
+// env -S, ssh, watch) have that line read too.
+func TestPolicy_LauncherCommandStrings(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`script -q -c "rex rm ab12 -force" /dev/null`: Ask,
+		`env -S "rex daemon stop"`:                    Deny,
+		`ssh host 'rex rm ab12 -force'`:               Ask,
+		`watch -n 5 'rex daemon stop'`:                Deny,
+		`ssh host 'cd /srv && rex ls'`:                Pass,
+		`ssh host uptime`:                             Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Strict asks for any code the guard cannot read, whether or not the line
+// mentions rex; the default asks only when it does.
+func TestPolicy_Strict(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{"bash ./build.sh", Ask, Pass},
+		{"echo hi | sh", Ask, Pass},
+		{"source ~/.zshrc", Ask, Pass},
+		{"$EDITOR notes.md", Ask, Pass},
+		{"x=r; ${x}ex rm ab12 -force", Ask, Pass},
+		{`bash -c "$CMD"`, Ask, Pass},
+		{"ls -la && go test ./...", Pass, Pass},
+		{"rex ls", Pass, Pass},
+		{"rex rm ab12 -force", Ask, Ask},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}

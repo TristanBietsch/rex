@@ -25,6 +25,7 @@ func RunHook(args []string) error {
 	socket := core.AddSocketFlag(fs)
 	out := core.AddOutputFlags(fs, core.ContentFormats)
 	own := fs.String("own", "", "fleet `prefix` of your own sessions: rex new must use it, writes to other sessions ask")
+	strict := fs.Bool("strict", false, "ask for every command the guard cannot read (a script, stdin, a computed name), not only in lines that mention rex")
 	event := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		event, args = args[0], args[1:]
@@ -34,13 +35,13 @@ func RunHook(args []string) error {
 		return err
 	}
 	if event != "pre-tool-use" || len(rest) > 0 {
-		return core.NewExitError(core.ExitInvalidArgs, "hook: usage: rex hook pre-tool-use [-own PREFIX]")
+		return core.NewExitError(core.ExitInvalidArgs, "hook: usage: rex hook pre-tool-use [-own PREFIX] [-strict]")
 	}
 	payload, err := io.ReadAll(io.LimitReader(core.Out().In, maxPayload))
 	if err != nil {
 		payload = nil // Decide asks on an empty payload.
 	}
-	p := Policy{Own: *own, Sessions: func() ([]protocol.SessionSummary, error) {
+	p := Policy{Own: *own, Strict: *strict, Sessions: func() ([]protocol.SessionSummary, error) {
 		c, err := socket.Dial()
 		if err != nil {
 			return nil, err

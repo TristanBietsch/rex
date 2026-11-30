@@ -93,7 +93,8 @@ filesystem permissions.
   answers a session that shows a permission prompt, and refuses daemon,
   setup, trust and settings commands. It decides from the Bash command
   line it is shown. A literal rex call in that line that the hook passes
-  although its rules say ask or deny is in scope. A line that rex or
+  although its rules say ask or deny is in scope. With `-strict` it asks for
+  every command it cannot read. A line that rex or
   the shell reads differently from the hook (flag values, repeated flags,
   launchers, shells, patterns) is in scope. A rex call it cannot see is
   not: a script file run by a line that does not mention rex, a command

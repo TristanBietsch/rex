@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   daemon control, setup, trust, settings, loops and interactive commands
   are denied; a reply to a session that shows a permission prompt or a
   question asks you. With `-own PREFIX`, `rex new` must use a fleet with
-  that prefix and any write to another session asks. See
+  that prefix and any write to another session asks; `-strict` asks for
+  every command it cannot read (a script, stdin, a computed name). See
   [docs/howto/agents.md](docs/howto/agents.md#guard-an-agent-that-drives-rex).
 - Every command in the registry now states its effect (read, steer, spawn,
   remove, admin or interactive), per subcommand where they differ; a test

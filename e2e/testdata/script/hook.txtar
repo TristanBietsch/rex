@@ -46,6 +46,14 @@ stdin garbage.json
 exec rex hook pre-tool-use -own mgr-
 stdout '"permissionDecision":"ask"'
 
+# -strict asks for a script it cannot read; the default does not.
+stdin script.json
+exec rex hook pre-tool-use -own mgr-
+! stdout .
+stdin script.json
+exec rex hook pre-tool-use -own mgr- -strict
+stdout '"permissionDecision":"ask"'
+
 # The guard changed nothing.
 exec rex ls
 stdout 'mine'
@@ -68,6 +76,8 @@ exitcode 5 rex hook post-tool-use
 {"tool_name":"Bash","tool_input":{"command":"rex new -tool echo -- hi"}}
 -- read-tool.json --
 {"tool_name":"Read","tool_input":{"file_path":"/etc/hosts"}}
+-- script.json --
+{"tool_name":"Bash","tool_input":{"command":"bash ./build.sh"}}
 -- garbage.json --
 {"tool_name":
 -- home/.config/rex/config.yaml --

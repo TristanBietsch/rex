@@ -817,7 +817,7 @@ No daemon or a failed handshake exits **4**.
 Guard the rex calls of an agent you run (a Claude Code PreToolUse hook).
 
 ```sh
-rex hook pre-tool-use [-own PREFIX] [-socket path] < payload.json
+rex hook pre-tool-use [-own PREFIX] [-strict] [-socket path] < payload.json
 ```
 
 Reads one PreToolUse payload on stdin. For a `Bash` tool call it finds

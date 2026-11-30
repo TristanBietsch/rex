@@ -49,7 +49,7 @@ or in a skill's `hooks` frontmatter:
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "rex hook pre-tool-use -own mgr-" }]
+        "hooks": [{ "type": "command", "command": "rex hook pre-tool-use -own mgr- -strict" }]
       }
     ]
   }
@@ -70,6 +70,11 @@ the strictest decision wins:
 | A shell reading a script, stdin or a heredoc, `source`, or a command name from a variable, glob or brace pattern, in a line that mentions rex | ask |
 | `new` without `-fleet <own prefix>…`, or with `-trust` | deny |
 | `daemon stop`, `reload`, `upgrade`, `update`, `uninstall`, `setup`, `trust`, `config set`, `loop start`, `attach`, the board, `rex-daemon`, `pkill`/`killall` of rex | deny |
+
+`-strict` asks for every command the hook cannot read (a shell running a
+script or stdin, `source`, a command name built at run time), not only in
+lines that mention rex; a name such as `${x}ex` gets past the default.
+Use it for an agent whose job is driving rex.
 
 `ask` makes Claude Code show you a permission prompt even in its
 auto-approve modes. Without `-own`, every session counts as the agent's:

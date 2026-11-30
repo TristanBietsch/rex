@@ -75,8 +75,14 @@ func (v *Verdict) add(d Decision, reason string) {
 // Sessions returns the daemon's sessions. CheckBash calls it at most once,
 // and only when a call needs to resolve a selector; an error makes those
 // calls ask.
+//
+// Strict asks for every command the guard cannot read (a shell running a
+// script or stdin, source, a command name built at run time) even when
+// the line never mentions rex. Without it those ask only when the line
+// mentions rex, which a name like ${x}ex can avoid.
 type Policy struct {
 	Own      string
+	Strict   bool
 	Sessions func() ([]protocol.SessionSummary, error)
 }
 
@@ -118,11 +124,21 @@ func (p Policy) CheckBash(command string) Verdict {
 	var v Verdict
 	c := &checker{p: p, v: &v, mentionsRex: strings.Contains(command, "rex")}
 	if err := c.source(command, 0); err != nil {
-		if errors.Is(err, errTooDeep) || c.mentionsRex {
+		if errors.Is(err, errTooDeep) {
 			v.add(Ask, "cannot check this command line: "+err.Error())
+		} else {
+			c.unreadable("cannot check this command line: " + err.Error())
 		}
 	}
 	return v
+}
+
+// unreadable records code the guard cannot read: it asks in strict mode,
+// or when the line mentions rex.
+func (c *checker) unreadable(reason string) {
+	if c.p.Strict || c.mentionsRex {
+		c.v.add(Ask, reason)
+	}
 }
 
 // checker carries one CheckBash call's verdict and its cached sessions.
@@ -175,9 +191,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case words[0] == patternWord:
 		c.v.add(Ask, "a command name built from a glob or brace pattern")
 	case words[0] == dynamicWord:
-		if c.mentionsRex {
-			c.v.add(Ask, "a command name only known at run time, in a line that mentions rex")
-		}
+		c.unreadable("a command name only known at run time")
 	case name == "rex":
 		c.rex(args, appended)
 	case name == "rex-daemon":
@@ -185,23 +199,30 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case (name == "pkill" || name == "killall") && anyContains(args, "rex"):
 		c.v.add(Deny, "never signal rex processes")
 	case shells[name]:
-		script, ok := dashC(args)
-		switch {
-		case ok && script != dynamicWord:
+		if script, ok := dashC(args); ok && script != dynamicWord {
 			return c.source(script, depth+1)
-		case c.mentionsRex:
-			c.v.add(Ask, name+" runs a script, stdin or a computed command line the guard cannot read")
 		}
+		c.unreadable(name + " runs a script, stdin or a computed command line the guard cannot read")
 	case sourcing[name]:
-		if c.mentionsRex {
-			c.v.add(Ask, name+" runs a script the guard cannot read")
-		}
+		c.unreadable(name + " runs a script the guard cannot read")
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
 	case launchers[name]:
 		for i, a := range args {
 			if knownProgram(a) {
 				return c.call(args[i:], appended || appendsArgs[name], depth)
+			}
+		}
+		// script -c, env -S, ssh and watch take a whole command line as one
+		// argument: read every argument that holds more than one word.
+		for _, a := range args {
+			if strings.ContainsAny(a, " \t\n") {
+				if err := c.source(a, depth+1); err != nil {
+					if errors.Is(err, errTooDeep) {
+						return err
+					}
+					c.unreadable(name + " runs a command line the guard cannot read")
+				}
 			}
 		}
 	}
