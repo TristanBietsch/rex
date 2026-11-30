@@ -21,6 +21,10 @@ exec rex reply p1 hello rex
 ! stdout .
 exec rex wait -until done -timeout 20s p1
 
+# Input to a session that is no longer running fails instead of vanishing.
+exitcode 1 rex reply p1 again
+stderr 'reply: p1 is not running'
+
 exec rex log p1
 stdout 'awaiting input:'
 stdout 'got: hello rex'
@@ -37,14 +41,30 @@ exec rex send p2
 exec rex wait -until done -timeout 20s p2
 exec rex log p2
 stdout 'got: raw bytes'
+stdin input.txt
+exitcode 1 rex send p2
+stderr 'send: p2 is not running'
+
+# send also takes its bytes after --, with no Enter.
+exec rex new --tool echo --model prompt --slug p3
+exec rex wait -until needs_input -timeout 20s p3
+exec rex send p3 -- typed by args
+! stdout .
+stdin newline.txt
+exec rex send p3
+exec rex wait -until done -timeout 20s p3
+exec rex log p3
+stdout 'got: typed by args'
 
 exec rex status
-stdout '^0 awaiting input · 0 working · 2 completed$'
+stdout '^0 awaiting input · 0 working · 3 completed$'
 
 daemon-stop
 
 -- input.txt --
 raw bytes
+-- newline.txt --
+
 -- home/.config/rex/config.yaml --
 summary_enabled: false
 model_autodetect: false

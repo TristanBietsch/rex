@@ -18,10 +18,10 @@ planned, not built. Drive loops from the board (see "On the board" below) or
 with `rex loop` ([cli.md](cli.md)). A loop's session is an ordinary session
 on the board, with its loop id and turn in `loop_id` and `loop_iter`.
 
-## Turn it on
+## On and off
 
-Loops are off by default. Settings → Features → *Loop workflows*, or
-`rex config set loops true`. Off means: no loop runs, no loop file is read,
+Loops are on by default (since 2.1.0). Settings → Features → *Loop workflows*, or
+`rex config set loops false`, turns them off. Off means: no loop runs, no loop file is read,
 nothing is written under `~/.local/share/rex/loops`, and `rex loop` exits 5
 with `off: enable in Settings → Features (rex config set loops true)`. The
 daemon reads the setting at every request and follows changes within about
