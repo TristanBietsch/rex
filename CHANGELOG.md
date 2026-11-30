@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`rex hook pre-tool-use`**: a Claude Code PreToolUse hook for an agent
+  that drives rex from outside it. It reads each Bash command line (pipes,
+  `&&`, `$(…)`, loops, `bash -c` and `eval` strings included) and decides
+  every rex call in it: reads pass; ending or deleting sessions asks you;
+  daemon control, setup, trust, settings, loops and interactive commands
+  are denied; a reply to a session that shows a permission prompt or a
+  question asks you. With `-own PREFIX`, `rex new` must use a fleet with
+  that prefix and any write to another session asks; `-strict` asks for
+  every command it cannot read (a script, stdin, a computed name). See
+  [docs/howto/agents.md](docs/howto/agents.md#guard-an-agent-that-drives-rex).
+- Every command in the registry now states its effect (read, steer, spawn,
+  remove, admin or interactive), per subcommand where they differ; a test
+  fails when a command or a listed subcommand has none.
+
 ## [2.1.1] - 2026-11-24
 
 ### Added

@@ -812,6 +812,24 @@ No daemon or a failed handshake exits **4**.
 
 ---
 
+## rex hook
+
+Guard the rex calls of an agent you run (a Claude Code PreToolUse hook).
+
+```sh
+rex hook pre-tool-use [-own PREFIX] [-strict] [-socket path] < payload.json
+```
+
+Reads one PreToolUse payload on stdin. For a `Bash` tool call it finds
+every rex call in the command line and prints the strictest decision as
+`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"|"deny","permissionDecisionReason":"…"}}`;
+it prints nothing to let the call through. Other tools pass. It always
+exits 0, except for bad arguments (**5**). See
+[howto/agents.md](howto/agents.md#guard-an-agent-that-drives-rex) for the
+rules and the settings snippet.
+
+---
+
 ## rex completion
 
 ```sh

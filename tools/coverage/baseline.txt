@@ -32,6 +32,7 @@ github.com/tristanbietsch/rex/internal/runtime/paths 100
 github.com/tristanbietsch/rex/internal/runtime/redact 100
 github.com/tristanbietsch/rex/internal/runtime/rexlog 87
 github.com/tristanbietsch/rex/internal/surface/cli/core 94
+github.com/tristanbietsch/rex/internal/surface/cli/hook 80
 github.com/tristanbietsch/rex/internal/surface/cli/inspect 86
 github.com/tristanbietsch/rex/internal/surface/cli/lifecycle 87
 github.com/tristanbietsch/rex/internal/surface/cli/meta 69

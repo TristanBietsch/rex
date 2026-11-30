@@ -36,6 +36,60 @@ need `-force`/`-yes` (`rex rm <sel> -force`). Never run bare `rex`,
 here. `rex errors -n 5` shows why a recent command failed.
 ```
 
+## Guard an agent that drives rex
+
+An agent you run can use every rex command you can. To have Claude Code
+ask you before it deletes sessions or types into one that is not its own,
+add `rex hook pre-tool-use` as a PreToolUse hook, in `.claude/settings.json`
+or in a skill's `hooks` frontmatter:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [{ "type": "command", "command": "rex hook pre-tool-use -own mgr- -strict" }]
+      }
+    ]
+  }
+}
+```
+
+The hook reads every rex call in the Bash command line, including those
+inside pipes, `&&`, `$(…)`, loops and `bash -c` or `eval` strings, and
+the strictest decision wins:
+
+| Calls | Decision |
+|---|---|
+| Reads: `ls`, `status`, `log`, `wait`, `export`, `-h`, `prune -dry-run` | pass |
+| `rm`, `prune`, `done`, `complete`, `archive`, `undo`, `redo` | ask |
+| `reply`, `send`, `name`, `rename`, `resume`, `undone`, `fleet set` to a session outside the `-own` fleet | ask |
+| `reply` or `send` to a session showing a permission prompt or a question | ask |
+| A selector it cannot resolve or that is not the first argument, a `-socket`, an unknown command | ask |
+| A shell reading a script, stdin or a heredoc, `source`, or a command name from a variable, glob or brace pattern, in a line that mentions rex | ask |
+| `ssh`, `watch`, `script`, `parallel`, `su`, `env -S` or `flock -c` with rex in its arguments (they hand a shell one string), and `fleet` with a flag before its subcommand | ask |
+| `new` without `-fleet <own prefix>…`, or with `-trust` | deny |
+| `daemon stop`, `reload`, `upgrade`, `update`, `uninstall`, `setup`, `trust`, `config set`, `loop start`, `attach`, the board, `rex-daemon`, `pkill`/`killall` of rex | deny |
+
+`-strict` asks for every command the hook cannot read (a shell running a
+script or stdin, `source`, a command name built at run time), not only in
+lines that mention rex; a name such as `${x}ex` gets past the default.
+Use it for an agent whose job is driving rex.
+
+`ask` makes Claude Code show you a permission prompt even in its
+auto-approve modes. Without `-own`, every session counts as the agent's:
+only the prompt rule and the destructive and admin rules apply.
+
+The hook asks the daemon for the board only when a call names a session;
+if the daemon cannot be reached, those calls ask. It reads `rex new` with
+rex new's own flag set, and it takes the stricter reading wherever rex or
+the shell could read a line differently. It is a guard against mistakes,
+not a sandbox: it cannot see a rex call in a script file run by a line
+that does not mention rex, behind a variable set in an earlier command,
+or in another program. See
+[SECURITY.md](../../SECURITY.md).
+
 ## Exit codes
 
 `0` ok, `1` error (also `rex status` when a session needs input), `2` not
