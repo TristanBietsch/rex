@@ -382,17 +382,19 @@ rex reply <sel> [text] [-socket path] [-raw]
 
 Text from arguments or stdin. With no text and a terminal on stdin it exits 5 instead of waiting for end-of-file. `-raw` sends the bytes as-is, without pressing Enter.
 
+`reply` waits for the daemon to deliver the text (up to 20 s). A session that is not running exits **1** (`reply: <slug> is not running`); no confirmation in time exits **7**.
+
 ---
 
 ## rex send
 
-Send raw stdin to the session PTY.
+Send raw bytes to the session PTY, without pressing Enter.
 
 ```sh
-rex send <sel> [-socket path]
+rex send <sel> [-socket path] [-- text]
 ```
 
-Reads stdin until EOF. No positional text argument.
+The text after the selector (put `--` before it), or stdin until EOF when there is none. Like `reply`, it waits for the daemon: a session that is not running exits **1**, no confirmation in time exits **7**.
 
 ---
 
@@ -416,7 +418,7 @@ Block until a session reaches a state.
 rex wait <sel> [-socket path] [-until state] [-timeout duration]
 ```
 
-`-until`: `working`, `needs_input`, `done`, `failed`, or `any` (terminal states). Default `done`.
+`-until`: `working`, `needs_input`, `done`, `failed`, or `any` (done, failed or crashed: the agent process ended, not "any change"). Default `done`. An interactive agent such as claude stays running between turns, so wait for `needs_input` to know a turn ended.
 
 `-timeout` uses Go duration syntax (`30s`, `10m`); `0` (the default) waits without limit. Exit **7** on timeout. An unknown `-until` or a negative `-timeout` exits **5** before anything is sent. A session that is removed while waiting exits **2**.
 
