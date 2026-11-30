@@ -1,0 +1,75 @@
+# rex hook pre-tool-use against a live daemon: it resolves selectors through
+# the socket, passes writes to sessions in the -own fleet, and asks for the
+# others. It prints nothing to pass and always exits 0.
+
+daemon-start
+exec rex new --tool echo --model prompt --slug mine --fleet mgr-test
+exec rex new --tool echo --model prompt --slug theirs
+exec rex wait -until needs_input -timeout 20s mine
+exec rex wait -until needs_input -timeout 20s theirs
+
+# Reading passes.
+stdin ls.json
+exec rex hook pre-tool-use -own mgr-
+! stdout .
+
+# Replying to a session in the -own fleet passes; to any other, asks.
+stdin reply-mine.json
+exec rex hook pre-tool-use -own mgr-
+! stdout .
+stdin reply-theirs.json
+exec rex hook pre-tool-use -own mgr-
+stdout '"permissionDecision":"ask"'
+stdout 'theirs\): not in fleet mgr-\*'
+
+# Without -own every session is the caller's.
+stdin reply-theirs.json
+exec rex hook pre-tool-use
+! stdout .
+
+# rm always asks; daemon stop and an unfleeted new are denied.
+stdin rm.json
+exec rex hook pre-tool-use -own mgr-
+stdout '"permissionDecision":"ask"'
+stdin daemon-stop.json
+exec rex hook pre-tool-use -own mgr-
+stdout '"permissionDecision":"deny"'
+stdin new.json
+exec rex hook pre-tool-use -own mgr-
+stdout '"permissionDecision":"deny"'
+
+# Other tools and unreadable payloads.
+stdin read-tool.json
+exec rex hook pre-tool-use -own mgr-
+! stdout .
+stdin garbage.json
+exec rex hook pre-tool-use -own mgr-
+stdout '"permissionDecision":"ask"'
+
+# The guard changed nothing.
+exec rex ls
+stdout 'mine'
+stdout 'theirs'
+
+exitcode 5 rex hook
+exitcode 5 rex hook post-tool-use
+
+-- ls.json --
+{"tool_name":"Bash","tool_input":{"command":"rex ls -o json | jq ."}}
+-- reply-mine.json --
+{"tool_name":"Bash","tool_input":{"command":"rex reply mine -- hello"}}
+-- reply-theirs.json --
+{"tool_name":"Bash","tool_input":{"command":"rex reply theirs -- hello"}}
+-- rm.json --
+{"tool_name":"Bash","tool_input":{"command":"rex rm mine -force"}}
+-- daemon-stop.json --
+{"tool_name":"Bash","tool_input":{"command":"rex daemon stop"}}
+-- new.json --
+{"tool_name":"Bash","tool_input":{"command":"rex new -tool echo -- hi"}}
+-- read-tool.json --
+{"tool_name":"Read","tool_input":{"file_path":"/etc/hosts"}}
+-- garbage.json --
+{"tool_name":
+-- home/.config/rex/config.yaml --
+summary_enabled: false
+model_autodetect: false
