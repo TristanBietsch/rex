@@ -21,6 +21,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Every command in the registry now states its effect (read, steer, spawn,
   remove, admin or interactive), per subcommand where they differ; a test
   fails when a command or a listed subcommand has none.
+- A cloud marker on the board. A session whose summary has `cloud` set shows
+  `☁` in a new `cloud` slot of the row icon strip (`~` with `ascii_glyphs`).
+  The slot exists only while a cloud session is on the board, takes its room
+  from the name and never from another slot, and joins `row_icon_set`. The
+  daemon sets it on every session when it runs inside a cloud environment
+  (`CLAUDE_CODE_REMOTE=true`, read before the daemon filters its own
+  environment) and persists it in `meta.json`.
+- A "Cloud agents" section in
+  [docs/howto/agents.md](docs/howto/agents.md#cloud-agents): when to start an
+  agent as a cloud scheduled task and the limits to check first.
 
 ## [2.1.1] - 2026-11-24
 

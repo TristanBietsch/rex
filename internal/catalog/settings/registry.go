@@ -138,13 +138,13 @@ var Registry = []Setting{
 	},
 	{
 		ID: "row_icon_set", Label: "Row icon set", Section: SectionAppearance, Apply: ApplyLive,
-		Type: TypeString, Default: "unseen,reason,loop,subagents,spend,longrun", ListSep: ",",
-		Help: "Which icon slots a row shows, comma-separated ids: unseen, reason, loop, subagents, spend, longrun. Unknown ids are ignored. Slots keep a fixed order; this removes slots, it cannot reorder them. Needs row_icons on.",
+		Type: TypeString, Default: "unseen,cloud,reason,loop,subagents,spend,longrun", ListSep: ",",
+		Help: "Which icon slots a row shows, comma-separated ids: unseen, cloud, reason, loop, subagents, spend, longrun. Unknown ids are ignored. Slots keep a fixed order; this removes slots, it cannot reorder them. Needs row_icons on.",
 	},
 	{
 		ID: "ascii_glyphs", Label: "ASCII glyphs", Section: SectionAppearance, Apply: ApplyLive,
 		Type: TypeBool, Default: false,
-		Help: "Draw the row icons with plain ASCII (* + @ Y ^), and a non-ASCII selector as >, for fonts that lack the symbols. Off: the symbol forms.",
+		Help: "Draw the row icons with plain ASCII (* ~ + @ Y ^), and a non-ASCII selector as >, for fonts that lack the symbols. Off: the symbol forms.",
 	},
 	{
 		ID: "mobile_layout", Label: "Mobile layout", Section: SectionAppearance, Apply: ApplyLive,

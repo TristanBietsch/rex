@@ -47,7 +47,8 @@ func ChildEnv(st *settings.Store) childenv.Options {
 // restart, or the second image after the re-exec) or when opts.Mode is
 // inherit. Otherwise env is the allowlisted environment: the base names, the
 // names in toolPass (the union of every tool's env_pass), opts.Pass and every
-// REX_* variable (rex's own configuration), plus the marker. Neither parent nor the slices are modified.
+// REX_* variable (rex's own configuration), plus the marker, and the cloud
+// marker when parent has CLAUDE_CODE_REMOTE=true. Neither parent nor the slices are modified.
 func OwnEnv(parent []string, opts childenv.Options, toolPass []string) (env []string, needExec bool) {
 	if opts.Mode == childenv.ModeInherit || slices.Contains(parent, filteredMarker+"=1") {
 		return nil, false
@@ -56,7 +57,22 @@ func OwnEnv(parent []string, opts childenv.Options, toolPass []string) (env []st
 	// daemon. Children still do not get it: Build for a spawn has no REX_*
 	// base name.
 	opts.Pass = slices.Concat([]string{"REX_*"}, toolPass, opts.Pass)
-	return append(childenv.Build(parent, opts), filteredMarker+"=1"), true
+	env = childenv.Build(parent, opts) // drops a cloud marker the shell set itself
+	if slices.Contains(parent, cloudRemote+"=true") {
+		env = append(env, childenv.CloudMarker+"=1")
+	}
+	return append(env, filteredMarker+"=1"), true
+}
+
+// cloudRemote is the variable Claude Code sets to "true" in a cloud session.
+const cloudRemote = "CLAUDE_CODE_REMOTE"
+
+// InCloud reports whether the daemon runs inside a cloud environment. A
+// filtered daemon has lost CLAUDE_CODE_REMOTE, so OwnEnv leaves the cloud
+// marker for it; a daemon that inherits its environment still has the
+// variable.
+func InCloud(getenv func(string) string) bool {
+	return getenv(childenv.CloudMarker) == "1" || getenv(cloudRemote) == "true"
 }
 
 // FilteredEnv loads the settings and the registry the way the daemon does at

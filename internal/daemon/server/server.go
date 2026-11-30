@@ -76,6 +76,9 @@ type Config struct {
 	Registry              *registry.Registry
 	Store                 *state.Store
 	MaxConcurrentSessions int
+	// Cloud says the daemon runs inside a cloud environment, so every session
+	// it spawns is marked as a cloud session (state.Session.Cloud).
+	Cloud bool
 	// SummaryRequest is the channel into the summarizer worker; nil disables AI
 	// description generation for this server.
 	SummaryRequest chan<- string

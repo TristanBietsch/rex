@@ -18,6 +18,7 @@ import (
 	"github.com/tristanbietsch/rex/internal/catalog/settings/luacfg"
 	"github.com/tristanbietsch/rex/internal/daemon/boot"
 	"github.com/tristanbietsch/rex/internal/daemon/handoff"
+	"github.com/tristanbietsch/rex/internal/daemon/ownenv"
 	"github.com/tristanbietsch/rex/internal/daemon/server"
 	"github.com/tristanbietsch/rex/internal/daemon/state"
 	"github.com/tristanbietsch/rex/internal/daemon/termtext"
@@ -327,6 +328,7 @@ func run(args []string) error {
 		Registry:              reg,
 		Store:                 store,
 		MaxConcurrentSessions: maxConcurrentFrom(fs, *maxConcurrent, settingsStore),
+		Cloud:                 ownenv.InCloud(os.Getenv),
 		SummaryRequest:        summaryCh,
 		RetireDefaultTTL:      retireTTL,
 		SkillsDir:             *skillsDir,

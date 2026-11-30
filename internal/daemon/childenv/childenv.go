@@ -41,6 +41,11 @@ var sessionMarkers = []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CO
 // filtered. It is rex's own bookkeeping and is never passed to children.
 const filteredMarker = "REX_DAEMON_ENV_FILTERED"
 
+// CloudMarker is set by rex on a daemon that was started inside a cloud
+// environment (CLAUDE_CODE_REMOTE=true), so the fact survives the environment
+// filter. It is rex's own bookkeeping and is never passed to children.
+const CloudMarker = "REX_DAEMON_CLOUD"
+
 // Options configures Build.
 type Options struct {
 	// Mode is the policy. Any value other than ModeInherit is treated as
@@ -102,7 +107,7 @@ func BaseNames(goos string, sshAgent bool) []string {
 }
 
 // Build returns the child environment for parent as KEY=VALUE entries, in the
-// parent's order. The session markers and the daemon-filtered marker are
+// parent's order. The session markers and rex's own daemon markers are
 // removed in every mode, even when a Pass pattern would match them. Entries
 // without "=" or with an empty name are dropped; the one exception is a
 // Windows per-drive entry such as "=C:=C:\", which inherit mode keeps.
@@ -130,7 +135,7 @@ func Build(parent []string, o Options) []string {
 			}
 			continue
 		}
-		if matchesAny(name, sessionMarkers, fold) || matchesAny(name, []string{filteredMarker}, fold) {
+		if matchesAny(name, sessionMarkers, fold) || matchesAny(name, []string{filteredMarker, CloudMarker}, fold) {
 			continue
 		}
 		if inherit || matchesAny(name, allow, fold) {

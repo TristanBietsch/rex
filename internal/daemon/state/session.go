@@ -60,6 +60,10 @@ type Session struct {
 	WaitingOn    string
 	WaitingSince time.Time
 
+	// Cloud is whether the session runs in a cloud environment. Persisted in
+	// meta.json.
+	Cloud bool
+
 	// Fleet optionally groups this session under a named label.
 	Fleet string
 
@@ -168,6 +172,7 @@ func (s *Session) Summary() protocol.SessionSummary {
 		WaitReason:        s.WaitReason,
 		WaitingOn:         s.WaitingOn,
 		WaitingSince:      s.WaitingSince,
+		Cloud:             s.Cloud,
 		Fleet:             s.Fleet,
 		Name:              s.Name,
 		RetireAt:          s.RetireAt,

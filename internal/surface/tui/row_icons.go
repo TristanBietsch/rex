@@ -19,6 +19,7 @@ type iconSlot int
 
 const (
 	slotUnseen iconSlot = iota
+	slotCloud
 	slotReason
 	slotLoop
 	slotSubagents
@@ -26,13 +27,17 @@ const (
 	slotLongRun
 )
 
-var iconSlotIDs = [...]string{"unseen", "reason", "loop", "subagents", "spend", "longrun"}
+var iconSlotIDs = [...]string{"unseen", "cloud", "reason", "loop", "subagents", "spend", "longrun"}
 
 // id is the slot's name in the row_icon_set setting.
 func (s iconSlot) id() string { return iconSlotIDs[s] }
 
 // slotWidth is each slot's fixed cell width, indexed by iconSlot.
-var slotWidth = [...]int{1, 8, 8, colAgents, 6, colRun}
+var slotWidth = [...]int{1, 1, 8, 8, colAgents, 6, colRun}
+
+// cloudGlyph marks a session that runs in a cloud environment (U+2601,
+// East Asian neutral, text presentation).
+const cloudGlyph = "☁"
 
 // longRunGlyph is the long-run badge glyph (the same as retire_view's badge).
 const longRunGlyph = "▴"
@@ -40,6 +45,7 @@ const longRunGlyph = "▴"
 // Unicode and ASCII forms of the strip glyphs, by name.
 var iconGlyphs = map[string][2]string{
 	"unseen":    {"✦", "*"},
+	"cloud":     {cloudGlyph, "~"},
 	"asks":      {"?", "?"},
 	"loop":      {loopDefault, "@"},
 	"subagents": {subagentGlyph, "Y"},
@@ -54,10 +60,11 @@ func rowIconsOn(m Model) bool {
 }
 
 // iconSlots are the strip's slots in layout order: the row_icon_set ids
-// (unknown ones ignored), minus the loop slot with loops off or while no
-// session on the board belongs to a loop, and the spend slot with usage off.
+// (unknown ones ignored), minus the cloud slot while no session on the board
+// runs in the cloud, the loop slot with loops off or while no session on the
+// board belongs to a loop, and the spend slot with usage off.
 func iconSlots(m Model) []iconSlot {
-	raw := "unseen,reason,loop,subagents,spend,longrun"
+	raw := "unseen,cloud,reason,loop,subagents,spend,longrun"
 	if m.Store != nil {
 		if v, ok := m.Store.Get("row_icon_set").(string); ok {
 			raw = v
@@ -70,6 +77,9 @@ func iconSlots(m Model) []iconSlot {
 	var out []iconSlot
 	for s := slotUnseen; s <= slotLongRun; s++ {
 		if !want[s.id()] {
+			continue
+		}
+		if s == slotCloud && !anyCloudSession(m) {
 			continue
 		}
 		if s == slotLoop && (!settings.FeatureOn(m.Store, "loops") || !anyLoopSession(m)) {
@@ -334,6 +344,10 @@ func slotCell(m Model, s protocol.SessionSummary, slot iconSlot, w int, selected
 		if isUnseen(m, s) {
 			text, style = iconGlyph(m, "unseen"), styleAccent
 		}
+	case slotCloud:
+		if s.Cloud {
+			text, style = iconGlyph(m, "cloud"), styleWorking
+		}
 	case slotReason:
 		text, style = reasonText(m, s)
 		if w < 3 && text != "" {
@@ -377,6 +391,17 @@ func slotCell(m Model, s protocol.SessionSummary, slot iconSlot, w int, selected
 func anyLoopSession(m Model) bool {
 	for _, s := range m.Sessions {
 		if s.LoopID != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// anyCloudSession reports whether a session on the board runs in the cloud,
+// so the cloud slot takes room only while there is something to show in it.
+func anyCloudSession(m Model) bool {
+	for _, s := range m.Sessions {
+		if s.Cloud {
 			return true
 		}
 	}

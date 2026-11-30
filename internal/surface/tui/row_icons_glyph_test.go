@@ -12,7 +12,7 @@ import (
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
-var iconGlyphNames = []string{"unseen", "asks", "loop", "subagents", "spend", "longrun"}
+var iconGlyphNames = []string{"unseen", "cloud", "asks", "loop", "subagents", "spend", "longrun"}
 
 func iconModel(t *testing.T, kv ...any) Model {
 	t.Helper()
@@ -81,17 +81,21 @@ func TestRowIconGlyphs(t *testing.T) {
 }
 
 func TestIconSlots_SetAndFlags(t *testing.T) {
-	all := []iconSlot{slotUnseen, slotReason, slotLoop, slotSubagents, slotSpend, slotLongRun}
-	// The loop slot shows only while a session on the board is a loop.
+	all := []iconSlot{slotUnseen, slotCloud, slotReason, slotLoop, slotSubagents, slotSpend, slotLongRun}
+	// The loop slot shows only while a session on the board is a loop, the
+	// cloud slot only while one runs in the cloud.
 	m := iconModel(t, "loops", true)
 	require.NotContains(t, iconSlots(m), slotLoop, "no loop session: no loop slot")
+	require.NotContains(t, iconSlots(m), slotCloud, "no cloud session: no cloud slot")
 	m.Sessions = append(m.Sessions, protocol.SessionSummary{ID: "l1", LoopID: "loop-1"})
+	require.NotContains(t, iconSlots(m), slotCloud)
+	m.Sessions = append(m.Sessions, protocol.SessionSummary{ID: "c1", Cloud: true})
 	require.Equal(t, all, iconSlots(m))
 
 	require.NoError(t, m.Store.Set("row_icon_set", "spend,unseen,bogus"))
 	require.Equal(t, []iconSlot{slotUnseen, slotSpend}, iconSlots(m))
 
-	require.NoError(t, m.Store.Set("row_icon_set", "unseen,reason,loop,subagents,spend,longrun"))
+	require.NoError(t, m.Store.Set("row_icon_set", "unseen,cloud,reason,loop,subagents,spend,longrun"))
 	require.NoError(t, m.Store.Set("loops", false))
 	require.NotContains(t, iconSlots(m), slotLoop)
 	require.NoError(t, m.Store.Set("loops", true))
@@ -99,8 +103,9 @@ func TestIconSlots_SetAndFlags(t *testing.T) {
 	require.NotContains(t, iconSlots(m), slotSpend)
 
 	require.Equal(t, "unseen", slotUnseen.id())
+	require.Equal(t, "cloud", slotCloud.id())
 	require.Equal(t, "longrun", slotLongRun.id())
-	require.Equal(t, []int{1, 8, 8, colAgents, 6, colRun}, slotWidth[:])
+	require.Equal(t, []int{1, 1, 8, 8, colAgents, 6, colRun}, slotWidth[:])
 }
 
 func TestRowIconsOn(t *testing.T) {
