@@ -354,3 +354,20 @@ func TestPolicy_ShellStringJoined(t *testing.T) {
 		}
 	}
 }
+
+// GNU env accepts any unique prefix of a long option, so --split and --s
+// mean --split-string.
+func TestPolicy_EnvSplitStringAbbreviations(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`env --split 'rex ls'`:            Ask,
+		`env --s='rex ls'`:                Ask,
+		`env --split-string='rex ls'`:     Ask,
+		`env --unset=FOO rex ls`:          Pass,
+		`env --ignore-environment rex ls`: Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}

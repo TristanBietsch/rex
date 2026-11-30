@@ -439,8 +439,14 @@ func shellString(name string, args []string) bool {
 		return true
 	case "env":
 		for _, a := range args {
-			// -S alone, in a cluster (-iS), or --split-string[=…].
-			if strings.HasPrefix(a, "--split-string") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "S")) {
+			// -S alone or in a cluster (-iS), or --split-string[=…] and any
+			// prefix of it, which GNU env accepts (--split, --s).
+			if long, ok := strings.CutPrefix(a, "--"); ok {
+				name, _, _ := strings.Cut(long, "=")
+				if name != "" && strings.HasPrefix("split-string", name) { //nolint:gocritic // name is the abbreviation, so it is the prefix
+					return true
+				}
+			} else if strings.HasPrefix(a, "-") && strings.Contains(a, "S") {
 				return true
 			}
 		}
