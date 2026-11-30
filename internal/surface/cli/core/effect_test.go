@@ -77,6 +77,22 @@ func TestEffectOf(t *testing.T) {
 		{[]string{"update"}, "update", EffectAdmin},
 		{[]string{"attach", "ab12"}, "attach", EffectInteractive},
 		{[]string{"hook", "pre-tool-use"}, "hook", EffectRead},
+		// A read-only flag counts only when every use of it is true.
+		{[]string{"update", "-check=false"}, "update", EffectAdmin},
+		{[]string{"uninstall", "-dry-run=false"}, "uninstall", EffectAdmin},
+		{[]string{"prune", "-dry-run=true"}, "prune", EffectRead},
+		{[]string{"prune", "-dry-run", "-dry-run=false"}, "prune", EffectRemove},
+		{[]string{"trust", "-ls=0"}, "trust", EffectAdmin},
+		// Help counts only as the first argument: later, -h may be a flag's value.
+		{[]string{"new", "-name", "-h", "--", "x"}, "new", EffectSpawn},
+		{[]string{"rm", "ab12", "-h"}, "rm", EffectRemove},
+		{[]string{"rm", "--help"}, "rm", EffectRead},
+		// A subcommand counts only after nothing but output flags; any other
+		// flag may take the next word as its value, so the strict Effect applies.
+		{[]string{"loop", "-cwd", "ls", "start", "x"}, "loop", EffectAdmin},
+		{[]string{"config", "-o", "json", "get", "k"}, "config", EffectRead},
+		{[]string{"config", "--socket=/tmp/s", "list"}, "config", EffectRead},
+		{[]string{"daemon", "-x", "status"}, "daemon", EffectAdmin},
 	}
 	for _, tc := range cases {
 		cmd, _, got, ok := EffectOf(tc.args)
@@ -100,5 +116,37 @@ func TestEffectOf_RestStartsAfterVerb(t *testing.T) {
 	_, rest, _, _ := EffectOf([]string{"-o", "json", "reply", "ab12", "--", "hi"})
 	if strings.Join(rest, " ") != "ab12 -- hi" {
 		t.Fatalf("rest = %q", rest)
+	}
+}
+
+func TestEffectOf_OutputFlagsAndEdges(t *testing.T) {
+	cases := []struct {
+		args []string
+		want Effect
+	}{
+		{[]string{"daemon", "--agent", "status"}, EffectRead},
+		{[]string{"daemon", "--no-color", "-o=json", "logs"}, EffectRead},
+		{[]string{"daemon", "--", "status"}, EffectAdmin},
+		{[]string{"prune", "--agent", "-o", "json", "-dry-run"}, EffectRead},
+		{[]string{"prune", "-dry-run", "--", "x"}, EffectRead},
+		{[]string{"prune", "-dry-run", "-x"}, EffectRemove},
+		{[]string{"trust", "-ls", "/tmp"}, EffectAdmin},
+		{[]string{"prune"}, EffectRemove},
+	}
+	for _, tc := range cases {
+		if _, _, got, _ := EffectOf(tc.args); got != tc.want {
+			t.Errorf("EffectOf(%q) = %v, want %v", tc.args, got, tc.want)
+		}
+	}
+	if _, _, _, ok := EffectOf([]string{"-o"}); ok {
+		t.Error("EffectOf(-o) with no value found a command")
+	}
+}
+
+func TestEffect_String(t *testing.T) {
+	for e, want := range map[Effect]string{EffectUnset: "unset", EffectRead: "read", EffectInteractive: "interactive", Effect(99): "unknown"} {
+		if got := e.String(); got != want {
+			t.Errorf("Effect(%d).String() = %q, want %q", e, got, want)
+		}
 	}
 }

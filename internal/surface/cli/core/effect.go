@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -46,20 +47,32 @@ func (e Effect) String() string {
 // Commands.
 var helpVerbs = map[string]bool{"help": true, "-h": true, "--help": true, "-help": true, "--version": true, "-v": true}
 
-// valueFlags take the next argument as their value on every command, so
-// EffectOf does not mistake that value for a subcommand.
-var valueFlags = map[string]bool{"socket": true, "o": true, "output": true}
+// helpFlags print a command's help when they come first after the verb.
+var helpFlags = map[string]bool{"-h": true, "--help": true, "-help": true, "--h": true}
 
-// outputOnlyFlags change how a command prints, never what it does.
-var outputOnlyFlags = map[string]bool{"socket": true, "o": true, "output": true, "agent": true, "no-color": true, "json": true}
+// outputValueFlags take the next argument as their value on every command;
+// outputBoolFlags take none. Both change how a command prints or which
+// daemon it talks to, never what it does.
+var (
+	outputValueFlags = map[string]bool{"socket": true, "o": true, "output": true}
+	outputBoolFlags  = map[string]bool{"agent": true, "no-color": true, "json": true}
+)
 
 // EffectOf finds the command a rex argument list (without the program name)
-// runs and what it does. It skips leading output flags the way main does and
-// returns the subcommand's effect when the command lists one. -h or --help
-// before `--`, and a command's read-only flags on their own (prune -dry-run,
-// trust -ls), give EffectRead. The bare board and --quiet-boot return a zero
-// Command with EffectInteractive. rest is the arguments after the verb;
-// found is false for a verb rex does not know.
+// runs and what it does. It skips leading output flags the way main does.
+//
+// It never guesses which of a command's own flags take a value, since a
+// guess could read a flag's value as a subcommand or as -h. So:
+//   - -h or --help counts as help only as the first argument after the verb;
+//   - a subcommand's effect applies only when nothing but output flags comes
+//     before the subcommand; otherwise the command's Effect, its strictest;
+//   - ReadFlags make a command read-only only alone (with output flags and
+//     no positional argument) and only when every use is true
+//     (prune -dry-run, not prune -dry-run=false).
+//
+// The bare board and --quiet-boot return a zero Command with
+// EffectInteractive. rest is the arguments after the verb; found is false
+// for a verb rex does not know.
 func EffectOf(args []string) (cmd Command, rest []string, eff Effect, found bool) {
 	args, _, err := stripGlobalFlags(args)
 	if err != nil {
@@ -76,54 +89,75 @@ func EffectOf(args []string) (cmd Command, rest []string, eff Effect, found bool
 		return Command{}, nil, EffectUnset, false
 	}
 	rest = args[1:]
-	flags, positional := splitArgs(rest)
-	if slices.ContainsFunc(flags, func(f string) bool { return f == "h" || f == "help" }) || cmd.readOnly(flags, positional) {
+	if len(rest) > 0 && helpFlags[rest[0]] || cmd.readOnly(rest) {
 		return cmd, rest, EffectRead, true
 	}
-	if len(positional) > 0 {
-		if e, ok := cmd.SubEffects[positional[0]]; ok {
+	if sub, ok := subcommand(rest); ok {
+		if e, ok := cmd.SubEffects[sub]; ok {
 			return cmd, rest, e, true
 		}
 	}
 	return cmd, rest, cmd.Effect, true
 }
 
-// readOnly reports whether flags are only the command's ReadFlags (plus
-// output flags) with no positional argument, as in `prune -dry-run`.
-func (c Command) readOnly(flags, positional []string) bool {
-	if len(c.ReadFlags) == 0 || len(positional) > 0 {
+// subcommand returns the first argument after any leading output flags,
+// when it is not a flag itself. Another flag before it makes ok false: its
+// arity is unknown here, so the word after it could be its value.
+func subcommand(rest []string) (string, bool) {
+	for i := 0; i < len(rest); i++ {
+		a := rest[i]
+		if a == "--" {
+			return "", false
+		}
+		if !strings.HasPrefix(a, "-") || a == "-" {
+			return a, true
+		}
+		name, _, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		switch {
+		case outputValueFlags[name]:
+			if !hasVal {
+				i++
+			}
+		case outputBoolFlags[name]:
+		default:
+			return "", false
+		}
+	}
+	return "", false
+}
+
+// readOnly reports whether rest is only the command's ReadFlags, each one
+// bare or set to true, plus output flags, with no positional argument.
+func (c Command) readOnly(rest []string) bool {
+	if len(c.ReadFlags) == 0 {
 		return false
 	}
 	seen := false
-	for _, f := range flags {
-		switch {
-		case slices.Contains(c.ReadFlags, f):
-			seen = true
-		case !outputOnlyFlags[f]:
-			return false
-		}
-	}
-	return seen
-}
-
-// splitArgs returns the flag names (dashes and "=value" removed) and the
-// positional arguments before `--`. The value of a flag in valueFlags is
-// skipped; other flags are taken to be booleans.
-func splitArgs(args []string) (flags, positional []string) {
-	for i := 0; i < len(args); i++ {
-		a := args[i]
+	for i := 0; i < len(rest); i++ {
+		a := rest[i]
 		if a == "--" {
 			break
 		}
 		if !strings.HasPrefix(a, "-") || a == "-" {
-			positional = append(positional, a)
-			continue
+			return false
 		}
-		name, _, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		flags = append(flags, name)
-		if valueFlags[name] && !hasVal {
-			i++
+		name, val, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		switch {
+		case slices.Contains(c.ReadFlags, name):
+			if hasVal {
+				if b, err := strconv.ParseBool(val); err != nil || !b {
+					return false
+				}
+			}
+			seen = true
+		case outputValueFlags[name]:
+			if !hasVal {
+				i++
+			}
+		case outputBoolFlags[name]:
+		default:
+			return false
 		}
 	}
-	return flags, positional
+	return seen
 }

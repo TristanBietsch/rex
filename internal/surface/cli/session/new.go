@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,28 +21,75 @@ import (
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
+// newFlags holds rex new's flags. RunNew and ParseNewFlags both build them
+// with newFlagSet, so the hook guard reads a command line the way rex new
+// does.
+type newFlags struct {
+	fs                                          *flag.FlagSet
+	socket                                      *core.SocketFlag
+	out                                         *core.OutputFlags
+	tool, model, effort, slug, cwd, fleet, name *string
+	skills                                      core.StringList
+	trust, noAttach                             *bool
+	wait                                        *time.Duration
+}
+
+func newFlagSet() *newFlags {
+	fs := flag.NewFlagSet("new", flag.ContinueOnError)
+	f := &newFlags{fs: fs}
+	f.socket = core.AddSocketFlag(fs)
+	f.out = core.AddOutputFlags(fs, core.AllFormats)
+	f.tool = fs.String("tool", "echo", "tool id")
+	f.model = fs.String("model", "short", "model id within tool")
+	f.effort = fs.String("effort", "", "reasoning effort")
+	f.slug = fs.String("slug", "", "session slug (defaults to derived from prompt)")
+	f.cwd = fs.String("cwd", "", "working directory for the agent (defaults to $PWD)")
+	f.fleet = fs.String("fleet", "", "fleet name (optional; groups related sessions)")
+	f.name = fs.String("name", "", "display name (optional; the slug is shown when empty)")
+	fs.Var(&f.skills, "skill", "skill `NAME` from ~/.config/rex/skills to load into this session (repeatable; see rex skills)")
+	f.trust = fs.Bool("trust", false, "trust the working folder for this session only (answers the agent's trust dialog; only at a terminal; nothing is saved, see `rex trust` to save it)")
+	f.noAttach = fs.Bool("no-attach", true, "(deprecated, no effect)")
+	f.wait = fs.Duration("wait", 5*time.Second, "how long to wait for the daemon to confirm the spawn")
+	return f
+}
+
+// ParseNewFlags reads rex new's arguments with rex new's own flag set and
+// returns the -fleet and -trust they set, for the hook guard. Like RunNew
+// it parses flags anywhere before `--`, a flag that takes a value takes the
+// next argument even when it starts with "-", and the last of a repeated
+// flag wins. It prints nothing and has no side effects. flag.ErrHelp means
+// rex new would only print its help; any other error means rex new would
+// refuse the arguments.
+func ParseNewFlags(args []string) (fleet string, trust bool, err error) {
+	f := newFlagSet()
+	f.fs.SetOutput(io.Discard)
+	f.fs.Usage = func() {}
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
+	}
+	for len(args) > 0 {
+		if err := f.fs.Parse(args); err != nil {
+			return "", false, err
+		}
+		args = f.fs.Args()
+		if len(args) > 0 {
+			args = args[1:] // a positional; flags may follow it
+		}
+	}
+	return *f.fleet, *f.trust, nil
+}
+
 // RunNew spawns a new agent session non-interactively.
 func RunNew(args []string) error {
-	fs := flag.NewFlagSet("new", flag.ContinueOnError)
-	socket := core.AddSocketFlag(fs)
-	out := core.AddOutputFlags(fs, core.AllFormats)
-	tool := fs.String("tool", "echo", "tool id")
-	model := fs.String("model", "short", "model id within tool")
-	effort := fs.String("effort", "", "reasoning effort")
-	slug := fs.String("slug", "", "session slug (defaults to derived from prompt)")
-	cwd := fs.String("cwd", "", "working directory for the agent (defaults to $PWD)")
-	fleet := fs.String("fleet", "", "fleet name (optional; groups related sessions)")
-	name := fs.String("name", "", "display name (optional; the slug is shown when empty)")
-	var skillNames core.StringList
-	fs.Var(&skillNames, "skill", "skill `NAME` from ~/.config/rex/skills to load into this session (repeatable; see rex skills)")
-	trust := fs.Bool("trust", false, "trust the working folder for this session only (answers the agent's trust dialog; only at a terminal; nothing is saved, see `rex trust` to save it)")
-	noAttach := fs.Bool("no-attach", true, "(deprecated, no effect)")
-	wait := fs.Duration("wait", 5*time.Second, "how long to wait for the daemon to confirm the spawn")
+	f := newFlagSet()
+	fs, socket, out := f.fs, f.socket, f.out
+	tool, model, effort, slug, cwd, fleet, name := f.tool, f.model, f.effort, f.slug, f.cwd, f.fleet, f.name
+	trust, wait := f.trust, f.wait
 	rest, err := out.ParseText(fs, args, 0)
 	if err != nil {
 		return err
 	}
-	_ = noAttach
+	skillNames := f.skills
 	if *wait <= 0 {
 		return core.NewExitError(core.ExitInvalidArgs, fmt.Sprintf("new: -wait %s: must be positive", *wait))
 	}

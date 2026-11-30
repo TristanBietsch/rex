@@ -3,10 +3,15 @@
 // PreToolUse payload and decides, for every rex call in a Bash command,
 // whether the agent may run it (pass), must get the user's OK (ask), or may
 // not run it at all (deny).
+//
+// The guard never guesses how rex or the shell will read a command line.
+// Where it cannot be sure (a flag of unknown arity, a script it cannot see,
+// a command name built at run time) it takes the stricter reading.
 package hook
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -14,6 +19,7 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/tristanbietsch/rex/internal/surface/cli/core"
+	"github.com/tristanbietsch/rex/internal/surface/cli/session"
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
@@ -78,12 +84,16 @@ type Policy struct {
 // inside each other; deeper nesting asks.
 const maxDepth = 3
 
-// shells run their -c argument as a command line.
+// shells run their -c argument as a command line; without -c they run a
+// script file or stdin, which the guard cannot see. source and . do the
+// same in the current shell.
 var shells = map[string]bool{"bash": true, "sh": true, "zsh": true, "dash": true, "ksh": true, "fish": true}
+var sourcing = map[string]bool{"source": true, ".": true}
 
-// launchers run another program from their arguments. The guard looks for a
-// rex word among them; appendsArgs marks the ones that add arguments of
-// their own (xargs input, find's {}), so the selector is unknown.
+// launchers run another program from their arguments. The guard re-reads
+// the command line from the first argument that names a program it knows;
+// appendsArgs marks the launchers that add arguments of their own (xargs
+// input, find's {}), so the selector is unknown.
 var launchers = map[string]bool{
 	"env": true, "sudo": true, "doas": true, "nohup": true, "time": true, "command": true,
 	"exec": true, "builtin": true, "nice": true, "timeout": true, "stdbuf": true,
@@ -93,8 +103,12 @@ var launchers = map[string]bool{
 var appendsArgs = map[string]bool{"xargs": true, "find": true, "parallel": true, "watch": true, "ssh": true}
 
 // dynamicWord stands in for a word the guard cannot know before it runs
-// ($x, $(...)). It never names a command, a session or a fleet.
-const dynamicWord = "\x00dynamic"
+// ($x, $(...)); patternWord for a command name the shell expands from a
+// glob or brace pattern. Neither ever names a command, a session or a fleet.
+const (
+	dynamicWord = "\x00dynamic"
+	patternWord = "\x00pattern"
+)
 
 var errTooDeep = errors.New("too many nested bash -c or eval strings")
 
@@ -102,9 +116,9 @@ var errTooDeep = errors.New("too many nested bash -c or eval strings")
 // asks when it mentions rex and passes otherwise.
 func (p Policy) CheckBash(command string) Verdict {
 	var v Verdict
-	c := &checker{p: p, v: &v}
+	c := &checker{p: p, v: &v, mentionsRex: strings.Contains(command, "rex")}
 	if err := c.source(command, 0); err != nil {
-		if errors.Is(err, errTooDeep) || strings.Contains(command, "rex") {
+		if errors.Is(err, errTooDeep) || c.mentionsRex {
 			v.add(Ask, "cannot check this command line: "+err.Error())
 		}
 	}
@@ -112,12 +126,15 @@ func (p Policy) CheckBash(command string) Verdict {
 }
 
 // checker carries one CheckBash call's verdict and its cached sessions.
+// mentionsRex says the whole command line contains "rex" somewhere, which
+// decides the calls the guard cannot read (a script, a computed name).
 type checker struct {
-	p        Policy
-	v        *Verdict
-	loaded   bool
-	sessions []protocol.SessionSummary
-	loadErr  error
+	p           Policy
+	v           *Verdict
+	mentionsRex bool
+	loaded      bool
+	sessions    []protocol.SessionSummary
+	loadErr     error
 }
 
 func (c *checker) source(src string, depth int) error {
@@ -138,6 +155,9 @@ func (c *checker) source(src string, depth int) error {
 		for i, w := range ce.Args {
 			words[i] = wordText(w)
 		}
+		if isPattern(ce.Args[0]) {
+			words[0] = patternWord
+		}
 		if err := c.call(words, false, depth); err != nil && inner == nil {
 			inner = err
 		}
@@ -152,6 +172,12 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	name := filepath.Base(words[0])
 	args := words[1:]
 	switch {
+	case words[0] == patternWord:
+		c.v.add(Ask, "a command name built from a glob or brace pattern")
+	case words[0] == dynamicWord:
+		if c.mentionsRex {
+			c.v.add(Ask, "a command name only known at run time, in a line that mentions rex")
+		}
 	case name == "rex":
 		c.rex(args, appended)
 	case name == "rex-daemon":
@@ -159,23 +185,38 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case (name == "pkill" || name == "killall") && anyContains(args, "rex"):
 		c.v.add(Deny, "never signal rex processes")
 	case shells[name]:
-		if script, ok := dashC(args); ok {
-			if script == dynamicWord {
-				c.v.add(Ask, name+" -c with a computed command line")
-				return nil
-			}
+		script, ok := dashC(args)
+		switch {
+		case ok && script != dynamicWord:
 			return c.source(script, depth+1)
+		case c.mentionsRex:
+			c.v.add(Ask, name+" runs a script, stdin or a computed command line the guard cannot read")
+		}
+	case sourcing[name]:
+		if c.mentionsRex {
+			c.v.add(Ask, name+" runs a script the guard cannot read")
 		}
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
 	case launchers[name]:
 		for i, a := range args {
-			if b := filepath.Base(a); b == "rex" || b == "rex-daemon" {
+			if knownProgram(a) {
 				return c.call(args[i:], appended || appendsArgs[name], depth)
 			}
 		}
 	}
 	return nil
+}
+
+// knownProgram reports whether a word names a program call can decide, so
+// a launcher's command starts there.
+func knownProgram(w string) bool {
+	if w == dynamicWord || w == patternWord {
+		return true
+	}
+	b := filepath.Base(w)
+	return b == "rex" || b == "rex-daemon" || b == "pkill" || b == "killall" || b == "eval" ||
+		shells[b] || sourcing[b] || launchers[b]
 }
 
 // rex decides one rex invocation; args excludes the program name.
@@ -195,7 +236,7 @@ func (c *checker) rex(args []string, appended bool) {
 	case eff == core.EffectRemove:
 		c.v.add(Ask, label+" ends or deletes sessions; the user confirms each one")
 	case eff == core.EffectSpawn:
-		c.spawn(rest)
+		c.spawn(rest, appended)
 	case eff == core.EffectSteer:
 		c.steer(cmd.Name, rest, appended)
 	default:
@@ -203,33 +244,43 @@ func (c *checker) rex(args []string, appended bool) {
 	}
 }
 
-func (c *checker) spawn(rest []string) {
-	if v, ok := flagValue(rest, "trust"); ok && v != "false" {
+// spawn reads rex new's flags with rex new's own flag set.
+func (c *checker) spawn(rest []string, appended bool) {
+	fleet, trust, err := session.ParseNewFlags(rest)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		return // rex new only prints its help
+	case err != nil:
+		c.v.add(Deny, "rex new: cannot read its flags ("+err.Error()+")")
+	case trust:
 		c.v.add(Deny, "rex new -trust is for a person at a terminal")
-		return
-	}
-	if c.p.Own == "" {
-		return
-	}
-	if fleet, _ := flagValue(rest, "fleet"); !strings.HasPrefix(fleet, c.p.Own) {
+	case c.p.Own != "" && (appended || !strings.HasPrefix(fleet, c.p.Own)):
 		c.v.add(Deny, fmt.Sprintf("rex new needs -fleet %s<name> so the session is marked as yours", c.p.Own))
 	}
 }
 
+// steer allows a write only to a session named by the first argument after
+// the verb (after set or unset for fleet): a flag before the selector could
+// take the next word as its value, so that form asks. Any -socket asks too,
+// since it points rex at a daemon the guard did not read.
 func (c *checker) steer(verb string, rest []string, appended bool) {
-	if _, ok := flagValue(rest, "socket"); ok {
-		c.v.add(Ask, "rex "+verb+" on another daemon's socket")
+	for _, a := range rest {
+		if a == "--" {
+			break
+		}
+		if n, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "="); strings.HasPrefix(a, "-") && n == "socket" {
+			c.v.add(Ask, "rex "+verb+" on another daemon's socket")
+			return
+		}
+	}
+	if verb == "fleet" && len(rest) > 0 {
+		verb, rest = "fleet "+rest[0], rest[1:]
+	}
+	if appended || len(rest) == 0 || strings.HasPrefix(rest[0], "-") || rest[0] == dynamicWord {
+		c.v.add(Ask, "rex "+verb+": cannot tell which session (put the selector first)")
 		return
 	}
-	pos := positionals(rest)
-	if verb == "fleet" && len(pos) > 0 {
-		verb, pos = "fleet "+pos[0], pos[1:]
-	}
-	if appended || len(pos) == 0 || pos[0] == dynamicWord {
-		c.v.add(Ask, "rex "+verb+": cannot tell which session")
-		return
-	}
-	sel := pos[0]
+	sel := rest[0]
 	sessions, err := c.load()
 	if err != nil {
 		c.v.add(Ask, fmt.Sprintf("rex %s %s: cannot list sessions (%v)", verb, sel, err))
@@ -288,6 +339,26 @@ func wordText(w *syntax.Word) string {
 	return b.String()
 }
 
+// isPattern reports whether an unquoted part of a word is a glob (* ? [)
+// or a brace expansion ({a,b} or {1..3}), which the shell expands before
+// running it.
+func isPattern(w *syntax.Word) bool {
+	for _, p := range w.Parts {
+		lit, ok := p.(*syntax.Lit)
+		if !ok {
+			continue
+		}
+		v := lit.Value
+		if strings.ContainsAny(v, "*?[") {
+			return true
+		}
+		if i := strings.IndexByte(v, '{'); i >= 0 && (strings.Contains(v[i:], ",") || strings.Contains(v[i:], "..")) {
+			return true
+		}
+	}
+	return false
+}
+
 // unescape removes shell backslash escapes: any escaped character outside
 // double quotes, and only \$ \` \" \\ and \newline inside them.
 func unescape(s string, quoted bool) string {
@@ -315,58 +386,6 @@ func dashC(args []string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// flagValue finds -name, --name, -name=v or --name=v before `--`. A bare
-// boolean flag returns "true"; a flag followed by another flag or nothing
-// returns "".
-func flagValue(args []string, name string) (string, bool) {
-	for i, a := range args {
-		if a == "--" {
-			break
-		}
-		if !strings.HasPrefix(a, "-") {
-			continue
-		}
-		n, v, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if n != name {
-			continue
-		}
-		switch {
-		case hasVal:
-			return v, true
-		case name == "trust":
-			return "true", true
-		case i+1 < len(args) && !strings.HasPrefix(args[i+1], "-"):
-			return args[i+1], true
-		}
-		return "", true
-	}
-	return "", false
-}
-
-// boolFlags are the flags of steer commands that take no value.
-var boolFlags = map[string]bool{"raw": true, "clear": true, "print": true, "agent": true, "no-color": true, "json": true}
-
-// positionals returns the non-flag arguments before `--`, skipping the
-// value of every flag that is not a known boolean.
-func positionals(args []string) []string {
-	var out []string
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		if a == "--" {
-			break
-		}
-		if !strings.HasPrefix(a, "-") || a == "-" {
-			out = append(out, a)
-			continue
-		}
-		n, _, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
-		if !hasVal && !boolFlags[n] {
-			i++
-		}
-	}
-	return out
 }
 
 func anyContains(args []string, s string) bool {

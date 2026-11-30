@@ -83,7 +83,7 @@ func TestPolicy_CheckBash(t *testing.T) {
 		{"rex reply ab12f780-561d-4432-826a-30a311eac23d -- hi", Pass},
 		{"printf 'more\\n' | rex send ab12", Pass},
 		{"rex name ab12 -- better name", Pass},
-		{"rex name -clear ab12", Pass},
+		{"rex name -clear ab12", Ask}, // a flag before the selector could take it as its value
 		{"rex fleet set ab12 mgr-other", Pass},
 		{"rex undone ab12", Pass},
 		{"rex reply cd34 -- 1", Ask},
@@ -188,5 +188,58 @@ func TestPolicy_DeeplyNestedShellAsks(t *testing.T) {
 	cmd := `bash -c "bash -c \"bash -c 'bash -c \\\"rex ls\\\"'\""`
 	if got := policy("mgr-").CheckBash(cmd); got.Decision != Ask {
 		t.Fatalf("nested = %v %q, want ask", got.Decision, got.Reasons)
+	}
+}
+
+// Command lines that read differently to the guard and to rex or the shell
+// must not pass: each of these was a bypass of an earlier version.
+func TestPolicy_NoParserDifferential(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		want Decision
+	}{
+		// rex new is parsed with rex's own flag set: arity, duplicates, bools.
+		{"rex new -tool claude -name -h -- x", Deny},
+		{"rex new -tool claude -name -fleet mgr-x -- hi", Deny},
+		{"rex new -tool claude -fleet mgr-x -fleet other -- hi", Deny},
+		{"rex new -tool claude -fleet other -fleet mgr-x -- hi", Pass},
+		{"rex new -tool claude -fleet mgr-x -trust=false -- hi", Pass},
+		{"rex new -tool claude -fleet mgr-x -trust=1 -- hi", Deny},
+		{"rex new -tool claude -fleet mgr-x -bogus -- hi", Deny},
+		{"rex new -tool claude -fleet mgr-x hello -fleet team", Deny},
+		{"rex new -h", Pass},
+		// Read-only flags count only when true.
+		{"rex update -check=false", Deny},
+		{"rex uninstall -dry-run=false", Deny},
+		{"rex prune -dry-run=false", Ask},
+		// The selector must come first; -socket anywhere asks.
+		{"rex reply -raw 4cba -- yes", Ask},
+		{"rex reply ab12 --socket=/tmp/other.sock -- hi", Ask},
+		{"rex fleet set -o json 4cba mgr-x", Ask},
+		// Launchers reach shells, eval and kill commands too.
+		{`env bash -c "rex rm ab12 -force"`, Ask},
+		{`nohup sh -c 'rex daemon stop'`, Deny},
+		{"sudo pkill -f rex-daemon", Deny},
+		{"env eval rex rm ab12 -force", Ask},
+		{`xargs -I{} sh -c 'rex reply {} -- hi'`, Ask},
+		// A shell reading a script, stdin or a heredoc cannot be checked.
+		{"echo 'rex rm ab12 -force' | sh", Ask},
+		{"bash <<'EOF'\nrex daemon stop\nEOF", Ask},
+		{`bash <<< "rex rm ab12 -force"`, Ask},
+		{"source ./rex-cleanup.sh", Ask},
+		{". ./rex-cleanup.sh", Ask},
+		{"bash ./build.sh", Pass},
+		// A command name built at run time.
+		{"re? rm ab12 -force", Ask},
+		{"{rex,} daemon stop", Ask},
+		{"/usr/local/bin/r*x ls", Ask},
+		{"REX=rex; $REX rm ab12 -force", Ask},
+		{"$EDITOR notes.md", Pass},
+	}
+	p := policy("mgr-")
+	for _, tc := range cases {
+		if got := p.CheckBash(tc.cmd); got.Decision != tc.want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.want)
+		}
 	}
 }
