@@ -303,8 +303,11 @@ func (c *checker) steer(verb string, rest []string, appended bool) {
 		}
 	}
 	if verb == "fleet" {
-		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-			c.v.add(Ask, "rex fleet: put the subcommand first")
+		// Only a spelled-out set or unset takes the selector first. A flag, a
+		// word known only at run time ($x, $(...)), a pattern or any other
+		// word could be a subcommand that reads its arguments differently.
+		if len(rest) == 0 || (rest[0] != "set" && rest[0] != "unset") {
+			c.v.add(Ask, "rex fleet: put set or unset first, spelled out")
 			return
 		}
 		verb, rest = "fleet "+rest[0], rest[1:]

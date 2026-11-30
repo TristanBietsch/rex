@@ -22,6 +22,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   remove, admin or interactive), per subcommand where they differ; a test
   fails when a command or a listed subcommand has none.
 
+### Fixed
+
+- `rex hook pre-tool-use`: `rex fleet` now asks unless its subcommand is a
+  literal `set` or `unset`. A subcommand known only at run time (`$x`, a
+  pattern) or an unknown word used to pass, with the next word read as the
+  session to check. Tests also pin that a rex call hidden by quoting, an
+  attached option value or a host still asks behind `env -S`, `flock -c`,
+  `script -c`, `watch` and `ssh`.
+
 ## [2.1.1] - 2026-11-24
 
 ### Added
