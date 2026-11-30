@@ -280,11 +280,16 @@ func fitIcons(c *rowCols, rows []protocol.SessionSummary, now time.Time, o layou
 
 // squeezeIcons runs only below the class minimum (the spacer would be
 // negative): drop spend, long-run, loop, subagents in that order, then the
-// why slot shrinks to its glyph, then the name to slugMin, then the unseen
-// slot goes. A dropped slot takes its gap with it. Past that the name gives
+// why slot shrinks to its glyph, then the name to slugMin, then the cloud
+// and unseen slots go. A dropped slot takes its gap with it. Past that the name gives
 // way to 0.
 func squeezeIcons(c *rowCols, width int) {
 	short := func() int { return c.used() - width }
+	// The cloud slot shows only while a cloud row exists. It costs the name
+	// its cells before any data slot goes.
+	if n := short(); n > 0 && c.slots[slotCloud] > 0 && c.slug > slugMin {
+		c.slug = max(c.slug-n, slugMin)
+	}
 	for _, s := range []iconSlot{slotSpend, slotLongRun, slotLoop, slotSubagents} {
 		if short() <= 0 {
 			return
@@ -296,6 +301,9 @@ func squeezeIcons(c *rowCols, width int) {
 	}
 	if n := short(); n > 0 && c.slug > slugMin {
 		c.slug = max(c.slug-n, slugMin)
+	}
+	if short() > 0 {
+		c.slots[slotCloud] = 0
 	}
 	if short() > 0 {
 		c.slots[slotUnseen] = 0

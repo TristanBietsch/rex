@@ -135,6 +135,13 @@ func TestPolicy_CheckBash(t *testing.T) {
 		{"rex rename 4cba mine-now", Ask},
 		{"rex fleet set 4cba mgr-mine-now", Ask},
 		{"rex fleet unset 4cbb", Ask},
+		// A fleet subcommand the guard cannot read asks, as a flag there does:
+		// only a literal set or unset has the selector first.
+		{"rex fleet $X ab12 mgr-other", Ask},
+		{`rex fleet "$X" ab12 mgr-other`, Ask},
+		{"rex fleet s* ab12 mgr-other", Ask},
+		{"rex fleet $(echo set) ab12 mgr-other", Ask},
+		{"rex fleet frob ab12 mgr-other", Ask},
 		{"rex frobnicate", Ask},
 		{"$REX rm ab12", Pass}, // the guard cannot see through a variable command name
 		// Daemon, setup, trust, settings, loops and interactive commands: deny.
@@ -352,10 +359,16 @@ func TestPolicy_FleetSubcommandFirst(t *testing.T) {
 func TestPolicy_ShellStringLaunchers(t *testing.T) {
 	p := policy("mgr-")
 	for cmd, want := range map[string]Decision{
-		`ssh host bash -c "'rex rm ab12 -force'"`:     Ask,
-		`env -S 'rex rm ab12 -force' rex ls`:          Ask,
-		`parallel 'rex rm {} -force' ::: ab12`:        Ask,
-		`flock /tmp/l -c 'rex daemon stop'`:           Deny,
+		`ssh host bash -c "'rex rm ab12 -force'"`: Ask,
+		`env -S 'rex rm ab12 -force' rex ls`:      Ask,
+		`parallel 'rex rm {} -force' ::: ab12`:    Ask,
+		`flock /tmp/l -c 'rex daemon stop'`:       Deny,
+		// Quoting, an attached option value and a host do not hide the word.
+		`flock /tmp/l -c "re""x rm ab12 -force"`:      Ask,
+		`script -q /dev/null -c "r'e'x rm ab12"`:      Ask,
+		`env -S"rex rm ab12 -force"`:                  Ask,
+		`env --split-string="rex rm ab12"`:            Ask,
+		`ssh localhost rex rm ab12`:                   Ask,
 		`ssh host rex daemon stop`:                    Deny,
 		`watch rex status`:                            Ask,
 		`su -c 'rex rm ab12 -force' me`:               Ask,

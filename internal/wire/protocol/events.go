@@ -140,6 +140,11 @@ type SessionSummary struct {
 	LoopID   string `json:"loop_id,omitempty"`
 	LoopIter int    `json:"loop_iter,omitempty"`
 
+	// Cloud says the session runs in a cloud environment, not in a PTY on
+	// this machine. Clients show a cloud marker on its row. Omitted when
+	// false, so older clients and saved meta.json files are unchanged.
+	Cloud bool `json:"cloud,omitempty"`
+
 	// WorkspaceID is the id of the workspace (the nearest .rex/ above CWD)
 	// the session was spawned in: 8 lowercase hex digits, empty outside any
 	// workspace, while the workspaces feature is off, and from daemons that

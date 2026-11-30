@@ -528,5 +528,6 @@ func fromSummary(sum protocol.SessionSummary) *Session {
 		ResumeID: resumeID, TrustFolder: sum.TrustFolder,
 		Skills: sanitizeSkills(sum.Skills),
 		LoopID: loopID, LoopIter: loopIter,
+		Cloud: sum.Cloud,
 	}
 }

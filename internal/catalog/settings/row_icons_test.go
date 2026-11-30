@@ -18,7 +18,7 @@ func TestRowIconsSettings_Defaults(t *testing.T) {
 	require.Equal(t, SectionAppearance, d.Section)
 	require.Equal(t, TypeString, d.Type)
 	require.Equal(t, ",", d.ListSep)
-	require.Equal(t, "unseen,reason,loop,subagents,spend,longrun", d.Default)
+	require.Equal(t, "unseen,cloud,reason,loop,subagents,spend,longrun", d.Default)
 
 	d, ok = Find("ascii_glyphs")
 	require.True(t, ok)

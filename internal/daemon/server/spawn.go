@@ -164,6 +164,7 @@ func spawnSession(ctx context.Context, intentID string, p protocol.NewSession, s
 		State:       protocol.StateQueued,
 		StartedAt:   created,
 		LastEventAt: created,
+		Cloud:       cfg.Cloud,
 		Fleet:       p.Fleet,
 		ResumeID:    resumeID,
 		TrustFolder: p.TrustFolder,
