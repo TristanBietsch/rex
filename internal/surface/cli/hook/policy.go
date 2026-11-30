@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -254,12 +255,22 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 			c.unreadable(name + " runs inline code the guard cannot read")
 		}
 	case optionExec[name] != nil:
-		if v, ok := execOption(name, args); ok {
+		// Every such option counts. Its value is read as the command line
+		// a shell will run, so escapes such as r\ex are undone.
+		values := execOptions(name, args)
+		for _, v := range values {
 			if strings.Contains(v, "rex") {
 				c.v.add(Ask, name+" runs a command from an option that mentions rex")
-			} else {
+			}
+			if err := c.source(v, depth+1); err != nil {
+				if errors.Is(err, errTooDeep) {
+					return err
+				}
 				c.unreadable(name + " runs a command from an option the guard cannot read")
 			}
+		}
+		if len(values) > 0 {
+			c.unreadable(name + " runs a command from an option the guard cannot read")
 		}
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
@@ -314,7 +325,9 @@ func rexProgramAt(args []string, i int) bool {
 		}
 		next := args[i+1]
 		_, known := core.FindCommand(next)
-		return known || strings.HasPrefix(next, "-") || next == "help"
+		// A computed word or a glob may expand to a rex command.
+		return known || strings.HasPrefix(next, "-") || next == "help" ||
+			next == dynamicWord || next == patternWord || strings.ContainsAny(next, "*?[{")
 	}
 	return false
 }
@@ -368,28 +381,46 @@ func hasInlineCode(family string, args []string) bool {
 	return false
 }
 
-// execOption returns the value of the first option through which a reader
+// execOptions returns the value of every option through which a reader
 // can run a command (git -c, vim -c/--cmd/+cmd), or for git and gh an
 // argument that is a shell alias (starts with !).
-func execOption(name string, args []string) (string, bool) {
+func execOptions(name string, args []string) []string {
+	var raw []string
 	for i, a := range args {
 		if (name == "git" || name == "gh") && strings.Contains(a, "!") {
-			return a, true
+			raw = append(raw, a)
+			continue
 		}
 		for _, f := range optionExec[name] {
 			switch {
 			case f == "+" && strings.HasPrefix(a, "+"):
-				return a[1:], true
+				raw = append(raw, a[1:])
 			case f != "+" && a == f && i+1 < len(args):
-				return args[i+1], true
+				raw = append(raw, args[i+1])
 			case f != "+" && strings.HasPrefix(a, f+"="):
-				return a[len(f)+1:], true
+				raw = append(raw, a[len(f)+1:])
 			case f == "-c" && name == "git" && strings.HasPrefix(a, "-c") && len(a) > 2:
-				return a[2:], true
+				raw = append(raw, a[2:])
 			}
 		}
 	}
-	return "", false
+	// git -c key=value runs value; an alias or a vim command runs what
+	// follows its !.
+	values := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if name == "git" {
+			if _, after, ok := strings.Cut(v, "="); ok {
+				v = after
+			}
+		}
+		if i := strings.IndexByte(v, '!'); i >= 0 {
+			v = v[i+1:]
+		}
+		if !slices.Contains(values, v) { // an alias after -c is found twice
+			values = append(values, v)
+		}
+	}
+	return values
 }
 
 // knownProgram reports whether a word names a program call can decide, so

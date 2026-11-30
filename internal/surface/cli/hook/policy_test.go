@@ -453,7 +453,7 @@ func TestPolicy_OptionExecAndRexPaths(t *testing.T) {
 	strict.Strict = true
 	for cmd, want := range map[string]Decision{
 		`git -c core.pager='rex rm ab12 -force' log`:            Ask,
-		`git -c alias.x='!rex daemon stop' x`:                   Ask,
+		`git -c alias.x='!rex daemon stop' x`:                   Deny, // the alias runs rex daemon stop
 		`gh alias set x '!rex rm ab12'`:                         Ask,
 		`vim -c '!rex rm ab12'`:                                 Ask,
 		`nvim '+!rex rm ab12'`:                                  Ask,
@@ -468,6 +468,25 @@ func TestPolicy_OptionExecAndRexPaths(t *testing.T) {
 	} {
 		if got := strict.CheckBash(cmd); got.Decision != want {
 			t.Errorf("strict CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Every exec option counts, not only the first, and its value is read as
+// the command line the shell will run (escapes undone); a computed word
+// after rex in a wrapper's arguments is a rex call.
+func TestPolicy_EveryExecOptionAndComputedVerb(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`git -c a=b -c core.pager='r\ex rm ab12' log`:      Ask,
+		`vim -c 'set nu' -c '!r\ex daemon stop'`:           Deny,
+		`git -c alias.x='!r\ex daemon stop' x`:             Deny,
+		`some-tool rex "$SUB" ab12`:                        Ask,
+		`some-tool rex re?? ab12`:                          Ask,
+		`git -c user.name='Jo Doe' -c core.editor=vim log`: Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
 		}
 	}
 }
