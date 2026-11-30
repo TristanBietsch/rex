@@ -30,6 +30,17 @@ func TestPolicy_StepBudget(t *testing.T) {
 	if got := policy("mgr-").CheckBash("env env rex ls"); got.Decision != Pass {
 		t.Errorf("short chain = %v %q, want pass", got.Decision, got.Reasons)
 	}
+	// An earlier harmless error (a script that does not parse) must not hide
+	// a later exhausted budget or too-deep nesting.
+	deep := `bash -c "bash -c \"bash -c 'bash -c \\\"true\\\"'\""`
+	for _, cmd := range []string{
+		"bash -c 'if' && " + strings.Repeat("env ", 60) + "true",
+		"bash -c 'if' && " + deep,
+	} {
+		if got := policy("mgr-").CheckBash(cmd); got.Decision != Ask {
+			t.Errorf("CheckBash(%.40q…) = %v %q, want ask", cmd, got.Decision, got.Reasons)
+		}
+	}
 }
 
 // board is the daemon snapshot the policy tests resolve selectors against.

@@ -175,12 +175,16 @@ func stop(err error) bool { return errors.Is(err, errTooDeep) || errors.Is(err, 
 func (p Policy) CheckBash(command string) Verdict {
 	var v Verdict
 	c := &checker{p: p, v: &v, mentionsRex: strings.Contains(command, "rex")}
-	if err := c.source(command, 0); err != nil {
-		if stop(err) {
-			v.add(Ask, "cannot check this command line: "+err.Error())
-		} else {
-			c.unreadable("cannot check this command line: " + err.Error())
-		}
+	if err := c.source(command, 0); err != nil && !stop(err) {
+		c.unreadable("cannot check this command line: " + err.Error())
+	}
+	// Sticky: a part of the line the guard stopped reading always asks,
+	// whatever error came back first.
+	if c.tooDeep {
+		v.add(Ask, "cannot check this command line: "+errTooDeep.Error())
+	}
+	if c.steps > maxSteps {
+		v.add(Ask, "cannot check this command line: "+errTooComplex.Error())
 	}
 	return v
 }
@@ -203,8 +207,10 @@ type checker struct {
 	// fed is true while deciding a call whose stdin comes from a heredoc,
 	// a here-string or a < redirect.
 	fed bool
-	// steps counts the calls decided so far, bounded by maxSteps.
+	// steps counts the calls decided so far, bounded by maxSteps; tooDeep
+	// records nesting past maxDepth. CheckBash asks when either is hit.
 	steps    int
+	tooDeep  bool
 	loaded   bool
 	sessions []protocol.SessionSummary
 	loadErr  error
@@ -212,6 +218,7 @@ type checker struct {
 
 func (c *checker) source(src string, depth int) error {
 	if depth > maxDepth {
+		c.tooDeep = true
 		return errTooDeep
 	}
 	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(src), "")
