@@ -105,8 +105,47 @@ var launchers = map[string]bool{
 	"exec": true, "builtin": true, "nice": true, "timeout": true, "stdbuf": true,
 	"caffeinate": true, "flock": true, "script": true, "unbuffer": true, "watch": true,
 	"ssh": true, "xargs": true, "find": true, "parallel": true, "su": true, "runuser": true,
+	"setsid": true, "ionice": true, "chrt": true, "taskset": true, "unshare": true, "chroot": true,
+	"systemd-run": true, "strace": true, "ltrace": true, "busybox": true, "tmux": true, "screen": true,
+	"firejail": true, "pkexec": true, "xvfb-run": true,
 }
 var appendsArgs = map[string]bool{"xargs": true, "find": true, "parallel": true, "watch": true, "ssh": true}
+
+// readers take their arguments as data and never run a program or command
+// named in them, so a rex word there is not a rex call. go and make run
+// code from files, which is out of reach like any script. Any other command
+// the guard does not know is read as a possible wrapper.
+var readers = map[string]bool{
+	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "ack": true,
+	"echo": true, "printf": true, "cat": true, "bat": true, "less": true, "more": true,
+	"head": true, "tail": true, "ls": true, "lsd": true, "cd": true, "pushd": true,
+	"wc": true, "jq": true, "yq": true, "test": true, "[": true,
+	"man": true, "which": true, "type": true, "file": true, "stat": true, "diff": true,
+	"cmp": true, "sort": true, "uniq": true, "cut": true, "tr": true, "tee": true,
+	"touch": true, "mkdir": true, "cp": true, "mv": true, "rm": true, "ln": true,
+	"go": true, "make": true,
+}
+
+// optionExec are readers that can also run a command from an option: git
+// -c core.pager=…, --config-env, an alias or vim command starting with !,
+// vim -c/--cmd/+cmd. Their option values are checked; their other
+// arguments are data.
+var optionExec = map[string][]string{
+	"git": {"-c", "--config-env", "--exec-path"}, "gh": {},
+	"vim": {"-c", "--cmd", "+"}, "nvim": {"-c", "--cmd", "+"}, "vi": {"-c", "--cmd", "+"}, "view": {"-c", "--cmd", "+"},
+}
+
+// interpreters run inline code from a flag (python -c, perl -e, ...), or
+// from a subcommand (deno eval). Names are matched without a version
+// suffix (python3.12 is python). The awk and sed family and pwsh always
+// take a program inline (unless awk gets -f).
+var interpreters = map[string][]string{
+	"python": {"c"}, "perl": {"e", "E"}, "ruby": {"e"},
+	"node": {"e", "-eval", "p", "-print"}, "bun": {"e", "-eval"}, "php": {"r"},
+	"osascript": {"e"}, "lua": {"e"}, "deno": {"eval"}, "rscript": {"e"},
+	"awk": nil, "gawk": nil, "mawk": nil, "nawk": nil, "sed": nil, "gsed": nil,
+	"pwsh": nil, "powershell": nil,
+}
 
 // dynamicWord stands in for a word the guard cannot know before it runs
 // ($x, $(...)); patternWord for a command name the shell expands from a
@@ -205,6 +244,23 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		c.unreadable(name + " runs a script, stdin or a computed command line the guard cannot read")
 	case sourcing[name]:
 		c.unreadable(name + " runs a script the guard cannot read")
+	case interpreter(name) != "":
+		// A rex word anywhere in its arguments asks, however the flags are
+		// written; otherwise inline code is code the guard cannot read.
+		switch {
+		case anyContains(args, "rex"):
+			c.v.add(Ask, name+" code or arguments mention rex")
+		case hasInlineCode(interpreter(name), args):
+			c.unreadable(name + " runs inline code the guard cannot read")
+		}
+	case optionExec[name] != nil:
+		if v, ok := execOption(name, args); ok {
+			if strings.Contains(v, "rex") {
+				c.v.add(Ask, name+" runs a command from an option that mentions rex")
+			} else {
+				c.unreadable(name + " runs a command from an option the guard cannot read")
+			}
+		}
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
 	case launchers[name]:
@@ -233,8 +289,107 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 				}
 			}
 		}
+	case !readers[name]:
+		// An unknown command may be a wrapper: a rex program among its
+		// arguments starts a rex call whose arguments it may change.
+		for i := range args {
+			if rexProgramAt(args, i) {
+				return c.call(args[i:], true, depth)
+			}
+		}
 	}
 	return nil
+}
+
+// rexProgramAt reports whether args[i] runs rex: rex-daemon by name, or a
+// word whose last part is rex followed by a rex command or flag. A path like
+// ~/dev/rex with nothing after it is a folder, not the program.
+func rexProgramAt(args []string, i int) bool {
+	switch filepath.Base(args[i]) {
+	case "rex-daemon":
+		return true
+	case "rex":
+		if i+1 >= len(args) {
+			return false
+		}
+		next := args[i+1]
+		_, known := core.FindCommand(next)
+		return known || strings.HasPrefix(next, "-") || next == "help"
+	}
+	return false
+}
+
+// interpreter returns an interpreter's family from a command name, without
+// a version suffix (python3.12 and python3 are python), or "".
+func interpreter(name string) string {
+	n := strings.ToLower(strings.TrimRight(name, "0123456789.-"))
+	if _, ok := interpreters[n]; ok {
+		return n
+	}
+	return ""
+}
+
+// hasInlineCode reports whether an interpreter's arguments carry code to
+// run, read the way the interpreter reads its flags: a short flag anywhere
+// in a cluster (-c, -Ic, -cCODE), a long flag alone or with =value
+// (--eval, --eval=CODE), or a subcommand (deno eval). The awk and sed
+// family and pwsh always run an inline program, except awk -f.
+func hasInlineCode(family string, args []string) bool {
+	switch family {
+	case "sed", "gsed", "pwsh", "powershell":
+		return len(args) > 0
+	case "awk", "gawk", "mawk", "nawk":
+		for _, a := range args {
+			if a == "-f" || strings.HasPrefix(a, "--file") {
+				return false
+			}
+		}
+		return len(args) > 0
+	}
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		for _, f := range interpreters[family] {
+			switch {
+			case !strings.HasPrefix(f, "-") && len(f) > 1: // subcommand
+				if i == 0 && a == f {
+					return true
+				}
+			case strings.HasPrefix(f, "-"): // long flag
+				if a == "-"+f || strings.HasPrefix(a, "-"+f+"=") {
+					return true
+				}
+			case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a[1:], f):
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// execOption returns the value of the first option through which a reader
+// can run a command (git -c, vim -c/--cmd/+cmd), or for git and gh an
+// argument that is a shell alias (starts with !).
+func execOption(name string, args []string) (string, bool) {
+	for i, a := range args {
+		if (name == "git" || name == "gh") && strings.Contains(a, "!") {
+			return a, true
+		}
+		for _, f := range optionExec[name] {
+			switch {
+			case f == "+" && strings.HasPrefix(a, "+"):
+				return a[1:], true
+			case f != "+" && a == f && i+1 < len(args):
+				return args[i+1], true
+			case f != "+" && strings.HasPrefix(a, f+"="):
+				return a[len(f)+1:], true
+			case f == "-c" && name == "git" && strings.HasPrefix(a, "-c") && len(a) > 2:
+				return a[2:], true
+			}
+		}
+	}
+	return "", false
 }
 
 // knownProgram reports whether a word names a program call can decide, so

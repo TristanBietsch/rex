@@ -69,6 +69,9 @@ the strictest decision wins:
 | A selector it cannot resolve or that is not the first argument, a `-socket`, an unknown command | ask |
 | A shell reading a script, stdin or a heredoc, `source`, or a command name from a variable, glob or brace pattern, in a line that mentions rex | ask |
 | `ssh`, `watch`, `script`, `parallel`, `su`, `env -S` or `flock -c` with rex in its arguments (they hand a shell one string), and `fleet` with a flag before its subcommand | ask |
+| A rex call behind a wrapper (`setsid`, `strace`, `taskset`, `chroot`, `systemd-run`, `tmux`, `screen`, or any command not known to only read its arguments) | as if the wrapper may add arguments: writes ask |
+| Inline interpreter code (`python -c`, `perl -e`, `node -e`, `ruby -e`, `awk`, `sed`, `pwsh`, `Rscript -e`, `osascript -e`, `deno eval`) with rex in its arguments; with `-strict`, any inline code | ask |
+| A command run from an option (`git -c core.pager=…`, a `!` alias in git or gh, `vim -c`/`+cmd`) that mentions rex; with `-strict`, any such option | ask |
 | `new` without `-fleet <own prefix>…`, or with `-trust` | deny |
 | `daemon stop`, `reload`, `upgrade`, `update`, `uninstall`, `setup`, `trust`, `config set`, `loop start`, `attach`, the board, `rex-daemon`, `pkill`/`killall` of rex | deny |
 

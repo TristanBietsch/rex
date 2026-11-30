@@ -371,3 +371,103 @@ func TestPolicy_EnvSplitStringAbbreviations(t *testing.T) {
 		}
 	}
 }
+
+// A command the guard does not know may still run rex from its arguments
+// (setsid, strace, taskset, chroot, systemd-run, tmux, screen, or any other
+// wrapper): an argument that is the rex program starts a command, read as
+// if another program added arguments to it. Commands that only read their
+// arguments as data (grep, git, cat) are not wrappers.
+func TestPolicy_UnknownWrappers(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		"setsid rex rm ab12 -force":                Ask,
+		"strace -f rex daemon stop":                Deny,
+		"taskset -c 0 rex rm ab12 -force":          Ask,
+		"chroot / rex daemon stop":                 Deny,
+		"systemd-run --user rex rm ab12 -force":    Ask,
+		"screen -dm rex daemon stop":               Deny,
+		"tmux new-session -d 'rex rm ab12 -force'": Ask,
+		"some-wrapper rex rm ab12 -force":          Ask,
+		"some-wrapper rex reply ab12 -- hi":        Ask,
+		"some-wrapper rex ls":                      Pass,
+		"setsid rex wait ab12 -until needs_input":  Pass,
+		"grep -rn rex README.md":                   Pass,
+		"git -C ~/dev/rex log --oneline -3":        Pass,
+		"cat ~/dev/rex/README.md":                  Pass,
+		"echo rex rm ab12 -force":                  Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// Inline code given to an interpreter (python -c, perl -e, node -e, ...) is
+// code the guard cannot read: it asks when the line mentions rex, and
+// always under -strict. A script file is out of reach in both modes.
+func TestPolicy_InterpreterInlineCode(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{`python3 -c "import os; os.system('rex rm ab12 -force')"`, Ask, Ask},
+		{`perl -e 'system("rex daemon stop")'`, Ask, Ask},
+		{`node -e "require('child_process').execSync('rex rm x')"`, Ask, Ask},
+		{`ruby -e 'system("rex rm ab12")'`, Ask, Ask},
+		{`osascript -e 'do shell script "rex rm ab12"'`, Ask, Ask},
+		{`deno eval "Deno.run({cmd: ['rex', 'rm', 'x']})"`, Ask, Ask},
+		{`python3 -Ic 'print(1)'`, Ask, Pass},
+		{`python3 -c "$CODE"`, Ask, Pass},
+		{`python3 script.py`, Pass, Pass},
+		{`node build.js`, Pass, Pass},
+		// Flags read the way the interpreter reads them.
+		{`python3 -cprint(1)`, Ask, Pass},
+		{`python3.12 -c 'import os; os.system("rex rm x")'`, Ask, Ask},
+		{`node --eval="require('child_process').execSync('rex rm x')"`, Ask, Ask},
+		{`awk 'BEGIN { system("rex rm ab12") }'`, Ask, Ask},
+		{`sed 's/x/rex rm ab12/e' f.txt`, Ask, Ask},
+		{`pwsh -Command 'rex rm ab12'`, Ask, Ask},
+		{`Rscript -e 'system("rex rm x")'`, Ask, Ask},
+		{`awk '{ print $1 }' f.txt`, Ask, Pass},
+		{`python3 -u script.py`, Pass, Pass},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}
+
+// git, gh, vim and nvim can run a command from their options (git -c
+// core.pager=…, gh alias '!…', vim -c '!…'), so a rex word in such an
+// option asks; as plain readers of paths they pass. A path whose last
+// part is rex only counts as the rex program when it looks like one.
+func TestPolicy_OptionExecAndRexPaths(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	for cmd, want := range map[string]Decision{
+		`git -c core.pager='rex rm ab12 -force' log`:            Ask,
+		`git -c alias.x='!rex daemon stop' x`:                   Ask,
+		`gh alias set x '!rex rm ab12'`:                         Ask,
+		`vim -c '!rex rm ab12'`:                                 Ask,
+		`nvim '+!rex rm ab12'`:                                  Ask,
+		"git -C ~/Documents/dev/rex status":                     Pass,
+		"gh pr view 44 --repo TristanBietsch/rex":               Pass,
+		"code /Users/x/Documents/dev/rex":                       Pass,
+		"some-tool ~/Documents/dev/rex":                         Pass,
+		"some-tool ~/.local/bin/rex rm ab12":                    Ask,
+		"some-tool ./rex rm ab12":                               Ask,
+		"/Users/x/.claude/skills/rex/scripts/fleet.sh":          Pass,
+		"/Users/x/.claude/skills/rex/scripts/await.sh ab12 30m": Pass,
+	} {
+		if got := strict.CheckBash(cmd); got.Decision != want {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}

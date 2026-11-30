@@ -16,7 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   are denied; a reply to a session that shows a permission prompt or a
   question asks you. With `-own PREFIX`, `rex new` must use a fleet with
   that prefix and any write to another session asks; `-strict` asks for
-  every command it cannot read (a script, stdin, a computed name). See
+  every command it cannot read (a script, stdin, a computed name). It also
+  reads rex calls behind wrappers it does not know (setsid, strace,
+  taskset, chroot, tmux, …) and asks about inline interpreter code that
+  mentions rex (python -c, perl -e, node -e). See
   [docs/howto/agents.md](docs/howto/agents.md#guard-an-agent-that-drives-rex).
 - Every command in the registry now states its effect (read, steer, spawn,
   remove, admin or interactive), per subcommand where they differ; a test
