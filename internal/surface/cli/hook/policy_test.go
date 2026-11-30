@@ -520,6 +520,15 @@ func TestPolicy_StrictBackstop(t *testing.T) {
 		{"rex ls -o json | jq '.data[].slug'", Pass, Pass},
 		{"python3 script.py", Pass, Pass},
 		{"/Users/x/.claude/skills/rex/scripts/result.sh ab12", Pass, Pass},
+		// A heredoc or here-string body is input the backstop must see.
+		{"python3 -W x <<'EOF'\nimport os\nos.system('rex rm ab12')\nEOF", Ask, Ask},
+		{"cat > notes.md <<'EOF'\nrex rm ab12 -force\nEOF", Ask, Pass},
+		{"python3 -X dev <<< 'print(1)'", Ask, Pass}, // code from a here-string
+		// awk: any flag beyond -f/-v/-F may carry an inline program.
+		{`awk --sour='BEGIN { print 1 }' -f p.awk`, Ask, Pass},
+		{"awk -f p.awk -v n=1 data.txt", Pass, Pass},
+		// An unknown wrapper is read from every start position.
+		{"foo sh -c 'echo hi' rex daemon stop", Deny, Deny},
 	}
 	for _, tc := range cases {
 		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {

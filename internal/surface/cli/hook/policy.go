@@ -188,9 +188,12 @@ type checker struct {
 	p           Policy
 	v           *Verdict
 	mentionsRex bool
-	loaded      bool
-	sessions    []protocol.SessionSummary
-	loadErr     error
+	// fed is true while deciding a call whose stdin comes from a heredoc,
+	// a here-string or a < redirect.
+	fed      bool
+	loaded   bool
+	sessions []protocol.SessionSummary
+	loadErr  error
 }
 
 func (c *checker) source(src string, depth int) error {
@@ -202,7 +205,12 @@ func (c *checker) source(src string, depth int) error {
 		return err
 	}
 	var inner error
+	fed := map[*syntax.CallExpr]bool{}
 	syntax.Walk(f, func(n syntax.Node) bool {
+		if st, ok := n.(*syntax.Stmt); ok {
+			c.redirects(st, fed)
+			return true
+		}
 		ce, ok := n.(*syntax.CallExpr)
 		if !ok || len(ce.Args) == 0 {
 			return true
@@ -214,12 +222,60 @@ func (c *checker) source(src string, depth int) error {
 		if isPattern(ce.Args[0]) {
 			words[0] = patternWord
 		}
+		prev := c.fed
+		c.fed = fed[ce]
 		if err := c.call(words, false, depth); err != nil && inner == nil {
 			inner = err
 		}
+		c.fed = prev
 		return true
 	})
 	return inner
+}
+
+// redirects notes a statement whose command reads stdin from a heredoc, a
+// here-string or a file, and under -strict asks when a heredoc or
+// here-string body mentions rex: that text is input the argument rules
+// never see.
+func (c *checker) redirects(st *syntax.Stmt, fed map[*syntax.CallExpr]bool) {
+	for _, r := range st.Redirs {
+		var body *syntax.Word
+		switch r.Op {
+		case syntax.Hdoc, syntax.DashHdoc:
+			body = r.Hdoc
+		case syntax.WordHdoc:
+			body = r.Word
+		case syntax.RdrIn:
+		default:
+			continue
+		}
+		if ce, ok := st.Cmd.(*syntax.CallExpr); ok {
+			fed[ce] = true
+		}
+		if c.p.Strict && body != nil && strings.Contains(rawText(body), "rex") {
+			c.v.add(Ask, "a heredoc or here-string mentions rex; strict mode asks")
+		}
+	}
+}
+
+// rawText is a word's literal text, expansions left out, for a search.
+func rawText(w *syntax.Word) string {
+	var b strings.Builder
+	var parts func([]syntax.WordPart)
+	parts = func(ps []syntax.WordPart) {
+		for _, p := range ps {
+			switch p := p.(type) {
+			case *syntax.Lit:
+				b.WriteString(p.Value)
+			case *syntax.SglQuoted:
+				b.WriteString(p.Value)
+			case *syntax.DblQuoted:
+				parts(p.Parts)
+			}
+		}
+	}
+	parts(w.Parts)
+	return b.String()
 }
 
 // call decides one simple command. appended says another program adds
@@ -260,7 +316,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 			c.v.add(Ask, name+" code or arguments mention rex")
 		case hasInlineCode(interpreter(name), args):
 			c.unreadable(name + " runs inline code the guard cannot read")
-		case !hasScriptFile(args):
+		case c.fed || !hasScriptFile(args):
 			c.unreadable(name + " reads code from stdin or a heredoc the guard cannot read")
 		}
 	case optionExec[name] != nil:
@@ -289,12 +345,13 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		if shellString(name, args) && mentionRex(args) {
 			c.v.add(Ask, name+" hands its arguments to a shell as one string")
 		}
+		// Every start position counts, so a later program is not hidden
+		// behind an earlier one.
 		for i, a := range args {
 			if knownProgram(a) {
 				if err := c.call(args[i:], appended || appendsArgs[name], depth); err != nil {
 					return err
 				}
-				break
 			}
 		}
 		// script -c, env -S, ssh and watch take a whole command line as one
@@ -312,9 +369,12 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case !readers[name]:
 		// An unknown command may be a wrapper: a rex program among its
 		// arguments starts a rex call whose arguments it may change.
+		// Every start position counts, as for launchers.
 		for i, a := range args {
 			if b := filepath.Base(a); rexProgramAt(args, i) || shells[b] || sourcing[b] || b == "eval" || launchers[b] {
-				return c.call(args[i:], true, depth)
+				if err := c.call(args[i:], true, depth); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -361,13 +421,24 @@ func hasInlineCode(family string, args []string) bool {
 	case "sed", "gsed", "pwsh", "powershell":
 		return len(args) > 0
 	case "awk", "gawk", "mawk", "nawk":
+		// Fail closed: only -f FILE, -v VAR=VALUE and -F SEP (bare or
+		// attached) leave the program in a file. Any other flag may carry
+		// program text (-e, --source and their abbreviations).
 		file := false
-		for _, a := range args {
+		for i := 0; i < len(args); i++ {
+			a := args[i]
+			if !strings.HasPrefix(a, "-") || a == "-" || a == "--" {
+				continue
+			}
 			switch {
-			case a == "-e" || strings.HasPrefix(a, "--source") || strings.HasPrefix(a, "--include"):
-				return true // inline program text, even beside -f
-			case a == "-f" || strings.HasPrefix(a, "--file"):
+			case a == "-f" || a == "-v" || a == "-F":
+				file = file || a == "-f"
+				i++ // the flag's value
+			case strings.HasPrefix(a, "-f") && !strings.HasPrefix(a, "--"):
 				file = true
+			case (strings.HasPrefix(a, "-v") || strings.HasPrefix(a, "-F")) && !strings.HasPrefix(a, "--"):
+			default:
+				return true
 			}
 		}
 		return !file && len(args) > 0
