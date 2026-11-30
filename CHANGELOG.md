@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-30
+
 ### Added
 
 - **`rex hook pre-tool-use`**: a Claude Code PreToolUse hook for an agent
@@ -18,8 +20,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that prefix and any write to another session asks; `-strict` asks for
   every command it cannot read (a script, stdin, a computed name). It also
   reads rex calls behind wrappers it does not know (setsid, strace,
-  taskset, chroot, tmux, …) and asks about inline interpreter code that
-  mentions rex (python -c, perl -e, node -e). Under `-strict` any command
+  taskset, chroot, tmux, …), reads commands that git, gh and vim run from
+  their options (`git -c core.pager=…`, `!` aliases, `vim -c`), and asks
+  about inline interpreter code that mentions rex (python -c, perl -e,
+  node -e). Long chains stop at a step budget and ask. Under `-strict` any command
   other than rex that takes rex in its arguments asks, and so does an
   interpreter reading code from stdin. See
   [docs/howto/agents.md](docs/howto/agents.md#guard-an-agent-that-drives-rex).
@@ -45,9 +49,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   session to check. Tests also pin that a rex call hidden by quoting, an
   attached option value or a host still asks behind `env -S`, `flock -c`,
   `script -c`, `watch` and `ssh`.
-
-### Fixed
-
 - **`rex reply` and `rex send` report a session that is not running.**
   They used to write the input and exit 0 without waiting, so a reply to
   a finished session vanished. They now wait for the daemon (up to 20 s):
@@ -2028,7 +2029,8 @@ Baseline release: `rex` CLI and TUI, `rex-daemon` PTY supervisor, JSONL
 protocol over a Unix socket, tool registry, Lua hooks, and native Windows
 support (ConPTY).
 
-[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/TristanBietsch/rex/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/TristanBietsch/rex/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/TristanBietsch/rex/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/TristanBietsch/rex/releases/tag/v2.0.0
