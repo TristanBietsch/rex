@@ -117,6 +117,12 @@ func TestActionCommandsGolden(t *testing.T) {
 		_ = in.Close()
 		run("wait", RunWait, slug, "-until", "needs_input")
 		run("reply", RunReply, slug, "--", "yes")
+		// The reply ends the echo session. Let it finish exiting before rm,
+		// so rm never races the exit (slow CI runners lost that race).
+		require.Eventually(t, func() bool {
+			st := findSession(t, d.Socket, slug).State
+			return st == protocol.StateDone || st == protocol.StateFailed
+		}, 15*time.Second, 50*time.Millisecond)
 		run("rm.refused", RunRm, slug)
 		run("rm", RunRm, "-force", slug)
 		require.Eventually(t, func() bool { return findSession(t, d.Socket, slug).ID == "" }, 15*time.Second, 50*time.Millisecond)
