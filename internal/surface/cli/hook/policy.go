@@ -156,7 +156,19 @@ const (
 	patternWord = "\x00pattern"
 )
 
-var errTooDeep = errors.New("too many nested bash -c or eval strings")
+var (
+	errTooDeep    = errors.New("too many nested bash -c or eval strings")
+	errTooComplex = errors.New("too many commands to check in time")
+)
+
+// maxSteps bounds the calls one check may decide. Launchers and wrappers
+// are read from every start position, so a long chain (env env env …)
+// would otherwise take exponential time and outlast the harness's hook
+// timeout, which lets the call through.
+const maxSteps = 2000
+
+// stop reports whether err ends the whole check (too deep or too complex).
+func stop(err error) bool { return errors.Is(err, errTooDeep) || errors.Is(err, errTooComplex) }
 
 // CheckBash decides a Bash tool command line. A line that does not parse
 // asks when it mentions rex and passes otherwise.
@@ -164,7 +176,7 @@ func (p Policy) CheckBash(command string) Verdict {
 	var v Verdict
 	c := &checker{p: p, v: &v, mentionsRex: strings.Contains(command, "rex")}
 	if err := c.source(command, 0); err != nil {
-		if errors.Is(err, errTooDeep) {
+		if stop(err) {
 			v.add(Ask, "cannot check this command line: "+err.Error())
 		} else {
 			c.unreadable("cannot check this command line: " + err.Error())
@@ -190,7 +202,9 @@ type checker struct {
 	mentionsRex bool
 	// fed is true while deciding a call whose stdin comes from a heredoc,
 	// a here-string or a < redirect.
-	fed      bool
+	fed bool
+	// steps counts the calls decided so far, bounded by maxSteps.
+	steps    int
 	loaded   bool
 	sessions []protocol.SessionSummary
 	loadErr  error
@@ -281,6 +295,9 @@ func rawText(w *syntax.Word) string {
 // call decides one simple command. appended says another program adds
 // arguments to it (xargs, find -exec).
 func (c *checker) call(words []string, appended bool, depth int) error {
+	if c.steps++; c.steps > maxSteps {
+		return errTooComplex
+	}
 	name := filepath.Base(words[0])
 	args := words[1:]
 	// Strict backstop: a command other than rex that takes rex in its
@@ -328,7 +345,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 				c.v.add(Ask, name+" runs a command from an option that mentions rex")
 			}
 			if err := c.source(v, depth+1); err != nil {
-				if errors.Is(err, errTooDeep) {
+				if stop(err) {
 					return err
 				}
 				c.unreadable(name + " runs a command from an option the guard cannot read")
@@ -359,7 +376,7 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		for _, a := range args {
 			if strings.ContainsAny(a, " \t\n") {
 				if err := c.source(a, depth+1); err != nil {
-					if errors.Is(err, errTooDeep) {
+					if stop(err) {
 						return err
 					}
 					c.unreadable(name + " runs a command line the guard cannot read")

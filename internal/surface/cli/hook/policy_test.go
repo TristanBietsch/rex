@@ -4,9 +4,33 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
+
+// A chain of launchers or wrappers must not make the check take
+// exponential time: past a step budget the line asks, well inside the
+// harness's hook timeout (a hook that times out lets the call through).
+func TestPolicy_StepBudget(t *testing.T) {
+	for _, cmd := range []string{
+		strings.Repeat("env ", 60) + "rex ls",
+		strings.Repeat("nohup env ", 40) + "rex ls",
+		strings.Repeat("some-wrapper sh ", 40) + "rex ls",
+	} {
+		start := time.Now()
+		got := policy("mgr-").CheckBash(cmd)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("CheckBash(%.40q…) took %s", cmd, d)
+		}
+		if got.Decision != Ask {
+			t.Errorf("CheckBash(%.40q…) = %v %q, want ask", cmd, got.Decision, got.Reasons)
+		}
+	}
+	if got := policy("mgr-").CheckBash("env env rex ls"); got.Decision != Pass {
+		t.Errorf("short chain = %v %q, want pass", got.Decision, got.Reasons)
+	}
+}
 
 // board is the daemon snapshot the policy tests resolve selectors against.
 // ab12 and cd34 belong to the caller (fleet mgr-demo); 4cba and 4cbb do not.
