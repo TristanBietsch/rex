@@ -107,13 +107,16 @@ func TestActionCommandsGolden(t *testing.T) {
 		run("undone", RunUndone, slug)
 		run("undone.again", RunUndone, slug)
 		run("archive", RunArchive, slug)
-		run("reply", RunReply, slug, "--", "yes")
+		// reply and send wait for the daemon to deliver their input, and the
+		// echo session exits after one line. send's bytes have no Enter, so
+		// the session still waits; reply ends the line last.
 		in, err := os.Open(stdin)
 		require.NoError(t, err)
 		os.Stdin = in
 		run("send", RunSend, slug)
 		_ = in.Close()
 		run("wait", RunWait, slug, "-until", "needs_input")
+		run("reply", RunReply, slug, "--", "yes")
 		run("rm.refused", RunRm, slug)
 		run("rm", RunRm, "-force", slug)
 		require.Eventually(t, func() bool { return findSession(t, d.Socket, slug).ID == "" }, 15*time.Second, 50*time.Millisecond)
