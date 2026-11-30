@@ -51,6 +51,13 @@ func withLoopRow(ss []protocol.SessionSummary) []protocol.SessionSummary {
 		Slug: "loop-row", State: protocol.StateWorking, LoopID: "loop-1", LoopIter: 3, LastEventAt: iconNow})
 }
 
+// withCloudRow adds a session that runs in the cloud, so the cloud slot takes
+// its room (it is dropped while no session on the board is a cloud session).
+func withCloudRow(ss []protocol.SessionSummary) []protocol.SessionSummary {
+	return append(ss, protocol.SessionSummary{ID: "7", ShortID: "c10d", ToolID: "claude",
+		Slug: "cloud-row", State: protocol.StateWorking, Cloud: true, LastEventAt: iconNow})
+}
+
 func TestIconLayout_ClassWidths(t *testing.T) {
 	cases := []struct {
 		w              int
@@ -68,6 +75,10 @@ func TestIconLayout_ClassWidths(t *testing.T) {
 			require.True(t, c.icons, "width %d", tc.w)
 			require.Equal(t, want, c.slug, "width %d detailed=%v", tc.w, detailed)
 			for s := slotUnseen; s <= slotLongRun; s++ {
+				if s == slotCloud {
+					require.Zero(t, c.slots[s], "no cloud session: no cloud slot")
+					continue
+				}
 				require.Equal(t, slotWidth[s], c.slots[s], "width %d detailed=%v slot %s", tc.w, detailed, s.id())
 			}
 			require.Zero(t, c.desc)
@@ -244,7 +255,7 @@ func TestIconLayout_OffIsOldPath(t *testing.T) {
 	require.Nil(t, o.icons)
 	c := boardLayout(m, 120)
 	require.False(t, c.icons)
-	require.Equal(t, [6]int{}, c.slots)
+	require.Equal(t, [7]int{}, c.slots)
 	require.Positive(t, c.desc)
 	off := renderBoard(m, 120, 0)
 	require.Contains(t, ansi.Strip(off), "ship the auth fix")
@@ -262,4 +273,27 @@ func TestIconLayout_OffIsOldPath(t *testing.T) {
 	on := iconLayoutModel(t, iconNow, 120, []protocol.SessionSummary{s})
 	on.Detailed = false
 	require.NotEqual(t, off, renderBoard(on, 120, 0))
+}
+
+// A cloud row adds the cloud slot. It never costs another slot: the name
+// gives up the cells first.
+func TestIconLayout_CloudSlotTakesFromName(t *testing.T) {
+	for _, w := range []int{80, 120, 150} {
+		for _, detailed := range []bool{false, true} {
+			base := iconLayoutModel(t, iconNow, w, withLoopRow(iconSessions(iconNow)))
+			base.Detailed = detailed
+			cb := boardLayout(base, w)
+
+			m := iconLayoutModel(t, iconNow, w, withCloudRow(withLoopRow(iconSessions(iconNow))))
+			m.Detailed = detailed
+			c := boardLayout(m, w)
+
+			require.Equal(t, slotWidth[slotCloud], c.slots[slotCloud], "width %d detailed=%v", w, detailed)
+			for _, s := range []iconSlot{slotUnseen, slotReason, slotLoop, slotSubagents, slotSpend, slotLongRun} {
+				require.Equal(t, cb.slots[s], c.slots[s], "width %d detailed=%v: cloud costs slot %s", w, detailed, s.id())
+			}
+			require.LessOrEqual(t, c.slug, cb.slug)
+			require.GreaterOrEqual(t, c.slug, cb.slug-(slotWidth[slotCloud]+colGap))
+		}
+	}
 }

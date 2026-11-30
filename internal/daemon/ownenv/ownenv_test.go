@@ -164,3 +164,53 @@ func TestFilteredEnv_NoReexecForProbes(t *testing.T) {
 		t.Error("normal start: needExec = false")
 	}
 }
+
+func TestOwnEnv_CloudMarker(t *testing.T) {
+	cloud := []string{"PATH=/bin", "HOME=/h", "CLAUDE_CODE_REMOTE=true"}
+	env, need := OwnEnv(cloud, ownOpts(), nil)
+	if !need {
+		t.Fatal("needExec = false, want true")
+	}
+	if !slices.Contains(env, childenv.CloudMarker+"=1") {
+		t.Errorf("env = %v, want the cloud marker", env)
+	}
+	if slices.Contains(env, "CLAUDE_CODE_REMOTE=true") {
+		t.Errorf("env = %v: CLAUDE_CODE_REMOTE itself must stay filtered out", env)
+	}
+
+	for _, parent := range [][]string{
+		{"PATH=/bin", "HOME=/h"},
+		{"PATH=/bin", "CLAUDE_CODE_REMOTE=false"},
+		{"PATH=/bin", "CLAUDE_CODE_REMOTE=1"},
+		// A marker the shell set itself is not trusted: only the real
+		// variable counts when the environment is filtered.
+		{"PATH=/bin", childenv.CloudMarker + "=1"},
+	} {
+		env, _ := OwnEnv(parent, ownOpts(), nil)
+		if slices.Contains(env, childenv.CloudMarker+"=1") {
+			t.Errorf("OwnEnv(%v) = %v, want no cloud marker", parent, env)
+		}
+	}
+}
+
+func TestInCloud(t *testing.T) {
+	get := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"filtered daemon in the cloud", map[string]string{childenv.CloudMarker: "1"}, true},
+		{"inherit daemon in the cloud", map[string]string{"CLAUDE_CODE_REMOTE": "true"}, true},
+		{"local", map[string]string{}, false},
+		{"remote false", map[string]string{"CLAUDE_CODE_REMOTE": "false"}, false},
+		{"marker not 1", map[string]string{childenv.CloudMarker: "yes"}, false},
+	}
+	for _, c := range cases {
+		if got := InCloud(get(c.env)); got != c.want {
+			t.Errorf("%s: InCloud = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

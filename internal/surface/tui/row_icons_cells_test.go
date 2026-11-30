@@ -167,3 +167,14 @@ func TestSlotCell_Width(t *testing.T) {
 		require.Equal(t, slotWidth[slot], ansi.StringWidth(slotCell(m, s, slot, slotWidth[slot], false)))
 	}
 }
+
+func TestCloudCell(t *testing.T) {
+	m := cellModel(t)
+	cloud := protocol.SessionSummary{ID: "c", Cloud: true}
+	local := protocol.SessionSummary{ID: "l"}
+	require.Equal(t, "☁", plainCell(m, cloud, slotCloud, 1))
+	require.Equal(t, " ", plainCell(m, local, slotCloud, 1), "a local session shows nothing")
+
+	ascii := cellModel(t, "ascii_glyphs", true)
+	require.Equal(t, "~", plainCell(ascii, cloud, slotCloud, 1))
+}

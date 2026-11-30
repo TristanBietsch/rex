@@ -116,3 +116,10 @@ func TestDefault(t *testing.T) {
 	require.Empty(t, o.Pass)
 	require.Equal(t, runtime.GOOS, o.GOOS)
 }
+
+func TestBuild_NeverPassesTheCloudMarker(t *testing.T) {
+	parent := []string{"PATH=/bin", CloudMarker + "=1", "X=1"}
+	require.Equal(t, []string{"PATH=/bin", "X=1"}, Build(parent, Options{Mode: ModeInherit, GOOS: "linux"}))
+	got := Build(parent, Options{Mode: ModeAllowlist, GOOS: "linux", Pass: []string{"REX_*", "X"}})
+	require.Equal(t, []string{"PATH=/bin", "X=1"}, got)
+}

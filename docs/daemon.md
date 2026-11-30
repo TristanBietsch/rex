@@ -93,6 +93,7 @@ With `overview_enabled` on, the daemon also writes a one-line overview of the bo
 |----------|--------|
 | `OLLAMA_HOST` | Summarizer base URL; `http://` added if missing |
 | `XDG_RUNTIME_DIR` | Default socket location |
+| `CLAUDE_CODE_REMOTE` | Read once at start. `true` means the daemon runs inside a cloud environment, and every session it spawns is marked as a cloud session (`☁` on the board). With `child_env: allowlist` the daemon drops the variable when it filters its own environment, so it first leaves an internal `REX_DAEMON_CLOUD=1` marker that no agent receives |
 
 ## CLI wrapper
 
