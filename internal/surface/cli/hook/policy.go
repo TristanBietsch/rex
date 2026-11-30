@@ -104,7 +104,7 @@ var launchers = map[string]bool{
 	"env": true, "sudo": true, "doas": true, "nohup": true, "time": true, "command": true,
 	"exec": true, "builtin": true, "nice": true, "timeout": true, "stdbuf": true,
 	"caffeinate": true, "flock": true, "script": true, "unbuffer": true, "watch": true,
-	"ssh": true, "xargs": true, "find": true, "parallel": true,
+	"ssh": true, "xargs": true, "find": true, "parallel": true, "su": true, "runuser": true,
 }
 var appendsArgs = map[string]bool{"xargs": true, "find": true, "parallel": true, "watch": true, "ssh": true}
 
@@ -208,9 +208,17 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
 	case launchers[name]:
+		// Both readings count: the argv one below and, for a launcher that
+		// hands a shell one string, at least an ask when rex is in it.
+		if shellString(name, args) && anyContains(args, "rex") {
+			c.v.add(Ask, name+" hands its arguments to a shell as one string")
+		}
 		for i, a := range args {
 			if knownProgram(a) {
-				return c.call(args[i:], appended || appendsArgs[name], depth)
+				if err := c.call(args[i:], appended || appendsArgs[name], depth); err != nil {
+					return err
+				}
+				break
 			}
 		}
 		// script -c, env -S, ssh and watch take a whole command line as one
@@ -294,7 +302,11 @@ func (c *checker) steer(verb string, rest []string, appended bool) {
 			return
 		}
 	}
-	if verb == "fleet" && len(rest) > 0 {
+	if verb == "fleet" {
+		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+			c.v.add(Ask, "rex fleet: put the subcommand first")
+			return
+		}
 		verb, rest = "fleet "+rest[0], rest[1:]
 	}
 	if appended || len(rest) == 0 || strings.HasPrefix(rest[0], "-") || rest[0] == dynamicWord {
@@ -413,6 +425,36 @@ func anyContains(args []string, s string) bool {
 	for _, a := range args {
 		if strings.Contains(a, s) {
 			return true
+		}
+	}
+	return false
+}
+
+// shellString reports whether a launcher joins its arguments into one
+// string that a shell splits again (ssh, watch, script, parallel, su,
+// env -S, flock -c), so no single argument shows what runs.
+func shellString(name string, args []string) bool {
+	switch name {
+	case "ssh", "watch", "script", "parallel", "su", "runuser":
+		return true
+	case "env":
+		for _, a := range args {
+			// -S alone or in a cluster (-iS), or --split-string[=…] and any
+			// prefix of it, which GNU env accepts (--split, --s).
+			if long, ok := strings.CutPrefix(a, "--"); ok {
+				name, _, _ := strings.Cut(long, "=")
+				if name != "" && strings.HasPrefix("split-string", name) { //nolint:gocritic // name is the abbreviation, so it is the prefix
+					return true
+				}
+			} else if strings.HasPrefix(a, "-") && strings.Contains(a, "S") {
+				return true
+			}
+		}
+	case "flock":
+		for _, a := range args {
+			if a == "-c" || strings.HasPrefix(a, "--command") {
+				return true
+			}
 		}
 	}
 	return false
