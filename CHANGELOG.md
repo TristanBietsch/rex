@@ -46,6 +46,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   attached option value or a host still asks behind `env -S`, `flock -c`,
   `script -c`, `watch` and `ssh`.
 
+### Fixed
+
+- **`rex reply` and `rex send` report a session that is not running.**
+  They used to write the input and exit 0 without waiting, so a reply to
+  a finished session vanished. They now wait for the daemon (up to 20 s):
+  a session that is not running exits 1 (`reply: <slug> is not running`),
+  no confirmation exits 7. A daemon too old to confirm gets the old write.
+- **`rex send <sel> -- <text>`** works, as its help always said: the text
+  goes in raw, without Enter. With no text, send still reads stdin.
+- **`rex log` keeps the spaces between words.** Agents draw a space by
+  moving the cursor forward (`ESC [ n C`), which the log used to drop
+  ("helloworld"); it now prints n spaces, at most 256.
+- **The agent card** (`rex agent-help`) names the error kinds rex prints
+  (`daemon_unreachable`, `invalid_args`, not `no_daemon`, `bad_args`),
+  shows `send` with text, and says that `-until any` means done, failed or
+  crashed. `rex wait -h` says the same.
+- **docs/loops.md** said loops are off by default; they have been on since
+  2.1.0.
+
 ## [2.1.1] - 2026-11-24
 
 ### Added

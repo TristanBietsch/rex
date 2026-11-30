@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tristanbietsch/rex/internal/surface/cli/core"
+	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
 // RunReply sends a one-shot text reply (newline-terminated) to a session.
@@ -51,9 +52,9 @@ func RunReply(args []string) error {
 	}
 
 	if *raw {
-		err = c.SendInput(sess.ID, []byte(text))
+		err = deliverInput(c, "reply", sess, protocol.IntentSendInput, protocol.SendInput{SessionID: sess.ID, Bytes: []byte(text)})
 	} else {
-		err = c.Reply(sess.ID, text)
+		err = deliverInput(c, "reply", sess, protocol.IntentReply, protocol.Reply{SessionID: sess.ID, Text: text})
 	}
 	if err != nil {
 		return err

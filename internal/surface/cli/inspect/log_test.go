@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +19,16 @@ var stripCases = []struct {
 	{"plain", "plain text\n", "plain text\n"},
 	{"SGR", "\x1b[31mred\x1b[0m\n", "red\n"},
 	{"private CSI", "\x1b[?25l\x1b[?2026hx\x1b[?25h", "x"},
+	// Agents draw a space as cursor forward (CSI n C): keep it as n spaces.
+	{"cursor forward", "hello\x1b[1Cworld", "hello world"},
+	{"cursor forward default", "a\x1b[Cb", "a b"},
+	{"cursor forward zero", "a\x1b[0Cb", "a b"},
+	{"cursor forward n", "a\x1b[3Cb", "a   b"},
+	{"cursor forward capped", "a\x1b[99999999999Cb", "a" + strings.Repeat(" ", maxCursorForward) + "b"},
+	{"cursor forward private", "a\x1b[?3Cb", "ab"},
+	{"cursor forward two params", "a\x1b[2;3Cb", "ab"},
+	{"cursor forward intermediate", "a\x1b[2 Cb", "ab"},
+	{"other CSI final", "a\x1b[3Db", "ab"},
 	// F-02: the lone ESC used to survive and fuse with the trailing '['.
 	{"F-02 crasher", "\x1b\x1b[A[", "["},
 	{"OSC BEL", "\x1b]0;title\x07after", "after"},

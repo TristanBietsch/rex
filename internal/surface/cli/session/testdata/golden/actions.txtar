@@ -24,12 +24,12 @@ Auth fix
 ✓ g-text-b is not marked done
 -- archive.text --
 ✓ archived g-text-b
--- reply.text --
-✓ replied to g-text-b
 -- send.text --
 ✓ sent 9 bytes to g-text-b
 -- wait.text --
 ✓ g-text-b is ready
+-- reply.text --
+✓ replied to g-text-b
 -- rm.refused.text --
 [error] rm: stdin is not a terminal; pass -force to delete without asking
 -- rm.text --
@@ -54,9 +54,9 @@ g-txt-b: unmarked
 g-txt-b: not marked done
 -- archive.txt --
 g-txt-b: archived
--- reply.txt --
 -- send.txt --
 -- wait.txt --
+-- reply.txt --
 -- rm.refused.txt --
 [error] rm: stdin is not a terminal; pass -force to delete without asking
 -- rm.txt --
@@ -86,12 +86,12 @@ unmarked SID g-md-b
 g-md-b is not marked done
 -- archive.md --
 archived g-md-b
--- reply.md --
-replied to g-md-b
 -- send.md --
 sent 9 bytes to g-md-b
 -- wait.md --
 g-md-b is ready
+-- reply.md --
+replied to g-md-b
 -- rm.refused.md --
 [error] rm: stdin is not a terminal; pass -force to delete without asking
 -- rm.md --
@@ -116,12 +116,12 @@ deleted SID g-md-b
 {"v":1,"cmd":"undone","data":{"id":"FULLID","short_id":"SID","slug":"g-json-b","outcome":"not_marked"}}
 -- archive.json --
 {"v":1,"cmd":"archive","data":{"id":"FULLID","short_id":"SID","slug":"g-json-b"}}
--- reply.json --
-{"v":1,"cmd":"reply","data":{"id":"FULLID","short_id":"SID","slug":"g-json-b","bytes":3,"raw":false}}
 -- send.json --
 {"v":1,"cmd":"send","data":{"id":"FULLID","short_id":"SID","slug":"g-json-b","bytes":9}}
 -- wait.json --
 {"v":1,"cmd":"wait","data":{"id":"FULLID","short_id":"SID","slug":"g-json-b","state":"needs_input"}}
+-- reply.json --
+{"v":1,"cmd":"reply","data":{"id":"FULLID","short_id":"SID","slug":"g-json-b","bytes":3,"raw":false}}
 -- rm.refused.json --
 [error] rm: stdin is not a terminal; pass -force to delete without asking
 -- rm.json --
@@ -146,12 +146,12 @@ ok cmd=undone id=SID slug=g-agent-b outcome=unmarked
 ok cmd=undone id=SID slug=g-agent-b outcome=not_marked
 -- archive.agent --
 ok cmd=archive id=SID slug=g-agent-b
--- reply.agent --
-ok cmd=reply id=SID slug=g-agent-b bytes=3
 -- send.agent --
 ok cmd=send id=SID slug=g-agent-b bytes=9
 -- wait.agent --
 ok cmd=wait id=SID slug=g-agent-b state=needs_input
+-- reply.agent --
+ok cmd=reply id=SID slug=g-agent-b bytes=3
 -- rm.refused.agent --
 [error] rm: stdin is not a terminal; pass -force to delete without asking
 -- rm.agent --

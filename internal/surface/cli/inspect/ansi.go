@@ -2,6 +2,7 @@ package inspect
 
 import (
 	"io"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
@@ -43,6 +44,8 @@ const (
 //     (CR, BEL, BS, … are dropped), no C1 rune (U+0080 to U+009F, which
 //     includes UTF-8-encoded CSI and OSC) and no bidi control. Each invalid
 //     UTF-8 byte, raw 0x80 to 0x9F included, becomes U+FFFD.
+//   - A plain cursor forward (CSI n C, digits only) becomes n spaces, at
+//     most maxCursorForward: agents draw the gaps between words that way.
 //   - Other text passes through unchanged. A rune split between two calls
 //     is held until its end arrives; finish turns one still cut off at the
 //     end of the stream into U+FFFD.
@@ -57,6 +60,10 @@ const (
 // The zero value is ready to use.
 type ansiStripper struct {
 	state stripState
+	// fwd is the CSI parameter read so far while it can still be a plain
+	// cursor forward (digits only); fwdOK goes false at any other byte.
+	fwd   int
+	fwdOK bool
 	pend  [utf8.UTFMax]byte // leading bytes of a rune cut off by the end of a write
 	n     int               // how many bytes of pend are held
 }
@@ -153,6 +160,7 @@ func (s *ansiStripper) escape(dst []byte, b byte) []byte {
 	switch {
 	case b == '[':
 		s.state = stCSI
+		s.fwd, s.fwdOK = 0, true
 	case b == ']' || b == 'P' || b == 'X' || b == '^' || b == '_':
 		s.state = stString
 	case b >= 0x20 && b <= 0x2f:
@@ -177,8 +185,16 @@ func (s *ansiStripper) csi(dst []byte, b byte) []byte {
 	if out, ok := s.inSequence(dst, b); ok {
 		return out
 	}
-	if b >= 0x40 { // final byte; 0x20–0x3f are parameters and intermediates
+	switch {
+	case b >= '0' && b <= '9':
+		s.fwd = min(s.fwd*10+int(b-'0'), maxCursorForward)
+	case b < 0x40: // other parameters and intermediates: not a plain forward
+		s.fwdOK = false
+	default: // final byte
 		s.state = stGround
+		if b == 'C' && s.fwdOK {
+			dst = append(dst, spaces[:max(s.fwd, 1)]...)
+		}
 	}
 	return dst
 }
@@ -267,3 +283,10 @@ func (sw *stripWriter) emit() error {
 	_, err := sw.w.Write(sw.buf)
 	return err
 }
+
+// maxCursorForward caps the spaces one cursor-forward sequence (CSI n C)
+// becomes, so a huge n cannot blow up the output.
+const maxCursorForward = 256
+
+// spaces backs the text a cursor forward turns into.
+var spaces = []byte(strings.Repeat(" ", maxCursorForward))

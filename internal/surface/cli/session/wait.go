@@ -22,7 +22,7 @@ func RunWait(args []string) error {
 	fs := flag.NewFlagSet("wait", flag.ContinueOnError)
 	socket := core.AddSocketFlag(fs)
 	out := core.AddOutputFlags(fs, core.AllFormats)
-	until := fs.String("until", "done", "target state: working | needs_input | done | failed | any")
+	until := fs.String("until", "done", "target state: working | needs_input | done | failed | any (= done, failed or crashed)")
 	timeout := fs.Duration("timeout", 0, "max wait duration (0 = no timeout)")
 	rest, err := out.Parse(fs, args)
 	if err != nil {
