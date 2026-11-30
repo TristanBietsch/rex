@@ -439,7 +439,8 @@ func shellString(name string, args []string) bool {
 		return true
 	case "env":
 		for _, a := range args {
-			if strings.HasPrefix(a, "-S") || strings.HasPrefix(a, "--split-string") {
+			// -S alone, in a cluster (-iS), or --split-string[=…].
+			if strings.HasPrefix(a, "--split-string") || (strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "S")) {
 				return true
 			}
 		}

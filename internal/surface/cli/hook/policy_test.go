@@ -333,3 +333,24 @@ func TestPolicy_ShellStringLaunchers(t *testing.T) {
 		}
 	}
 }
+
+// A shell-string launcher's arguments are read again joined, the way the
+// shell that receives them sees them: escapes and quotes are undone, and
+// the command may start after the launcher's own options and host.
+func TestPolicy_ShellStringJoined(t *testing.T) {
+	p := policy("mgr-")
+	for cmd, want := range map[string]Decision{
+		`ssh host "r\ex rm ab12 -force"`:             Ask,
+		`env -iS 'rex daemon stop'`:                  Deny,
+		`ssh -p 22 host 'bash -c "rex daemon stop"'`: Deny,
+		`ssh host 'r\e\x daemon stop'`:               Deny,
+		`watch -n 5 "re""x daemon stop"`:             Deny,
+		`env -iS 'rex ls'`:                           Ask, // -S in a cluster
+		`ssh host ls`:                                Pass,
+		`ssh -p 22 host 'tail -f /var/log/app.log'`:  Pass,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
