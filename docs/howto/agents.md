@@ -88,7 +88,7 @@ the strictest decision wins:
 | `reply` or `send` to a session showing a permission prompt or a question | ask |
 | A selector it cannot resolve or that is not the first argument, a `-socket`, an unknown command | ask |
 | A shell reading a script, stdin or a heredoc, `source`, or a command name from a variable, glob or brace pattern, in a line that mentions rex | ask |
-| `ssh`, `watch`, `script`, `parallel`, `su`, `env -S` or `flock -c` with rex in its arguments (they hand a shell one string), and `fleet` with a flag before its subcommand | ask |
+| `ssh`, `watch`, `script`, `parallel`, `su`, `env -S` or `flock -c` with rex in its arguments (they hand a shell one string), and `fleet` with anything but a spelled-out `set` or `unset` as its subcommand (a flag, `$x`, a pattern, an unknown word) | ask |
 | `new` without `-fleet <own prefix>…`, or with `-trust` | deny |
 | `daemon stop`, `reload`, `upgrade`, `update`, `uninstall`, `setup`, `trust`, `config set`, `loop start`, `attach`, the board, `rex-daemon`, `pkill`/`killall` of rex | deny |
 
