@@ -194,6 +194,9 @@ var Commands = []Command{
 		Example: "rex version", Class: ClassQuery, Effect: EffectRead},
 	{Name: "agent-help", Section: SectionSetup, Args: "", Brief: "", Short: "the usage card for LLM agents",
 		Example: "rex agent-help", Class: ClassQuery, Effect: EffectRead},
+	{Name: "hook", Section: SectionSetup, Args: "pre-tool-use [-own PREFIX]", Brief: "pre-tool-use", Short: "guard agent rex calls (Claude Code hook)",
+		Long:    "Read a Claude Code PreToolUse payload on stdin and allow, ask about or deny each rex call in a Bash command. See docs/howto/agents.md.",
+		Example: "rex hook pre-tool-use -own mgr-", Class: ClassContent, Effect: EffectRead},
 }
 
 // FindCommand returns the command called name (or one of its aliases).

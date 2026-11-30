@@ -1,0 +1,192 @@
+package hook
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/tristanbietsch/rex/internal/wire/protocol"
+)
+
+// board is the daemon snapshot the policy tests resolve selectors against.
+// ab12 and cd34 belong to the caller (fleet mgr-demo); 4cba and 4cbb do not.
+var board = []protocol.SessionSummary{
+	{ID: "ab12f780-561d-4432-826a-30a311eac23d", ShortID: "ab12", Slug: "mgr-fix-tests", Fleet: "mgr-demo", State: protocol.StateNeedsInput, WaitReason: protocol.WaitReview},
+	{ID: "cd34f780-561d-4432-826a-30a311eac23d", ShortID: "cd34", Slug: "mgr-needs-perm", Fleet: "mgr-demo", State: protocol.StateNeedsInput, WaitReason: protocol.WaitInput},
+	{ID: "4cbac700-13ae-4a83-9097-92db4e76fae0", ShortID: "4cba", Slug: "cc.opus.ob-effort-high", State: protocol.StateNeedsInput, WaitReason: protocol.WaitReview},
+	{ID: "4cbbc700-13ae-4a83-9097-92db4e76fae0", ShortID: "4cbb", Slug: "other-user-session", Fleet: "team", State: protocol.StateWorking},
+}
+
+func policy(own string) Policy {
+	return Policy{Own: own, Sessions: func() ([]protocol.SessionSummary, error) { return board, nil }}
+}
+
+func TestPolicy_CheckBash(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		want Decision
+	}{
+		// Read-only rex calls and commands that only mention rex pass.
+		{"rex ls", Pass},
+		{"rex ls -o json | jq .", Pass},
+		{"rex status; rex log ab12 -n 50", Pass},
+		{"rex -o json ls", Pass},
+		{"rex wait 4cba -until needs_input -timeout 10m", Pass},
+		{"rex export 4cba -o txt | tail -40", Pass},
+		{"rex daemon status", Pass},
+		{"rex trust -ls", Pass},
+		{"rex config get max_concurrent_sessions", Pass},
+		{"rex loop ls", Pass},
+		{"rex fleet ls", Pass},
+		{"rex prune -dry-run", Pass},
+		{"rex --help", Pass},
+		{"rex rm -h", Pass},
+		{"cd ~/dev/rex && go build ./...", Pass},
+		{"grep -rn rex README.md", Pass},
+		{"cat > notes.md <<'EOF'\nrex rm ab12 -force\nEOF", Pass},
+		{"echo 'rex rm ab12 -force'", Pass},
+		// Spawning: only into the caller's fleet, never with -trust.
+		{"rex new -tool claude -model haiku -fleet mgr-t -- hi", Pass},
+		{"rex new -tool claude -model haiku -fleet=mgr-t -cwd /tmp -- hi", Pass},
+		{"rex new -tool claude -model haiku --fleet mgr-t < brief.txt", Pass},
+		{"rex new -tool claude -model haiku < brief.txt", Deny},
+		{"rex new -tool claude -fleet team -- hi", Deny},
+		{`rex new -tool claude -fleet "$F" -- hi`, Deny},
+		{"rex new -tool claude -fleet mgr-t -trust -- hi", Deny},
+		// Ending or deleting sessions always asks, mine or not.
+		{"rex rm ab12 -force", Ask},
+		{"rex prune -yes", Ask},
+		{"ls; rex prune -yes", Ask},
+		{"rex done ab12", Ask},
+		{"rex retire ab12", Ask},
+		{"rex complete ab12", Ask},
+		{"rex archive ab12", Ask},
+		{"rex undo ab12 -turns 1 -yes", Ask},
+		{"rex --agent rm ab12 -force", Ask},
+		{"REX_AGENT=1 rex rm ab12 -force", Ask},
+		{"/Users/x/.local/bin/rex rm ab12 -force", Ask},
+		{"echo ab12 | xargs rex rm -force", Ask},
+		{`bash -c "rex rm ab12 -force"`, Ask},
+		{`sh -c 'rex ls && rex rm ab12 -force'`, Ask},
+		{`eval "rex rm ab12 -force"`, Ask},
+		{"x=$(rex rm ab12 -force)", Ask},
+		{"x=`rex rm ab12 -force`", Ask},
+		{"for i in ab12; do rex rm $i -force; done", Ask},
+		{"f() { rex rm \"$1\" -force; }; f ab12", Ask},
+		{"nohup env FOO=1 rex rm ab12 -force &", Ask},
+		{"timeout 10 rex rm ab12 -force", Ask},
+		{"find . -name x -exec rex rm {} -force \\;", Ask},
+		// Steering: pass on the caller's sessions, ask on anyone else's,
+		// ask on a session that shows a prompt or question.
+		{"rex reply ab12 -- run the tests again", Pass},
+		{"rex reply mgr-fix-tests -- hi", Pass},
+		{"rex reply ab12f780-561d-4432-826a-30a311eac23d -- hi", Pass},
+		{"printf 'more\\n' | rex send ab12", Pass},
+		{"rex name ab12 -- better name", Pass},
+		{"rex name -clear ab12", Pass},
+		{"rex fleet set ab12 mgr-other", Pass},
+		{"rex undone ab12", Pass},
+		{"rex reply cd34 -- 1", Ask},
+		{"rex send cd34", Ask},
+		{"rex reply 4cba -- yes", Ask},
+		{"rex send 4cba", Ask},
+		{"rex reply 4cb -- yes", Ask},
+		{"rex reply zzzz -- hi", Ask},
+		{"rex reply $ID -- hi", Ask},
+		{"rex reply -socket /tmp/other.sock ab12 -- hi", Ask},
+		{"rex reply", Ask},
+		{"rex resume 4cba", Ask},
+		{"rex name 4cba x", Ask},
+		{"rex rename 4cba mine-now", Ask},
+		{"rex fleet set 4cba mgr-mine-now", Ask},
+		{"rex fleet unset 4cbb", Ask},
+		{"rex frobnicate", Ask},
+		{"$REX rm ab12", Pass}, // the guard cannot see through a variable command name
+		// Daemon, setup, trust, settings, loops and interactive commands: deny.
+		{"rex", Deny},
+		{"rex attach ab12", Deny},
+		{"rex here", Deny},
+		{"rex daemon stop", Deny},
+		{"rex daemon restart", Deny},
+		{"rex daemon", Deny},
+		{"rex reload", Deny},
+		{"rex update", Deny},
+		{"rex upgrade", Deny},
+		{"rex uninstall", Deny},
+		{"rex setup -yes", Deny},
+		{"rex trust -rm /tmp", Deny},
+		{"rex trust ~/dev/api", Deny},
+		{"rex config set skip_permissions true", Deny},
+		{"rex loop start fix", Deny},
+		{"rex onboard", Deny},
+		{"rex-daemon -socket /tmp/x.sock", Deny},
+		{"/usr/local/bin/rex-daemon", Deny},
+		{"pkill -f rex-daemon", Deny},
+		{"killall rex", Deny},
+		// The strictest decision across a compound command wins.
+		{"rex ls && rex daemon stop && rex rm ab12 -force", Deny},
+		{"rex reply ab12 -- ok; rex rm ab12 -force", Ask},
+		// A command that does not parse but names rex asks.
+		{"rex reply ab12 -- 'oops", Ask},
+		{"echo 'oops", Pass},
+	}
+	p := policy("mgr-")
+	for _, tc := range cases {
+		if got := p.CheckBash(tc.cmd); got.Decision != tc.want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.want)
+		}
+	}
+}
+
+// Without -own every session counts as the caller's: steering passes unless
+// the session shows a prompt, and new needs no fleet.
+func TestPolicy_NoOwner(t *testing.T) {
+	p := policy("")
+	for cmd, want := range map[string]Decision{
+		"rex reply 4cba -- yes":          Pass,
+		"rex reply cd34 -- 1":            Ask,
+		"rex new -tool claude -- hi":     Pass,
+		"rex new -trust -- hi":           Deny,
+		"rex rm 4cba -force":             Ask,
+		"rex daemon stop":                Deny,
+		"rex fleet set 4cba mgr-x":       Pass,
+		"echo hi | xargs rex reply 4cba": Ask,
+	} {
+		if got := p.CheckBash(cmd); got.Decision != want {
+			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
+		}
+	}
+}
+
+// When the daemon cannot be asked, steering fails closed; commands that need
+// no lookup still decide.
+func TestPolicy_SessionsUnavailable(t *testing.T) {
+	calls := 0
+	p := Policy{Own: "mgr-", Sessions: func() ([]protocol.SessionSummary, error) {
+		calls++
+		return nil, errors.New("daemon down")
+	}}
+	if got := p.CheckBash("rex reply ab12 -- hi; rex send ab12"); got.Decision != Ask {
+		t.Fatalf("reply with daemon down = %v, want ask", got.Decision)
+	}
+	if calls != 1 {
+		t.Errorf("Sessions called %d times, want 1", calls)
+	}
+	if got := p.CheckBash("rex ls"); got.Decision != Pass {
+		t.Errorf("ls with daemon down = %v, want pass", got.Decision)
+	}
+}
+
+func TestPolicy_ReasonsNameTheCall(t *testing.T) {
+	got := policy("mgr-").CheckBash("rex reply 4cba -- yes")
+	if len(got.Reasons) != 1 || !strings.Contains(got.Reasons[0], "4cba") || !strings.Contains(got.Reasons[0], "cc.opus.ob-effort-high") {
+		t.Fatalf("reasons = %q", got.Reasons)
+	}
+}
+
+func TestPolicy_DeeplyNestedShellAsks(t *testing.T) {
+	cmd := `bash -c "bash -c \"bash -c 'bash -c \\\"rex ls\\\"'\""`
+	if got := policy("mgr-").CheckBash(cmd); got.Decision != Ask {
+		t.Fatalf("nested = %v %q, want ask", got.Decision, got.Reasons)
+	}
+}

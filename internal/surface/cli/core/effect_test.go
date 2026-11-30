@@ -76,6 +76,7 @@ func TestEffectOf(t *testing.T) {
 		{[]string{"update", "-check"}, "update", EffectRead},
 		{[]string{"update"}, "update", EffectAdmin},
 		{[]string{"attach", "ab12"}, "attach", EffectInteractive},
+		{[]string{"hook", "pre-tool-use"}, "hook", EffectRead},
 	}
 	for _, tc := range cases {
 		cmd, _, got, ok := EffectOf(tc.args)
