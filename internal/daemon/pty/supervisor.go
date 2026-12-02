@@ -826,7 +826,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 			}
 
 			if unanswered != nil && !unanswered.done && unanswered.next(screen.String(), time.Now()) {
-				slog.Info("pty: trust dialog shown; folder not trusted (rex trust, or ctrl+t in the wizard)", "session", sess.ID)
+				slog.Info("pty: trust dialog shown; folder not trusted (rex trust, the trust step on the new-agent page, or ctrl+t in the wizard)", "session", sess.ID)
 			}
 
 			// Summary trigger (additive — independent of adapter).

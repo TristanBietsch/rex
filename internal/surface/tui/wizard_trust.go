@@ -146,7 +146,7 @@ func trustRequest(m Model, mode wizTrustMode, cwd string, req protocol.NewSessio
 	}
 	if mode == trustAlways {
 		if m.Store == nil {
-			m.Err = "trust: settings are not loaded; use ctrl+t or `rex trust`"
+			m.Err = "trust: settings are not loaded; trust this session only or use `rex trust`"
 			return m, req, false
 		}
 		// The YAML layer's own list: a broken config.lua fails the
