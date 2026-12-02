@@ -3,6 +3,7 @@
 package console
 
 import (
+	"errors"
 	"io"
 	"os/exec"
 	"strings"
@@ -32,7 +33,7 @@ func TestStart_SizeAndHangup(t *testing.T) {
 		n, rerr := c.Read(buf)
 		out.Write(buf[:n])
 		if rerr != nil {
-			require.True(t, rerr == io.EOF || IsHangup(rerr), "read ended with %v", rerr)
+			require.True(t, errors.Is(rerr, io.EOF) || IsHangup(rerr), "read ended with %v", rerr)
 			break
 		}
 	}
