@@ -11,9 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// wantVimArgs is what rex adds after a vim or nvim command, before the file.
-var wantVimArgs = []string{"+", "+startinsert!", "-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript}
-
 // naPath fakes exec.LookPath with the programs in have.
 func naPath(have ...string) func(string) (string, error) {
 	return func(name string) (string, error) {
@@ -26,41 +23,19 @@ func naPath(have ...string) func(string) (string, error) {
 	}
 }
 
+// The box always runs vim with rex's flags, whatever $EDITOR says.
 func TestNAEditorFor(t *testing.T) {
-	cases := []struct {
-		name   string
-		editor string
-		path   []string
-		goos   string
-		argv   []string
-		vim    bool
-	}{
-		{"unset, vim on PATH", "", []string{"vim", "vi"}, "linux", append([]string{"vim"}, wantVimArgs...), true},
-		{"unset, no vim", "", []string{"vi"}, "linux", []string{"vi"}, false},
-		{"terminal editor runs as is", "nano", nil, "linux", []string{"nano"}, false},
-		{"nvim keeps its own flags", "nvim -u NONE", nil, "linux", append([]string{"nvim", "-u", "NONE"}, wantVimArgs...), true},
-		{"vim by path", "/opt/bin/vim", nil, "darwin", append([]string{"/opt/bin/vim"}, wantVimArgs...), true},
-		{"GUI editor falls back to vim", "code --wait", []string{"vim"}, "darwin", append([]string{"vim"}, wantVimArgs...), true},
-		{"GUI editor, no vim", "subl -w", nil, "linux", []string{"vi"}, false},
-		{"windows unset, vim on PATH", "", []string{"vim"}, "windows", append([]string{"vim"}, wantVimArgs...), true},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			spec, err := naEditorFor(c.editor, naPath(c.path...), c.goos)
-			require.NoError(t, err)
-			require.Equal(t, c.argv, spec.Argv)
-			require.Equal(t, c.vim, spec.Vim)
-		})
-	}
+	t.Setenv("EDITOR", "nano")
+	spec, err := naEditorFor(naPath("vim", "nano"))
+	require.NoError(t, err)
+	require.Equal(t, []string{"vim", "+", "+startinsert!", "-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript}, spec.Argv)
 
-	t.Run("windows unset, no vim", func(t *testing.T) {
-		_, err := naEditorFor("", naPath(), "windows")
-		require.Error(t, err)
-	})
+	_, err = naEditorFor(naPath("vi", "nano"))
+	require.EqualError(t, err, "vim is not on PATH; install vim to write the task")
 }
 
-// The script is one Ex line that only acts on an editor with ModeChanged and
-// reports through echoraw (vim) or chansend to stderr (Neovim).
+// The script is one Ex line that only acts on a vim with ModeChanged and
+// reports through echoraw.
 func TestNAVimScript(t *testing.T) {
 	require.NotContains(t, naVimScript, "\n")
 	require.True(t, strings.HasPrefix(naVimScript, "if exists('##ModeChanged') |"), naVimScript)
@@ -68,11 +43,12 @@ func TestNAVimScript(t *testing.T) {
 	for _, want := range []string{
 		"set noshowmode noruler laststatus=0",
 		"ModeChanged,CursorMoved,CursorMovedI",
-		"has('nvim')", "chansend(v:stderr, ", "echoraw(",
+		"call echoraw(printf(",
 		`\e]7502;mode=%s:pos=%d,%d\x07`, "mode()", `line(".")`, `col(".")`,
 	} {
 		require.Contains(t, naVimScript, want)
 	}
+	require.NotContains(t, naVimScript, "nvim")
 }
 
 func TestNAOSCScan(t *testing.T) {
@@ -214,7 +190,7 @@ func TestNAEditorRun(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.mode, func(t *testing.T) {
 			naFakeEditor(t, c.mode)
-			e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}, Vim: true}, "old task", 80, 24, 7)
+			e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 7)
 			require.NoError(t, err)
 			require.Equal(t, int64(7), e.Gen)
 			info, err := os.Stat(e.dir)

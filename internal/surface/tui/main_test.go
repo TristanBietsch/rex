@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 //	write    draws, reports insert mode at 5,61, writes "edited task\n", exits 0
 //	quit     draws and exits 0 (:q)
 //	cq       draws and exits 1 (:cq)
-//	instant  exits 0 at once, drawing nothing (a GUI editor that forks)
+//	instant  exits 0 at once, drawing nothing (a GUI wrapper that forks)
 //	hang     draws and waits until it is killed
 //	binary   writes 64 NUL bytes and exits 0
 //	big      writes naEditorMax+1 bytes and exits 0

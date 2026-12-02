@@ -1,14 +1,11 @@
 package tui
 
 import (
-	"bytes"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,201 +17,44 @@ import (
 	"github.com/tristanbietsch/rex/internal/runtime/console"
 )
 
-// The task step's editor run: the user's editor on a local PTY in the rex
-// TUI process (never the daemon), its screen kept in a vt10x terminal that
-// the page draws in a box. task.md lives in a fresh 0700 temp folder that
-// is removed when the run ends, on every path. rex cannot see which command
-// quit the editor, so the exit code, the file's stamp, the time it ran and
-// whether it drew anything decide the outcome (naOutcome).
+// The task step's editor run: vim on a local PTY in the rex TUI process
+// (never the daemon), its screen kept in a vt10x terminal that the page
+// draws in a box. task.md lives in a fresh 0700 temp folder that is removed
+// when the run ends, on every path. rex cannot see which command quit vim,
+// so the exit code, the file's stamp, the time it ran and whether it drew
+// anything decide the outcome (naOutcome).
 
 // naEditorSpec is the editor command for the task box, without the file.
-// Vim marks vim or nvim, which get rex's flags and report their mode.
 type naEditorSpec struct {
 	Argv []string
-	Vim  bool
 }
 
 // naEditorOverride, when set, replaces the whole command before the file
 // path. Tests point it at the test binary (the fake editor in main_test.go).
 var naEditorOverride []string
 
-// naGUIEditors open a window instead of running in the terminal (matched on
-// the command's base name); the box runs vim, else vi, in their place.
-var naGUIEditors = []string{"code", "cursor", "windsurf", "subl", "zed", "mate", "gedit", "open"}
+// naVimScript is one Ex line for vim 9 (an older vim has no ModeChanged
+// event, skips it and keeps its own status line). It turns off vim's
+// showmode, ruler and status line and, on every mode change and cursor
+// move, writes "ESC ] 7502 ; mode=<mode()> : pos=<line>,<col> BEL" to the
+// terminal with echoraw. execute keeps endif out of the autocmd, which
+// would take the rest of the line as its command.
+const naVimScript = `if exists('##ModeChanged') | set noshowmode noruler laststatus=0 | execute 'autocmd ModeChanged,CursorMoved,CursorMovedI * call echoraw(printf("\e]7502;mode=%s:pos=%d,%d\x07", mode(), line("."), col(".")))' | endif`
 
-// naVimScript is one Ex line for vim 9 and Neovim 0.10+ (both have the
-// ModeChanged event; older editors skip it and keep their own status line).
-// It turns off vim's showmode, ruler and status line and, on every mode
-// change and cursor move, writes "ESC ] 7502 ; mode=<mode()> :
-// pos=<line>,<col> BEL" to the terminal: echoraw in vim, the stderr channel
-// in Neovim, whose UI forwards it. execute keeps endif out of the autocmd,
-// which would take the rest of the line as its command.
-const naVimScript = `if exists('##ModeChanged') | set noshowmode noruler laststatus=0 | execute 'autocmd ModeChanged,CursorMoved,CursorMovedI * call ' . (has('nvim') ? 'chansend(v:stderr, ' : 'echoraw(') . 'printf("\e]7502;mode=%s:pos=%d,%d\x07", mode(), line("."), col("."))' . ')' | endif`
-
-// naVimArgs follow a vim or nvim command: open on the last line in insert
-// mode at its end, wrap at word boundaries, no "~" rows past the text, and
-// the mode report.
+// naVimArgs follow vim: open on the last line in insert mode at its end,
+// wrap at word boundaries, no "~" rows past the text, and the mode report.
 var naVimArgs = []string{"+", "+startinsert!", "-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript}
 
-// errNANoVim is the editor error on Windows when $EDITOR names no terminal
-// editor and vim is not on PATH (notepad has no terminal UI).
-var errNANoVim = errors.New("vim is not on PATH; set EDITOR to a terminal editor")
+// errNANoVim is the editor error when vim is not on PATH, on every OS.
+var errNANoVim = errors.New("vim is not on PATH; install vim to write the task")
 
-// naEditorFor is the task box's command for $EDITOR (editor), split on
-// white space and run directly, never through a shell. An empty $EDITOR, or
-// a GUI editor, gives vim when lookPath finds it, else vi (an error on
-// Windows). vim and nvim get naVimArgs.
-func naEditorFor(editor string, lookPath func(string) (string, error), goos string) (naEditorSpec, error) {
-	argv := strings.Fields(editor)
-	if len(argv) == 0 || slices.Contains(naGUIEditors, naBase(argv[0], goos)) {
-		if _, err := lookPath("vim"); err == nil {
-			argv = []string{"vim"}
-		} else if goos == "windows" {
-			return naEditorSpec{}, errNANoVim
-		} else {
-			argv = []string{"vi"}
-		}
+// naEditorFor is the task box's command: vim from PATH with naVimArgs,
+// whatever $EDITOR says, or errNANoVim when lookPath does not find it.
+func naEditorFor(lookPath func(string) (string, error)) (naEditorSpec, error) {
+	if _, err := lookPath("vim"); err != nil {
+		return naEditorSpec{}, errNANoVim
 	}
-	spec := naEditorSpec{Argv: argv}
-	if b := naBase(argv[0], goos); b == "vim" || b == "nvim" {
-		spec.Vim = true
-		spec.Argv = append(slices.Clip(argv), naVimArgs...)
-	}
-	return spec, nil
-}
-
-// naBase is a command's base name; on Windows, lower case without its
-// extension (Code.exe is code).
-func naBase(arg, goos string) string {
-	b := filepath.Base(arg)
-	if goos == "windows" {
-		b = strings.ToLower(strings.TrimSuffix(b, filepath.Ext(b)))
-	}
-	return b
-}
-
-// naEditReport is the editor's last OSC 7502 report: Mode is vim's raw
-// mode() value (draw it only through a fixed mapping), Line and Col the
-// cursor.
-type naEditReport struct {
-	Mode      string
-	Line, Col int
-}
-
-const (
-	// naOSCIntro starts a mode report.
-	naOSCIntro = "\x1b]7502;"
-	// naOSCMax bounds a report (introducer, payload and terminator) and so
-	// the bytes carried between reads. Longer sequences are dropped.
-	naOSCMax = 256
-)
-
-// naOSCScan reads mode reports from the editor's output, which arrives in
-// chunks that can split a sequence. Modelled on the daemon's OSC 7501
-// reader (internal/daemon/adapter/osc_status.go).
-type naOSCScan struct {
-	carry []byte // an unfinished sequence from earlier reads, <= naOSCMax
-}
-
-// Feed scans the next chunk and returns the last complete report in it,
-// counting a sequence started in an earlier chunk.
-func (s *naOSCScan) Feed(b []byte) (naEditReport, bool) {
-	data := b
-	if len(s.carry) > 0 {
-		data = append(append(make([]byte, 0, len(s.carry)+len(b)), s.carry...), b...)
-	}
-	s.carry = s.carry[:0]
-	var last naEditReport
-	found := false
-	for {
-		i := bytes.Index(data, []byte(naOSCIntro))
-		if i < 0 {
-			s.carry = append(s.carry, naIntroTail(data)...)
-			return last, found
-		}
-		rest := data[i+len(naOSCIntro):]
-		payload, n, status := naScanPayload(rest)
-		switch status {
-		case naOSCComplete:
-			if r, ok := naParseReport(string(payload)); ok {
-				last, found = r, true
-			}
-			data = rest[n:]
-		case naOSCNeedMore:
-			s.carry = append(s.carry, data[i:]...)
-			return last, found
-		case naOSCDrop: // resume after the introducer
-			data = rest
-		}
-	}
-}
-
-// naOSCStatus is how far naScanPayload got.
-type naOSCStatus int
-
-const (
-	naOSCComplete naOSCStatus = iota
-	naOSCNeedMore
-	naOSCDrop
-)
-
-// naScanPayload reads one report body from s, the bytes after the
-// introducer, ended by BEL or ST. It returns the payload and the bytes used
-// with the terminator; naOSCNeedMore when s ends inside a sequence that
-// still fits naOSCMax; naOSCDrop when it is too long or another escape cuts
-// in.
-func naScanPayload(s []byte) (payload []byte, consumed int, status naOSCStatus) {
-	limit := naOSCMax - len(naOSCIntro)
-	for i, b := range s {
-		if i >= limit {
-			return nil, 0, naOSCDrop
-		}
-		switch b {
-		case 0x07:
-			return s[:i], i + 1, naOSCComplete
-		case 0x1b:
-			if i+1 == len(s) {
-				return nil, 0, naOSCNeedMore // maybe the first byte of ST
-			}
-			if s[i+1] == '\\' {
-				return s[:i], i + 2, naOSCComplete
-			}
-			return nil, 0, naOSCDrop
-		}
-	}
-	if len(s) >= limit {
-		return nil, 0, naOSCDrop
-	}
-	return nil, 0, naOSCNeedMore
-}
-
-// naIntroTail is the longest suffix of data that begins the introducer: the
-// only bytes worth carrying when no sequence started.
-func naIntroTail(data []byte) []byte {
-	for n := min(len(naOSCIntro)-1, len(data)); n > 0; n-- {
-		if string(data[len(data)-n:]) == naOSCIntro[:n] {
-			return data[len(data)-n:]
-		}
-	}
-	return nil
-}
-
-// naParseReport reads "mode=<m>:pos=<line>,<col>". A payload without a
-// mode is no report.
-func naParseReport(p string) (naEditReport, bool) {
-	var r naEditReport
-	for _, f := range strings.Split(p, ":") {
-		k, v, _ := strings.Cut(f, "=")
-		switch k {
-		case "mode":
-			r.Mode = v
-		case "pos":
-			l, c, _ := strings.Cut(v, ",")
-			r.Line, _ = strconv.Atoi(l)
-			r.Col, _ = strconv.Atoi(c)
-		}
-	}
-	return r, r.Mode != ""
+	return naEditorSpec{Argv: append([]string{"vim"}, naVimArgs...)}, nil
 }
 
 // naStamp tells whether the editor wrote task.md: size, modification time
@@ -233,19 +73,6 @@ func naStampOf(path string) (naStamp, error) {
 		return naStamp{}, err
 	}
 	return naStamp{Size: fi.Size(), Mod: fi.ModTime(), Ino: naIno(fi)}, nil
-}
-
-// naIno is the inode number in fi's Stat_t, 0 where Sys has none (Windows).
-// Reflection reads it without a build-tagged file per platform.
-func naIno(fi os.FileInfo) uint64 {
-	v := reflect.ValueOf(fi.Sys())
-	if v.Kind() != reflect.Pointer || v.IsNil() {
-		return 0
-	}
-	if f := v.Elem().FieldByName("Ino"); f.IsValid() && f.CanUint() {
-		return f.Uint()
-	}
-	return 0
 }
 
 // naWritten reports whether the file changed between the two stamps.
@@ -269,7 +96,7 @@ const (
 )
 
 // naQuickExit is how soon an editor that neither drew nor wrote counts as
-// one that quit at once (a GUI editor that forked and returned).
+// one that quit at once (a vim that is really a GUI wrapper, for one).
 const naQuickExit = time.Second
 
 // naEditExit is how an editor run ended. Code is the exit status (-1 when
@@ -377,7 +204,7 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 		out: make(chan struct{}, 1), exit: make(chan naEditExit, 1),
 		done: make(chan struct{}), pumped: make(chan struct{}),
 	}
-	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // G204: $EDITOR is the user's own program; noctx: it runs until it exits or Kill.
+	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // G204: vim from PATH, or the tests' fake editor; noctx: it runs until it exits or Kill.
 	e.start = time.Now()
 	con, err := console.Start(cmd, uint16(cols), uint16(rows)) //nolint:gosec // G115: the box is bounded by the terminal size, far below 65536.
 	if err != nil {
