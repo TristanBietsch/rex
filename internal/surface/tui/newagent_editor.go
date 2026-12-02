@@ -323,6 +323,7 @@ func (e *naEditor) pump() {
 
 // naExitOf reads Wait's error: an exit status, or a signal (ExitCode is -1
 // after one).
+// shortcut: on Windows an outside kill exits with a plain code (taskkill /F gives 1; WaitStatus.Signaled is always false) and reads as Back, upgrade if Windows ever reports how a process ended.
 func naExitOf(err error) naEditExit {
 	var ee *exec.ExitError
 	switch {
