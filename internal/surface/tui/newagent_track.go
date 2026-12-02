@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -92,8 +93,11 @@ func naListWidth(w int) int { return max(min(64, w-12), 1) }
 // naSlider is the effort step's slider, three lines lw (the list column)
 // wide: one ○ per level joined by ━, the current level ●, the line accent
 // up to it and the border color after it; a blank line; the level names
-// centered under their dots, the current one accent and bold. Names that
-// would run into the one before are left out.
+// centered under their dots, the current one accent and bold. The current
+// name is placed first (moved in from the edges, cut with … only if wider
+// than lw); any other name that would run into one already placed, or past
+// an edge, is left out. When the dots do not fit in lw the row scrolls so
+// the current dot stays in view; dots past either edge are not drawn.
 func naSlider(st *NewAgentState, lw int) []string {
 	blank := strings.Repeat(" ", max(lw, 0))
 	opts := st.selection().effortOptions()
@@ -103,10 +107,17 @@ func naSlider(st *NewAgentState, lw int) []string {
 	}
 	c := min(max(st.EffortIdx, 0), n-1)
 	step := max((lw-8)/max(n-1, 1), 2)
+	off := 0 // the scroll, only when the last dot would fall past lw
+	if 4+(n-1)*step >= lw {
+		off = max(4+c*step-max(lw-5, lw/2), 0)
+	}
 	var dots, names strings.Builder
-	used, nameEnd := 0, 0
-	for i, o := range opts {
-		x := 4 + i*step
+	used := 0
+	for i := range opts {
+		x := 4 + i*step - off
+		if x < 0 {
+			continue
+		}
 		if x >= lw {
 			break
 		}
@@ -127,20 +138,42 @@ func naSlider(st *NewAgentState, lw int) []string {
 			dots.WriteString(line.Render(strings.Repeat("━", seg)))
 			used += seg
 		}
-		name := protocol.FlattenDisplayText(o)
-		nw := ansi.StringWidth(name)
-		need := 0 // a space after the name before it
-		if nameEnd > 0 {
-			need = 1
+	}
+	type label struct{ i, x, w int }
+	var placed []label
+	place := func(i int) {
+		nw := ansi.StringWidth(protocol.FlattenDisplayText(opts[i]))
+		nx := 4 + i*step - off - nw/2
+		if i == c {
+			nw = min(nw, lw)
+			nx = min(max(nx, 0), lw-nw)
 		}
-		if nx := x - nw/2; nx >= nameEnd+need && nx+nw <= lw {
-			ns := styleDim
-			if i == c {
-				ns = styleAccent.Bold(true)
+		if nx < 0 || nx+nw > lw {
+			return
+		}
+		for _, p := range placed {
+			if nx <= p.x+p.w && p.x <= nx+nw { // overlapping or no space between
+				return
 			}
-			names.WriteString(strings.Repeat(" ", nx-nameEnd) + ns.Render(name))
-			nameEnd = nx + nw
 		}
+		placed = append(placed, label{i, nx, nw})
+	}
+	place(c)
+	for i := range opts {
+		if i != c {
+			place(i)
+		}
+	}
+	slices.SortFunc(placed, func(a, b label) int { return a.x - b.x })
+	nameEnd := 0
+	for _, p := range placed {
+		ns := styleDim
+		if p.i == c {
+			ns = styleAccent.Bold(true)
+		}
+		name := ansi.Truncate(protocol.FlattenDisplayText(opts[p.i]), p.w, "…")
+		names.WriteString(strings.Repeat(" ", p.x-nameEnd) + ns.Render(name))
+		nameEnd = p.x + p.w
 	}
 	dots.WriteString(strings.Repeat(" ", max(lw-used, 0)))
 	names.WriteString(strings.Repeat(" ", max(lw-nameEnd, 0)))
