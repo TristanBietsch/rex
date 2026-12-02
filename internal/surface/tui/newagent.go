@@ -67,7 +67,12 @@ type NewAgentState struct {
 	Opened         naStep
 	ReturnToReview bool
 	ReviewRow      int
-	Screen         naScreen
+	// jumpTool is the agent when the review jumped to a step; reviewWalk is
+	// set once enter on the agent step picked another one, so the model,
+	// effort and skills steps come before the review again.
+	jumpTool   string
+	reviewWalk bool
+	Screen     naScreen
 	// gPending holds the first g of gg.
 	gPending bool
 	// The lists' windows (nav.go): the agents, models, skills, context

@@ -260,6 +260,89 @@ func TestNARemovedKeys(t *testing.T) {
 	}
 }
 
+// naReviewJump goes to the review and opens step s's row, as enter there does.
+func naReviewJump(t *testing.T, m Model, s naStep) Model {
+	t.Helper()
+	m = naAt(m, naStepReview)
+	i := slices.Index(naSumTargets(m, m.NewAgent), s)
+	require.GreaterOrEqual(t, i, 0, "the review has a %s row", naStepNames[s])
+	m.NewAgent.ReviewRow = i
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, s, m.NewAgent.Step)
+	require.True(t, m.NewAgent.ReturnToReview)
+	return m
+}
+
+// naEnterWalk presses enter once per step in want and checks where each lands.
+func naEnterWalk(t *testing.T, m Model, want ...naStep) Model {
+	t.Helper()
+	for _, s := range want {
+		m, _ = naKey(m, key("enter"))
+		require.Equal(t, naStepNames[s], naStepNames[m.NewAgent.Step])
+	}
+	return m
+}
+
+// After a jump from review, enter returns to review at once, unless the jump
+// was to the agent and the agent changed: then it walks the model, effort and
+// skills steps that apply first.
+func TestNAReviewJumpReturns(t *testing.T) {
+	t.Run("effort goes straight back even when skills applies", func(t *testing.T) {
+		m := naOpen(t, naSkillLibModel(t))
+		require.False(t, naSkipped(m, m.NewAgent, naStepSkills))
+		m = naReviewJump(t, m, naStepEffort)
+		m, _ = naKey(m, key("h"))
+		naEnterWalk(t, m, naStepReview)
+	})
+	t.Run("model goes straight back", func(t *testing.T) {
+		m := naReviewJump(t, naOpen(t, naSkillLibModel(t)), naStepModel)
+		m, _ = naKey(m, key("j"))
+		naEnterWalk(t, m, naStepReview)
+	})
+	t.Run("the same agent goes straight back", func(t *testing.T) {
+		m := naReviewJump(t, naOpen(t, naSkillLibModel(t)), naStepAgent)
+		naEnterWalk(t, m, naStepReview)
+
+		m = naReviewJump(t, m, naStepAgent)
+		m = navPress(m, "j", "k") // away and back: the same agent picked
+		require.Equal(t, "claude", m.NewAgent.choice().Tool)
+		naEnterWalk(t, m, naStepReview)
+	})
+	t.Run("a different agent walks model, effort and skills", func(t *testing.T) {
+		m := naSkillLibModel(t)
+		m.lastSpawn = &quickChoice{Tool: "codex"}
+		m = naReviewJump(t, naOpen(t, m), naStepAgent)
+		m = navPress(m, "k")
+		require.Equal(t, "claude", m.NewAgent.choice().Tool)
+		m = naEnterWalk(t, m, naStepModel, naStepEffort, naStepSkills, naStepReview)
+		require.Equal(t, 0, m.NewAgent.ReviewRow, "back on the agent row")
+	})
+	t.Run("a different agent walks only the steps that apply", func(t *testing.T) {
+		// claude to codex: codex has no skill_args.
+		m := naReviewJump(t, naOpen(t, naSkillLibModel(t)), naStepAgent)
+		m = navPress(m, "j")
+		require.Equal(t, "codex", m.NewAgent.choice().Tool)
+		naEnterWalk(t, m, naStepModel, naStepEffort, naStepReview)
+
+		// codex to claude, whose first model has no effort options.
+		c := naSkillLibModel(t)
+		c.DaemonTools = naPlainModelTools(t)
+		c.lastSpawn = &quickChoice{Tool: "codex"}
+		c = naReviewJump(t, naOpen(t, c), naStepAgent)
+		c = navPress(c, "k")
+		require.Equal(t, "plain", c.NewAgent.choice().Model)
+		naEnterWalk(t, c, naStepModel, naStepSkills, naStepReview)
+	})
+	t.Run("esc during the walk returns to review", func(t *testing.T) {
+		m := naReviewJump(t, naOpen(t, naSkillLibModel(t)), naStepAgent)
+		m = navPress(m, "j")
+		m = naEnterWalk(t, m, naStepModel)
+		m, _ = naKey(m, key("esc"))
+		require.Equal(t, naStepReview, m.NewAgent.Step)
+		require.Equal(t, 0, m.NewAgent.ReviewRow)
+	})
+}
+
 func TestNACtrlSLaunches(t *testing.T) {
 	for _, step := range []naStep{naStepAgent, naStepModel, naStepEffort, naStepSkills, naStepContext, naStepTrust, naStepReview} {
 		m := naOpen(t, naSkillLibModel(t))

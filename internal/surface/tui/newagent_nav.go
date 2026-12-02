@@ -70,7 +70,7 @@ func naEnterStep(m Model, st *NewAgentState) {
 		if !st.ReturnToReview {
 			st.ReviewRow = len(naSumTargets(m, st))
 		}
-		st.ReturnToReview = false
+		st.ReturnToReview, st.reviewWalk = false, false
 	case naStepContext:
 		st.ItemIdx = min(max(st.ItemIdx, 0), len(st.Items))
 	case naStepSkills:
@@ -100,9 +100,9 @@ func naToReview(m Model, keepRow bool) {
 }
 
 // naAdvance is enter on a step: it moves on to the next step that applies.
-// After a jump from the review it goes back there instead: after an agent
-// change through the model, effort and skills steps (the ones that apply),
-// after any other change at once.
+// After a jump from the review it goes back there at once, except when the
+// jump was to the agent step and another agent is picked: then the model,
+// effort and skills steps (the ones that apply) come first.
 func naAdvance(m Model) (Model, tea.Cmd) {
 	st := m.NewAgent
 	if st.Step == naStepAgent {
@@ -112,9 +112,14 @@ func naAdvance(m Model) (Model, tea.Cmd) {
 		st.Notice = "" // confirming the agent clears the open-time notice
 	}
 	next, ok := naStepFrom(m, st, st.Step, 1)
-	if st.ReturnToReview && (!ok || next > naStepSkills) {
-		naToReview(m, true)
-		return m, nil
+	if st.ReturnToReview {
+		if st.Step == naStepAgent && st.choice().Tool != st.jumpTool {
+			st.reviewWalk = true
+		}
+		if !st.reviewWalk || !ok || next > naStepSkills {
+			naToReview(m, true)
+			return m, nil
+		}
 	}
 	if ok {
 		naGo(m, next)
@@ -286,7 +291,7 @@ func naSummaryKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		st.ReturnToReview = true
+		st.ReturnToReview, st.reviewWalk, st.jumpTool = true, false, st.choice().Tool
 		naGo(m, targets[st.ReviewRow])
 		return m, nil
 	}

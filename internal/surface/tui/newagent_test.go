@@ -252,32 +252,6 @@ func TestNewAgent_SummaryJumpAndReturn(t *testing.T) {
 	require.Equal(t, FocusNewAgent, m.Focus)
 }
 
-// After an agent change the return walks the model and effort steps (and
-// skills, when they apply) before the review; after a model change it goes
-// on through effort and skills.
-func TestNewAgent_ReturnToReviewWalksModelEffortAndSkills(t *testing.T) {
-	m := naModel(t)
-	writeHomeSkill(t, filepathHome(t), "go-testing", "tests")
-	m = naOpen(t, m)
-	m, _ = naWalk(t, m, naStepReview)
-	m = naType(m, "kkkkkkkk") // to the top: the agent row
-	require.Equal(t, 0, m.NewAgent.ReviewRow)
-	m, _ = naKey(m, key("enter"))
-	require.Equal(t, naStepAgent, m.NewAgent.Step)
-	for _, want := range []naStep{naStepModel, naStepEffort, naStepSkills, naStepReview} {
-		m, _ = naKey(m, key("enter"))
-		require.Equal(t, want, m.NewAgent.Step)
-	}
-
-	m, _ = naKey(m, key("j"))
-	m, _ = naKey(m, key("enter")) // the model row
-	require.Equal(t, naStepModel, m.NewAgent.Step)
-	for _, want := range []naStep{naStepEffort, naStepSkills, naStepReview} {
-		m, _ = naKey(m, key("enter"))
-		require.Equal(t, want, m.NewAgent.Step)
-	}
-}
-
 // space picks the cursor's trust row and stays; the cursor opens on the
 // current choice.
 func TestNewAgent_TrustSpacePicksAndStays(t *testing.T) {
