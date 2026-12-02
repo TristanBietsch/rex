@@ -212,6 +212,7 @@ type naEditor struct {
 	Term vt10x.Terminal
 
 	con    console.Console // nil when the command did not start
+	proc   *os.Process     // the editor itself, once started
 	dir    string          // the 0700 temp folder; Finish removes it
 	path   string          // dir/task.md
 	before naStamp         // task.md as rex wrote it
@@ -220,7 +221,12 @@ type naEditor struct {
 	mu     sync.Mutex
 	report naEditReport // the last mode report
 	drew   bool         // the editor has written to the terminal
-	exited bool         // Wait returned: Kill must not signal a reaped group
+
+	// reap is held by the pump across Wait, so Kill never sends KillTree's
+	// group kill after the reap (the pid could be reused). exited: Wait
+	// returned. reap guards it.
+	reap   sync.Mutex
+	exited bool
 
 	out      chan struct{}   // a repaint is due (at most one pending)
 	exit     chan naEditExit // the run's end, sent once
@@ -277,7 +283,7 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 		close(e.pumped)
 		return e, e.Listen(), nil //nolint:nilerr // reported as StartErr through naEditorExitMsg
 	}
-	e.con = con
+	e.con, e.proc = con, cmd.Process
 	go e.pump()
 	return e, e.Listen(), nil
 }
@@ -309,10 +315,12 @@ func (e *naEditor) pump() {
 			break
 		}
 	}
+	e.reap.Lock()
 	werr := e.con.Wait()
+	e.exited = true
+	e.reap.Unlock()
 	elapsed := time.Since(e.start)
 	e.mu.Lock()
-	e.exited = true
 	drew := e.drew
 	e.mu.Unlock()
 	_ = e.con.Close()
@@ -408,8 +416,13 @@ func (e *naEditor) Kill() {
 	if e.con == nil {
 		return
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	if !e.reap.TryLock() {
+		// The pump is in Wait: the editor closed its terminal and may run
+		// on. os.Process will not signal it once Wait has reaped it.
+		_ = e.proc.Kill()
+		return
+	}
+	defer e.reap.Unlock()
 	if !e.exited {
 		_ = e.con.KillTree()
 	}

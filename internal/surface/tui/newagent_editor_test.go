@@ -296,6 +296,29 @@ func TestNAEditorFinishWhileRunning(t *testing.T) {
 	require.Nil(t, e.Listen()(), "a finished editor's listener returns at once")
 }
 
+// An editor that closed its terminal but runs on leaves the pump in Wait,
+// holding reap: Kill still ends it, through os.Process.
+func TestNAEditorKillDuringWait(t *testing.T) {
+	naFakeEditor(t, "detach")
+	e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 1)
+	require.NoError(t, err)
+	x := naRunEditor(t, e, cmd, func() {
+		require.Eventually(t, func() bool {
+			if e.reap.TryLock() {
+				e.reap.Unlock()
+				return false
+			}
+			return true
+		}, 5*time.Second, time.Millisecond, "the pump never reached Wait")
+		e.Kill()
+	})
+	<-e.pumped
+	require.True(t, x.Signaled, "exit %+v", x)
+	_, out, err := e.Finish(x)
+	require.Equal(t, naEditFailed, out)
+	require.ErrorIs(t, err, errNAKilled)
+}
+
 // naNoColorFGBG removes COLORFGBG from the environment until the test ends.
 func naNoColorFGBG(t *testing.T) {
 	t.Helper()

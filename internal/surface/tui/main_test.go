@@ -42,6 +42,7 @@ func TestMain(m *testing.M) {
 //	cq       draws and exits 1 (:cq)
 //	instant  exits 0 at once, drawing nothing (a GUI wrapper that forks)
 //	hang     draws and waits until it is killed
+//	detach   draws, closes its terminal and waits until it is killed
 //	binary   writes 64 NUL bytes and exits 0
 //	binary-cq writes 64 NUL bytes and exits 1 (:w then :cq)
 //	big      writes naEditorMax+1 bytes and exits 0
@@ -81,6 +82,12 @@ func fakeEditor(mode, path string) int {
 		}
 	case "binary":
 		return write(make([]byte, 64))
+	case "detach":
+		draw()
+		_, _, _ = os.Stdin.Close(), os.Stdout.Close(), os.Stderr.Close()
+		for {
+			time.Sleep(time.Hour)
+		}
 	case "binary-cq":
 		if code := write(make([]byte, 64)); code != 0 {
 			return code
