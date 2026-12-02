@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   paste on the task step goes to the editor; add pastes meant as items on
   the context step. `enter` on the trust step picks the row. Removed: the
   `1-7` step jumps, `tab` / `shift+tab`, `ctrl+g`, `ctrl+t` and `ctrl+a`,
-  `ctrl+e` on the task, and the `@` path completion. The review ends in a
+  `ctrl+e` (`e` edits a paste item), and the `@` path completion. The review ends in a
   Launch button, and no longer shows the slug, the `rex new …` line or the
   prompt size. See [docs/tui.md](docs/tui.md#new-agent-page).
 

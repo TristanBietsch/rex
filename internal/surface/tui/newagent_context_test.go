@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -323,6 +324,33 @@ func TestEditor_DoneUpdatesPaste(t *testing.T) {
 	m, _ = update(m, cmd())
 	require.Equal(t, nLines(10)+"\n", m.NewAgent.Items[0].Text)
 	require.True(t, strings.HasPrefix(m.NewAgent.Err, "✗ editor: "), m.NewAgent.Err)
+}
+
+// ctrl+e is no alias for e (the spec removed it): on a paste item and in
+// its preview it starts no editor and changes nothing; e still does.
+func TestEditor_CtrlENotAnAlias(t *testing.T) {
+	m := naOpen(t, naModel(t))
+	m = naCtxPaste(m, nLines(3))
+	for _, preview := range []bool{false, true} {
+		if preview {
+			m, _ = naKey(m, key("p"))
+			require.Equal(t, naPreview, m.NewAgent.Screen)
+		}
+		st := m.NewAgent
+		step, screen, idx, items := st.Step, st.Screen, st.ItemIdx, slices.Clone(st.Items)
+		var cmd tea.Cmd
+		m, cmd = naKey(m, key("ctrl+e"))
+		require.Nil(t, cmd, "ctrl+e starts no editor (preview %v)", preview)
+		st = m.NewAgent
+		require.Equal(t, step, st.Step)
+		require.Equal(t, screen, st.Screen)
+		require.Equal(t, idx, st.ItemIdx)
+		require.Equal(t, items, st.Items)
+		require.Empty(t, st.Err, "ctrl+e says nothing (preview %v)", preview)
+		require.False(t, st.Renaming)
+		_, cmd = naKey(m, key("e"))
+		require.NotNil(t, cmd, "e opens the editor (preview %v)", preview)
+	}
 }
 
 func TestPreview_ScrollAndBack(t *testing.T) {

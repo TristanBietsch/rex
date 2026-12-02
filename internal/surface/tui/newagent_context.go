@@ -19,7 +19,7 @@ import (
 
 // The new-agent page's context (R16 mockups B and E): a bracketed paste on
 // the context step becomes the next "paste N" item. The context step lists
-// the items; j/k move, p previews, x removes, r renames. e (or ctrl+e) on a
+// the items; j/k move, p previews, x removes, r renames. e on a
 // paste item or in its preview edits the text in $EDITOR through a private
 // temp file that is removed when the editor exits (D6). Nothing else ever
 // writes the draft.

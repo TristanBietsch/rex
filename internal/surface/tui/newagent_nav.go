@@ -384,7 +384,7 @@ func naContextKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		removeItem(st, st.ItemIdx)
 	case onItem && isRune(k, 'r'):
 		naStartRename(st)
-	case onItem && (k.Type == tea.KeyCtrlE || isRune(k, 'e')):
+	case onItem && isRune(k, 'e'):
 		if it := st.Items[st.ItemIdx]; it.Kind == spawnctx.Paste {
 			return m, editInEditor(st.ItemIdx, it.Text)
 		}
