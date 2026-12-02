@@ -354,8 +354,13 @@ func runNew(m Model, _ cmdCall) (Model, tea.Cmd) { return openNew(m) }
 
 // runNewFresh is :new!, dispatched from the verb "new!": the kept draft is
 // dropped first, so the page (or, with new_agent_page off, the wizard)
-// opens empty.
+// opens empty. A draft still launching is kept: dropping it would allow a
+// second NewSession while the first waits and lose the first one's answer.
 func runNewFresh(m Model, _ cmdCall) (Model, tea.Cmd) {
+	if d := m.newAgentDraft; d != nil && d.Launching {
+		m.Err = "new!: the last launch is still starting; wait for its answer (n shows it)"
+		return m, nil
+	}
 	m.newAgentDraft = nil
 	return openNew(m)
 }

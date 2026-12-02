@@ -564,3 +564,44 @@ func TestNewAgent_ClearingTheDraftResetsItemsRoot(t *testing.T) {
 	require.Empty(t, m.NewAgent.Items)
 	require.Equal(t, m.NewAgent.Root, m.NewAgent.ItemsRoot)
 }
+
+// :new! during a launch left with esc is refused, so a fresh page can never
+// send a second NewSession while the first waits, and the first launch's
+// answer still lands on its draft (#20).
+func TestNewAgent_NewBangRefusedWhileLaunching(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		m := naOpen(t, naModel(t))
+		m, _ = naLaunch(t, m, "fix it")
+		gen, slug := m.NewAgent.launchGen, m.PendingSelectSlug
+		m, _ = naKey(m, key("esc"))
+
+		m, cmd := executeCommand(m, "new!")
+		require.Nil(t, cmd, "nothing opens, nothing is sent")
+		require.Nil(t, m.NewAgent)
+		require.Equal(t, FocusBoard, m.Focus)
+		require.Contains(t, m.Err, "still starting")
+		require.NotNil(t, m.newAgentDraft, "the launching draft is kept")
+		require.True(t, m.newAgentDraft.Launching)
+		require.Equal(t, slug, m.PendingSelectSlug)
+
+		// n brings the launching page back; ctrl+s there sends nothing.
+		m = naOpen(t, m)
+		m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		require.Nil(t, cmd, "no second NewSession")
+
+		var err error
+		if fail {
+			err = errors.New("boom")
+		}
+		m = naUpdate(m, newAgentLaunchedMsg{Slug: slug, Err: err, gen: gen})
+		if fail {
+			require.Contains(t, m.NewAgent.Err, "launch failed: boom")
+			require.Empty(t, m.PendingSelectSlug)
+			require.Equal(t, pendingSpawn{}, m.PendingSpawn)
+		} else {
+			require.Nil(t, m.NewAgent, "success closes the page")
+			require.Nil(t, m.newAgentDraft)
+			require.Equal(t, slug, m.PendingSelectSlug, "the new card is selected when it arrives")
+		}
+	}
+}
