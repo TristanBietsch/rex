@@ -308,6 +308,33 @@ func TestNAEditorColorFGBG(t *testing.T) {
 	}
 }
 
+// vim draws to rex's vt10x screen, an xterm-like terminal, not to the one
+// rex runs in: it gets naEditorTERM (xterm-256color; dumb under TestMain)
+// whatever rex's own TERM is, so it turns on bracketed paste and sends the
+// keys vt10x expects.
+func TestNAEditorTerm(t *testing.T) {
+	require.Equal(t, "dumb", naEditorTERM, "TestMain's value, unlike every host below")
+	for _, host := range []string{"tmux-256color", "xterm-ghostty", ""} {
+		t.Run("host "+host, func(t *testing.T) {
+			if host == "" {
+				t.Setenv("TERM", "")
+				require.NoError(t, os.Unsetenv("TERM"))
+			} else {
+				t.Setenv("TERM", host)
+			}
+			naFakeEditor(t, "term")
+			e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 1)
+			require.NoError(t, err)
+			x := naRunEditor(t, e, cmd, nil)
+			<-e.pumped
+			text, out, err := e.Finish(x)
+			require.NoError(t, err)
+			require.Equal(t, naEditNext, out)
+			require.Equal(t, naEditorTERM, text)
+		})
+	}
+}
+
 // RunWith's boot sequence (bootTermLight, then naBackgroundFor) sends no
 // query beyond the auto theme's own: none when the theme is not auto or
 // COLORFGBG answers, one when the auto theme has to ask.

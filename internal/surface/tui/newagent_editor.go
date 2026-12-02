@@ -91,6 +91,13 @@ func naBackgroundFor(store *settings.Store, termLight bool) naBackground {
 	return naBGDark
 }
 
+// naEditorTERM is vim's TERM. vim draws to rex's vt10x screen, an xterm,
+// not to the terminal rex runs in, so rex's own TERM (tmux-256color, a
+// terminal's own name) would give it the wrong keys and no bracketed
+// paste. Tests replace it: their fake editor is a Bubble Tea binary, which
+// asks an xterm for its background at init and waits 5 s for no answer.
+var naEditorTERM = "xterm-256color"
+
 // naColorFGBG is the COLORFGBG entry to add to vim's environment, "" for
 // none: a COLORFGBG rex inherited reaches vim as it is; else white on
 // black for a dark bg, black on white for a light one; else nothing, and
@@ -258,8 +265,9 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 	}
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // G204: vim from PATH, or the tests' fake editor; noctx: it runs until it exits or Kill.
 
+	cmd.Env = append(os.Environ(), "TERM="+naEditorTERM)
 	if kv := naColorFGBG(os.Getenv, naHostBG); kv != "" {
-		cmd.Env = append(os.Environ(), kv)
+		cmd.Env = append(cmd.Env, kv)
 	}
 	e.start = time.Now()
 	con, err := console.Start(cmd, uint16(cols), uint16(rows)) //nolint:gosec // G115: the box is bounded by the terminal size, far below 65536.
@@ -362,6 +370,14 @@ func (e *naEditor) Report() naEditReport {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.report
+}
+
+// BracketedPaste tells whether the editor turned bracketed paste on
+// (DECSET 2004), so a paste goes to it wrapped as a real terminal sends it.
+func (e *naEditor) BracketedPaste() bool {
+	e.Term.Lock()
+	defer e.Term.Unlock()
+	return e.Term.Mode()&vt10x.ModeBracketedPaste != 0
 }
 
 // Write sends keys or a paste to the editor.

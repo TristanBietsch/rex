@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -157,7 +158,6 @@ func TestNATaskKeysReachEditor(t *testing.T) {
 		{Type: tea.KeyEsc},
 		{Type: tea.KeyCtrlC},
 		{Type: tea.KeyCtrlS},
-		{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true},
 	}
 	for _, k := range keys {
 		m = naUpdate(m, k)
@@ -166,11 +166,46 @@ func TestNATaskKeysReachEditor(t *testing.T) {
 		require.NotNil(t, m.NewAgent.Editor, "%s", k)
 		require.False(t, m.NewAgent.Launching, "%s does not launch", k)
 	}
+	require.Equal(t, strconv.Quote("a?\r\x1b\x03\x13"), naKeysGot(t, m))
+}
+
+// naKeysGot ends the keys fake's input and returns what it read, quoted.
+func naKeysGot(t *testing.T, m Model) string {
+	t.Helper()
 	m = naUpdate(m, tea.KeyMsg{Type: tea.KeyCtrlD}) // the fake's end of input
 	m = naExited(t, m)
 	_, got, ok := strings.Cut(m.NewAgent.Task, " ")
 	require.True(t, ok, "the fake wrote %q", m.NewAgent.Task)
-	require.Equal(t, strconv.Quote("a?\r\x1b\x03\x13\x1b[200~pasted\x1b[201~"), got)
+	return got
+}
+
+// Bubble Tea reads an ESC and the key after it, arriving in one read, as
+// alt+key: in tmux a fast <Esc>:wq comes as alt+: then wq. vim must still
+// get the ESC first, or it stays in insert mode and types ":wq".
+func TestNATaskAltKeySendsEsc(t *testing.T) {
+	m := naDrawn(t, naEditing(t, "keys"))
+	m = naUpdate(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(":"), Alt: true})
+	m = naUpdate(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("wq")})
+	m = naUpdate(m, tea.KeyMsg{Type: tea.KeyEsc, Alt: true})
+	require.Equal(t, strconv.Quote("\x1b:wq\x1b\x1b"), naKeysGot(t, m))
+}
+
+// A paste reaches the editor wrapped in ESC[200~ … ESC[201~ only after the
+// editor turned bracketed paste on, as a real terminal sends it. A vim
+// that did not (a TERM it does not know as xterm, set t_BE=) would read
+// the ESC as leaving insert mode and run the pasted text as commands.
+func TestNATaskPasteBracketedOnlyWhenAsked(t *testing.T) {
+	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true}
+	for _, c := range []struct{ mode, want string }{
+		{"keys", "pasted"},
+		{"keys-bp", "\x1b[200~pasted\x1b[201~"},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			m := naDrawn(t, naEditing(t, c.mode))
+			m = naUpdate(m, paste)
+			require.Equal(t, strconv.Quote(c.want), naKeysGot(t, m))
+		})
+	}
 }
 
 func TestNATaskCtrlBracket(t *testing.T) {
@@ -263,17 +298,26 @@ func TestNATaskResize(t *testing.T) {
 		size, _, _ := strings.Cut(m.NewAgent.Task, " ")
 		require.Equal(t, fmt.Sprintf("%dx%d", cols, rows), size, "the size the editor sees")
 	})
-	t.Run("too small: the editor stops, its text kept", func(t *testing.T) {
-		m := naEditing(t, "wait")
-		m = naDrawn(t, m)
+	t.Run("too small: the editor keeps running at its last size", func(t *testing.T) {
+		// A split drag or a window animation can pass below the box's
+		// minimum: what was typed and not yet written must live on.
+		m := naDrawn(t, naEditing(t, "keys"))
 		e := m.NewAgent.Editor
+		c0, r0 := e.Term.Size()
+		m = naUpdate(m, key("a"))
 		m = naUpdate(m, tea.WindowSizeMsg{Width: 40, Height: 8})
-		st := m.NewAgent
-		require.Nil(t, st.Editor)
-		require.Equal(t, naStepNames[naStepTask], naStepNames[st.Step])
-		require.Equal(t, "edited task", st.Task)
-		require.Empty(t, st.EditErr)
-		naGone(t, e)
+		require.Same(t, e, m.NewAgent.Editor, "not stopped")
+		c, r := e.Term.Size()
+		require.Equal(t, []int{c0, r0}, []int{c, r}, "keeps its last size")
+		require.Contains(t, ansi.Strip(m.View()), naTooSmall)
+		m = naUpdate(m, key("b"))
+		m = naUpdate(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+		require.Same(t, e, m.NewAgent.Editor)
+		cols, rows, ok := naTaskBoxInner(100, 30)
+		require.True(t, ok)
+		m = naUpdate(m, tea.KeyMsg{Type: tea.KeyCtrlD})
+		m = naExited(t, m)
+		require.Equal(t, fmt.Sprintf("%dx%d %q", cols, rows, "ab"), m.NewAgent.Task)
 	})
 }
 

@@ -525,7 +525,7 @@ func goldenScreens() []goldenScreen {
 			m, _ := goldenNewAgentBoard(t, sz)
 			m.DaemonTools, m.toolsKnown = daemonTools(t, "claude", "codex"), true
 			m, _ = executeCommand(m, "new") // the walk never comes back
-			m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
+			m = goldenOpenPicker(t, m)
 			m.NewAgent.indexCount.Store(3812)
 			return m
 		}},
@@ -616,12 +616,24 @@ func goldenNewAgentImport(t *testing.T, sz goldenSize) Model {
 	if err := addPath(m.NewAgent, "README.md", false); err != nil {
 		t.Fatal(err)
 	}
-	m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
+	m = goldenOpenPicker(t, m)
 	m = typeText(m, "auth")
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyDown})
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyDown})
 	m = sendKey(m, key(" "))
 	return sendKey(m, tea.KeyMsg{Type: tea.KeyUp})
+}
+
+// goldenOpenPicker opens the import picker with ctrl+o, which works on the
+// context step only, and fails the golden when the picker did not open.
+func goldenOpenPicker(t *testing.T, m Model) Model {
+	t.Helper()
+	naGo(m, naStepContext) // the page opens on the task step
+	m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
+	if m.NewAgent == nil || m.NewAgent.Screen != naImportScreen {
+		t.Fatalf("ctrl+o did not open the import picker")
+	}
+	return m
 }
 
 // goldenNewAgentBoard is the golden board in a temp home with a checkout at

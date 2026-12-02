@@ -27,6 +27,10 @@ func TestMain(m *testing.M) {
 	// No test runs the developer's vim: a task step without the fake editor
 	// (naFakeEditor) finds none.
 	naLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	// The fake editor is this binary: Bubble Tea's init asks an xterm for
+	// its background and stalls 5 s, eating the first keys. TERM=dumb
+	// skips the query.
+	naEditorTERM = "dumb"
 	testenv.RunLeakChecked(m)
 }
 
@@ -41,10 +45,12 @@ func TestMain(m *testing.M) {
 //	binary   writes 64 NUL bytes and exits 0
 //	big      writes naEditorMax+1 bytes and exits 0
 //	env      writes its COLORFGBG ("unset" when it has none) and exits 0
+//	term     writes its TERM ("unset" when it has none) and exits 0
 //	wait     writes "edited task\n", draws, and waits until it is killed
 //	keys     puts its terminal in raw mode, draws, and reads its input up
 //	         to ctrl+d; then writes "<cols>x<rows> <input quoted>" (its
 //	         terminal's size at that moment) and exits 0
+//	keys-bp  keys, after turning on bracketed paste (DECSET 2004) as vim does
 func fakeEditor(mode, path string) int {
 	draw := func() { fmt.Print("fake editor") }
 	write := func(b []byte) int {
@@ -82,6 +88,12 @@ func fakeEditor(mode, path string) int {
 			v = "unset"
 		}
 		return write([]byte(v))
+	case "term":
+		v, ok := os.LookupEnv("TERM")
+		if !ok {
+			v = "unset"
+		}
+		return write([]byte(v))
 	case "wait":
 		if code := write([]byte("edited task\n")); code != 0 {
 			return code
@@ -92,6 +104,8 @@ func fakeEditor(mode, path string) int {
 		}
 	case "keys":
 		return fakeKeys(draw, write)
+	case "keys-bp":
+		return fakeKeys(func() { fmt.Print("\x1b[?2004hfake editor") }, write)
 	}
 	fmt.Fprintln(os.Stderr, "fake editor: unknown mode", mode)
 	return 2

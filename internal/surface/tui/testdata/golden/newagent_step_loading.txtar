@@ -3,85 +3,85 @@
   ∴ REX › NEW AGENT    ~/dev/rex                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
                agent       model       effort      skills       task      context      trust       review               
-            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────            
+            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────            
                                                                                                                         
                                                                                                                         
                                                                                                                         
-              What should it do?                                                                                        
+  › context  add files or paste (optional)                                                                              
                                                                                                                         
-            ╭──────────────────────────────────────────────────────────────────────────────────────────────╮            
-            │ ✗ editor: vim is not on PATH; install vim to write the task                                  │            
-            │                                                                                              │            
-            │ enter start vim again · esc close                                                            │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            │                                                                                              │            
-            ╰──────────────────────────────────────────────────────────────────────────────────────────────╯            
+    IMPORT  ~/dev/rex                                                                                                   
+    > █                                                                                                                 
+    ⠋ indexing workspace… 3,812 files                                                            (picker usable after)  
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  enter start vim again · esc close                                                                                     
+  type to filter · esc back                                                                                             
 -- plain.80x24 --
                                                                                 
   ∴ REX › NEW AGENT    ~/dev/rex                                                
 ────────────────────────────────────────────────────────────────────────────────
       agent    model   effort   skills    task    context   trust   review      
-    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────    
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────    
                                                                                 
-      What should it do?                                                        
-    ╭──────────────────────────────────────────────────────────────────────╮    
-    │ ✗ editor: vim is not on PATH; install vim to write the task          │    
-    │                                                                      │    
-    │ enter start vim again · esc close                                    │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    │                                                                      │    
-    ╰──────────────────────────────────────────────────────────────────────╯    
+  › context  add files or paste (optional)                                      
+                                                                                
+    IMPORT  ~/dev/rex                                                           
+    > █                                                                         
+    ⠋ indexing workspace… 3,812 files                    (picker usable after)  
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
 ────────────────────────────────────────────────────────────────────────────────
-  enter start vim again · esc close                                             
+  type to filter · esc back                                                     
 -- plain.50x20 --
                                                   
   ∴ REX › NEW AGENT                               
 ──────────────────────────────────────────────────
-                         task                     
-     ━━━━━━━━━━━━━━━━━━━━━━━━━───────────────     
+                             context              
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────     
                                                   
-      What should it do?                          
-    ╭────────────────────────────────────────╮    
-    │ ✗ editor: vim is not on PATH; install  │    
-    │ vim to write the task                  │    
-    │                                        │    
-    │ enter start vim again · esc close      │    
-    │                                        │    
-    │                                        │    
-    │                                        │    
-    │                                        │    
-    │                                        │    
-    ╰────────────────────────────────────────╯    
+  › context  add files or paste (optional)        
+                                                  
+  IMPORT  ~/dev/rex                               
+  > █                                             
+  ⠋ indexing workspace… 3,812 files               
+                                                  
+                                                  
+                                                  
+                                                  
+                                                  
+                                                  
+                                                  
 ──────────────────────────────────────────────────
-  enter start vim again · esc close               
+  type to filter · esc back                       

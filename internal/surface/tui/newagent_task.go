@@ -11,9 +11,9 @@ import (
 )
 
 // The task step's editor runs while the page shows the task step with room
-// for the box. It stops when it exits, when the box no longer fits, on
-// ctrl+], when the page closes and when rex quits; every stop removes its
-// temp folder.
+// for the box. It stops when it exits, when the step is left, on ctrl+],
+// when the page closes and when rex quits; every stop removes its temp
+// folder. A terminal too small for the box leaves it running, hidden.
 
 // naMinEditRows is the fewest rows (and columns) the editor runs in.
 const naMinEditRows = 3
@@ -107,20 +107,24 @@ func naStartEditor(m Model) (Model, tea.Cmd) {
 // armNAEditor keeps the editor in step with the page, once per message
 // (Update): it starts the editor when the focused page shows the task step
 // with room for the box and no error waits for enter, gives it the box's
-// size, stops it when the box no longer fits or the step is left, and holds
-// mouse reporting off while it runs.
+// size, stops it when the step is left, and holds mouse reporting off while
+// it runs. A terminal too small for the box leaves it running at its last
+// size, so a brief shrink loses nothing typed.
 func armNAEditor(m Model) (Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if st := m.NewAgent; st != nil {
 		cols, rows, ok := naTaskBoxInner(m.layoutSize())
 		onTask := st.Step == naStepTask && !st.Launching
 		switch {
-		case st.Editor != nil && (!ok || !onTask):
+		case st.Editor != nil && !onTask:
 			if err := naStopEditor(st); err != nil {
 				st.Err = naEditErr(err)
 			}
-		case st.Editor != nil:
+		case st.Editor != nil && ok:
 			naResizeEditor(st.Editor, cols, rows)
+		case st.Editor != nil:
+			// Too small for the box: the editor keeps its last size and
+			// what was typed, and the step says so until the box fits.
 		case ok && onTask && st.EditErr == "" && m.Focus == FocusNewAgent:
 			m, cmd = naStartEditor(m)
 		}
@@ -181,11 +185,16 @@ func naEditorMsg(m Model, msg tea.Msg) (Model, tea.Cmd) {
 // does.
 func naEditorKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if k.Type != tea.KeyCtrlCloseBracket {
+		e := m.NewAgent.Editor
 		b := keyToBytes(k)
-		if k.Paste {
+		switch {
+		case k.Paste && e.BracketedPaste():
 			b = slices.Concat([]byte("\x1b[200~"), b, []byte("\x1b[201~"))
+		case k.Alt && !k.Paste && len(b) > 0:
+			// An ESC read together with the next key comes as alt+key.
+			b = slices.Concat([]byte{0x1b}, b)
 		}
-		_ = m.NewAgent.Editor.Write(b) // an editor that is gone sends its exit
+		_ = e.Write(b) // an editor that is gone sends its exit
 		return m, nil
 	}
 	err := naStopEditor(m.NewAgent)
