@@ -235,6 +235,14 @@ type naEditor struct {
 	finished sync.Once
 }
 
+// naLive is the editor run started last, kept outside the model: after a
+// panic Bubble Tea returns no model, and runProgram still stops it
+// (naStopLive). Only one run is live at a time.
+var naLive struct {
+	sync.Mutex
+	e *naEditor
+}
+
 // startNAEditor writes task to task.md in a fresh 0700 temp folder and runs
 // the editor on it in a cols×rows PTY. The command is Listen's: re-arm it
 // after every naEditorOutputMsg until naEditorExitMsg. A command that cannot
@@ -270,6 +278,9 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 		out: make(chan struct{}, 1), exit: make(chan naEditExit, 1),
 		done: make(chan struct{}), pumped: make(chan struct{}),
 	}
+	naLive.Lock()
+	naLive.e = e
+	naLive.Unlock()
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // G204: vim from PATH, or the tests' fake editor; noctx: it runs until it exits or Kill.
 
 	cmd.Env = append(os.Environ(), "TERM="+naEditorTERM)

@@ -257,6 +257,17 @@ func naStopEditor(st *NewAgentState) error {
 	return nil
 }
 
+// naStopLive stops the editor run started last (naLive), if it still
+// runs, and removes its folder. A run that already finished just loses its
+// folder again.
+func naStopLive() {
+	naLive.Lock()
+	e := naLive.e
+	naLive.e = nil
+	naLive.Unlock()
+	_ = naStopEditor(&NewAgentState{Editor: e})
+}
+
 // naWaitPump waits, up to naEditorReap, for e's pump to return.
 func naWaitPump(e *naEditor) {
 	t := time.NewTimer(naEditorReap)

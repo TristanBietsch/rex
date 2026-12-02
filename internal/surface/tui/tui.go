@@ -98,15 +98,17 @@ func RunWith(socket string, opts RunOptions) error {
 	m.Notice = opts.Notice
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
+	defer onHangup(p.Kill)()
 	return runProgram(p.Run, awake, idleDone)
 }
 
 // runProgram runs the TUI and, however it ends (quit, error, a signal, a
-// panic Bubble Tea recovered), lets the display sleep again and ends the
-// screensaver's pending idle timer.
+// panic Bubble Tea recovered), lets the display sleep again, ends the
+// screensaver's pending idle timer and stops the task editor.
 func runProgram(run func() (tea.Model, error), awake *displayAwake, idleDone chan struct{}) error {
 	defer close(idleDone)
 	defer awake.Stop()
+	defer naStopLive() // a panic returns no model: the editor's folder holds the task
 	final, err := run()
 	if fm, ok := final.(Model); ok {
 		// Quit with the task editor open: kill it and remove its folder.

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -439,4 +440,19 @@ func TestNATaskMouseOff(t *testing.T) {
 	m = naExited(t, m)
 	require.Nil(t, m.NewAgent)
 	require.True(t, m.mouseOn, "on again once it stops")
+}
+
+// A panic in Update or View makes Bubble Tea return no model: runProgram
+// still kills the editor that runs and removes its folder (the task text).
+func TestNATaskPanicStillKillsEditor(t *testing.T) {
+	naFakeEditor(t, "hang")
+	e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "secret task", 80, 24, 1)
+	require.NoError(t, err)
+	require.IsType(t, naEditorOutputMsg{}, cmd(), "the editor drew")
+	require.DirExists(t, e.dir)
+	boom := errors.New("program was killed: program experienced a panic")
+	err = runProgram(func() (tea.Model, error) { return nil, boom }, nil, make(chan struct{}))
+	require.ErrorIs(t, err, boom)
+	naGone(t, e)
+	naStopLive() // nothing is left to stop
 }
