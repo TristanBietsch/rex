@@ -417,10 +417,11 @@ func (e *naEditor) Kill() {
 // Finish ends the run: it kills an editor still running (the page closed),
 // stops the listener, applies naOutcome to x and always removes the temp
 // folder. text is task.md's text whenever the editor wrote it, sanitized
-// with trailing newlines dropped, whatever the outcome: only naEditNext
-// means the task becomes it. A text that is refused (binary, or over
-// naEditorMax) gives naEditFailed and why. err is set exactly when out is
-// naEditFailed.
+// with trailing newlines dropped, unless the outcome is naEditBack: the
+// task stays, so the file is not read. Only naEditNext means the task
+// becomes it; naStopEditor keeps it after a kill. A text that is refused
+// (binary, or over naEditorMax) gives naEditFailed and why. err is set
+// exactly when out is naEditFailed.
 func (e *naEditor) Finish(x naEditExit) (text string, out naEditOutcome, err error) {
 	e.Kill()
 	e.finished.Do(func() {
@@ -431,7 +432,7 @@ func (e *naEditor) Finish(x naEditExit) (text string, out naEditOutcome, err err
 	defer func() { _ = os.RemoveAll(e.dir) }()
 	after, _ := naStampOf(e.path) // a missing file reads as written, and its read fails
 	out = naOutcome(x, e.before, after)
-	if naWritten(e.before, after) {
+	if out != naEditBack && naWritten(e.before, after) {
 		b, err := readCapped(e.path, naEditorMax)
 		if err != nil {
 			return "", naEditFailed, err

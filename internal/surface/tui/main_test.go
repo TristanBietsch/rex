@@ -43,6 +43,7 @@ func TestMain(m *testing.M) {
 //	instant  exits 0 at once, drawing nothing (a GUI wrapper that forks)
 //	hang     draws and waits until it is killed
 //	binary   writes 64 NUL bytes and exits 0
+//	binary-cq writes 64 NUL bytes and exits 1 (:w then :cq)
 //	big      writes naEditorMax+1 bytes and exits 0
 //	env      writes its COLORFGBG ("unset" when it has none) and exits 0
 //	term     writes its TERM ("unset" when it has none) and exits 0
@@ -80,6 +81,11 @@ func fakeEditor(mode, path string) int {
 		}
 	case "binary":
 		return write(make([]byte, 64))
+	case "binary-cq":
+		if code := write(make([]byte, 64)); code != 0 {
+			return code
+		}
+		return 1
 	case "big":
 		return write(bytes.Repeat([]byte("a"), naEditorMax+1))
 	case "env":

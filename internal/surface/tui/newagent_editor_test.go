@@ -224,6 +224,7 @@ func TestNAEditorRun(t *testing.T) {
 		{mode: "hang", out: naEditFailed, errText: "it was killed by a signal"},
 		{mode: "binary", out: naEditFailed, errText: "the edited task looks like binary data, not text: it was not kept"},
 		{mode: "big", out: naEditFailed, errText: "the edited text is over 1.0 MB"},
+		{mode: "binary-cq", out: naEditBack}, // :cq goes back, whatever it wrote
 	}
 	for _, c := range cases {
 		t.Run(c.mode, func(t *testing.T) {
