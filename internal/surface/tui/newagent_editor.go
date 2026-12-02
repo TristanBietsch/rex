@@ -455,6 +455,11 @@ func (e *naEditor) Finish(x naEditExit) (text string, out naEditOutcome, err err
 		}
 	})
 	defer func() { _ = os.RemoveAll(e.dir) }()
+	naLive.Lock()
+	if naLive.e == e { // a finished run needs no stop at exit
+		naLive.e = nil
+	}
+	naLive.Unlock()
 	after, _ := naStampOf(e.path) // a missing file reads as written, and its read fails
 	out = naOutcome(x, e.before, after)
 	if out != naEditBack && naWritten(e.before, after) {
