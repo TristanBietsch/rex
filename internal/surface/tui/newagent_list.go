@@ -41,6 +41,27 @@ func naDirName(dir string) string {
 	return filepath.ToSlash(naShowDir(protocol.FlattenDisplayText(tildePath(dir))))
 }
 
+// naFitDir fits a folder as naDirName shows it into w columns by cutting
+// its middle: the end keeps at least the folder's own name (or as much of
+// it as fits) and half the room, so a subfolder never reads as its repo.
+func naFitDir(dir string, w int) string {
+	dw := ansi.StringWidth(dir)
+	if dw <= w {
+		return dir
+	}
+	if w <= 0 {
+		return ""
+	}
+	keep := w - 1 // one column for the …
+	name := ansi.StringWidth(dir[strings.LastIndex(dir, "/")+1:]) + 1
+	tail := min(max(keep/2, name), keep)
+	end := ansi.TruncateLeft(dir, dw-tail, "")
+	if ansi.StringWidth(end) > tail { // a wide rune straddles the cut: drop it whole
+		end = ansi.TruncateLeft(dir, dw-tail+1, "")
+	}
+	return ansi.Truncate(dir, keep-tail, "") + "…" + end
+}
+
 // naGapQ is the blank rows under a question on an h-row page.
 func naGapQ(h int) int {
 	if naTall(h) {
@@ -56,6 +77,7 @@ type naRowItem struct {
 	IconColor string
 	Label     string
 	Styled    string // a label already styled (a rename field), used as is
+	Dir       string // a folder after Label, cut in its middle to fit (naFitDir)
 	Add       bool   // the context list's add row: accent
 	Right     string // dim, flush with the list column's right edge
 }
@@ -110,7 +132,11 @@ func naRow(cur bool, it naRowItem, lw int) string {
 		case cur:
 			style = stylePrimary.Bold(true)
 		}
-		label = sel(style).Render(ansi.Truncate(protocol.FlattenDisplayText(it.Label), max(room, 1), "…"))
+		text := protocol.FlattenDisplayText(it.Label)
+		if it.Dir != "" {
+			text += naFitDir(it.Dir, room-ansi.StringWidth(text))
+		}
+		label = sel(style).Render(ansi.Truncate(text, max(room, 1), "…"))
 	}
 	b.WriteString(label)
 	used += ansi.StringWidth(label)
@@ -128,7 +154,12 @@ func naRow(cur bool, it naRowItem, lw int) string {
 // the trust step's note); and the rows left for the list itself.
 func naListFrame(m Model, st *NewAgentState, w, bh int) (head, foot []string, rows int) {
 	cw := naListWidth(w)
-	head = []string{stylePrimary.Bold(true).Render(ansi.Truncate(naQuestion(m, st), max(cw, 1), "…"))}
+	q := ansi.Truncate(naQuestion(m, st), max(cw, 1), "…")
+	if st.Step == naStepTrust {
+		o, _ := naTrustChoices(m, st)
+		q = "Trust " + naFitDir(naDirName(o.SessionDir), cw-len("Trust ?")) + "?"
+	}
+	head = []string{stylePrimary.Bold(true).Render(q)}
 	head = append(head, naUnderLines(m, st, cw, max(bh-3, 0))...)
 	foot = naListFoot(m, st, cw)
 	_, ph := helpSize(m) // the page's height: bh is what the progress bar leaves
@@ -161,7 +192,7 @@ func naListFoot(m Model, st *NewAgentState, cw int) []string {
 		}
 		line := ""
 		if st.TrustCur < len(modes) && modes[st.TrustCur] == trustAlways {
-			line = "   " + styleDim.Render(ansi.Truncate("adds "+naDirName(o.AlwaysDir)+" to trusted folders", max(cw-1, 1), "…"))
+			line = "   " + styleDim.Render(ansi.Truncate("adds "+naFitDir(naDirName(o.AlwaysDir), cw-1-len("adds  to trusted folders"))+" to trusted folders", max(cw-1, 1), "…"))
 		}
 		return []string{line, ""}
 	default:
@@ -338,18 +369,18 @@ func naTrustItems(m Model, st *NewAgentState) []naRowItem {
 	o, modes := naTrustChoices(m, st)
 	out := make([]naRowItem, len(modes))
 	for i, mode := range modes {
-		label := "Ask me"
+		label, dir := "Ask me", ""
 		switch mode {
 		case trustSession:
 			label = "Trust for this session"
 		case trustAlways:
 			label = "Always trust this folder"
 			if o.AlwaysDir != o.SessionDir {
-				label = "Always trust " + naDirName(o.AlwaysDir)
+				label, dir = "Always trust ", naDirName(o.AlwaysDir)
 			}
 		case trustAsk:
 		}
-		out[i] = naRowItem{Mark: naMark(st.Trust == mode), Label: label}
+		out[i] = naRowItem{Mark: naMark(st.Trust == mode), Label: label, Dir: dir}
 	}
 	return out
 }

@@ -278,3 +278,91 @@ func TestTrustSave_TellsDaemonToReload(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, []string{"/tmp/rex-test.sock"}, got, "always reloads the daemon")
 }
+
+// TestNewAgentTrust_LongPathsKeepTheirEnd: a long folder is cut in the
+// middle, never at the end, so each folder's own name stays on screen and
+// a subfolder never reads the same as its repo (bug #23).
+func TestNewAgentTrust_LongPathsKeepTheirEnd(t *testing.T) {
+	const repoName = "a-very-long-repository-name-for-testing-truncation"
+	home := t.TempDir()
+	if r, err := filepath.EvalSymlinks(home); err == nil {
+		home = r
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	proj := filepath.Join(home, "dev", repoName)
+	sub := filepath.Join(proj, "internal", "surface", "tui", "deeply", "nested", "pkg")
+	require.NoError(t, os.MkdirAll(filepath.Join(proj, ".git"), 0o700))
+	require.NoError(t, os.MkdirAll(sub, 0o700))
+	t.Chdir(sub)
+
+	for _, size := range [][2]int{{50, 20}, {120, 40}} {
+		w, h := size[0], size[1]
+		m := boardModel()
+		m.Width, m.Height = w, h
+		m.DaemonTools, m.toolsKnown = daemonTools(t, "claude", "codex"), true
+		m.Store = settings.NewStore()
+		m.StorePath = filepath.Join(home, "config.yaml")
+		m.reloader = func(context.Context, string) error { return nil } // never a real daemon
+		m = naAt(naOpen(t, m), naStepTrust)
+		o, modes := naTrustChoices(m, m.NewAgent)
+		require.Equal(t, sub, o.SessionDir)
+		require.Equal(t, proj, o.AlwaysDir)
+		require.Equal(t, []wizTrustMode{trustAsk, trustSession, trustAlways}, modes)
+		m.NewAgent.TrustCur = 2 // the "always" row: the adds line shows
+
+		lines := strings.Split(naView(m), "\n")
+		find := func(prefix string) string {
+			for _, l := range lines {
+				if s := strings.TrimSpace(strings.TrimLeft(l, " ▸○●")); strings.HasPrefix(s, prefix) {
+					return s
+				}
+			}
+			t.Fatalf("%dx%d: no line starts %q in\n%s", w, h, prefix, strings.Join(lines, "\n"))
+			return ""
+		}
+		q := strings.TrimSuffix(strings.TrimPrefix(find("Trust "), "Trust "), "?")
+		row := strings.TrimPrefix(find("Always trust "), "Always trust ")
+		adds := find("adds ")
+		require.True(t, strings.HasSuffix(adds, " to trusted folders"), "%dx%d: %q", w, h, adds)
+		adds = strings.TrimSuffix(strings.TrimPrefix(adds, "adds "), " to trusted folders")
+
+		require.True(t, strings.HasSuffix(q, "/nested/pkg"), "%dx%d question keeps the folder's name: %q", w, h, q)
+		for _, got := range []string{row, adds} {
+			// The repo's name (50 columns) is wider than the 64-column list
+			// leaves it, so the row and line keep as much of its end as fit.
+			_, end, ok := strings.Cut(got, "…")
+			require.True(t, ok, "%dx%d %q", w, h, got)
+			full := "/" + repoName
+			require.Equal(t, full[max(len(full)-len(end), 0):], end, "%dx%d %q ends with the repo's name", w, h, got)
+			require.GreaterOrEqual(t, len(end), 10, "%dx%d %q", w, h, got)
+		}
+		t.Logf("%dx%d: Trust %s? | Always trust %s | adds %s", w, h, q, row, adds)
+		require.NotEqual(t, q, row, "%dx%d: the session and always folders read differently", w, h)
+		for i, l := range lines {
+			require.LessOrEqual(t, ansi.StringWidth(l), w, "%dx%d line %d: %q", w, h, i, l)
+		}
+	}
+}
+
+func TestNaFitDir(t *testing.T) {
+	for _, tc := range []struct {
+		dir  string
+		w    int
+		want string
+	}{
+		{"~/dev/rex", 20, "~/dev/rex"},
+		{"~/dev/rex", 9, "~/dev/rex"},
+		{"~/dev/a-long-name/x/y/pkg", 16, "~/dev/a-…x/y/pkg"},
+		{"~/dev/repo-name-here", 10, "…name-here"},
+		{"~/dev/日本語/pkg", 10, "~/dev…/pkg"},
+		{"~/dev/日本語/pkg", 12, "~/dev/…/pkg"}, // 語 straddles the cut: dropped whole
+		{"~/dev/x", 1, "…"},
+		{"~/dev/x", 0, ""},
+	} {
+		got := naFitDir(tc.dir, tc.w)
+		require.Equal(t, tc.want, got, "naFitDir(%q, %d)", tc.dir, tc.w)
+		require.LessOrEqual(t, ansi.StringWidth(got), max(tc.w, 0))
+	}
+}
