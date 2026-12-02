@@ -190,22 +190,40 @@ func TestNATaskAltKeySendsEsc(t *testing.T) {
 	require.Equal(t, strconv.Quote("\x1b:wq\x1b\x1b"), naKeysGot(t, m))
 }
 
-// A paste reaches the editor wrapped in ESC[200~ … ESC[201~ only after the
-// editor turned bracketed paste on, as a real terminal sends it. A vim
-// that did not (a TERM it does not know as xterm, set t_BE=) would read
-// the ESC as leaving insert mode and run the pasted text as commands.
+// A paste reaches the editor only wrapped in ESC[200~ … ESC[201~, after
+// the editor turned bracketed paste on, as a real terminal sends it. A vim
+// that did not (not ready yet, a TERM it does not know as xterm, set t_BE=)
+// would read an ESC in it as leaving insert mode and run the rest as
+// commands, so the paste is refused there and nothing is written.
 func TestNATaskPasteBracketedOnlyWhenAsked(t *testing.T) {
-	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true}
-	for _, c := range []struct{ mode, want string }{
-		{"keys", "pasted"},
-		{"keys-bp", "\x1b[200~pasted\x1b[201~"},
-	} {
-		t.Run(c.mode, func(t *testing.T) {
-			m := naDrawn(t, naEditing(t, c.mode))
-			m = naUpdate(m, paste)
-			require.Equal(t, strconv.Quote(c.want), naKeysGot(t, m))
-		})
-	}
+	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("\x1b:!touch x\r"), Paste: true}
+	t.Run("keys", func(t *testing.T) {
+		m := naDrawn(t, naEditing(t, "keys"))
+		m.NewAgent.Task = "as it was"
+		m = naUpdate(m, paste)
+		require.Equal(t, naPasteNotReady, m.NewAgent.Err)
+		require.Equal(t, "as it was", m.NewAgent.Task)
+		require.Equal(t, strconv.Quote(""), naKeysGot(t, m), "nothing reaches the editor")
+	})
+	t.Run("keys-bp", func(t *testing.T) {
+		m := naDrawn(t, naEditing(t, "keys-bp"))
+		m = naUpdate(m, paste)
+		require.Empty(t, m.NewAgent.Err)
+		require.Equal(t, strconv.Quote("\x1b[200~\x1b:!touch x\r\x1b[201~"), naKeysGot(t, m))
+	})
+}
+
+// A paste cannot end the bracket early: an ESC[201~ in it would make the
+// rest reach vim as typed keys.
+func TestNATaskPasteCannotCloseBracket(t *testing.T) {
+	m := naDrawn(t, naEditing(t, "keys-bp"))
+	text := "a\x1b[201~:!touch x\r\x1b[20\x1b[201~1~b"
+	m = naUpdate(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+	got, err := strconv.Unquote(naKeysGot(t, m))
+	require.NoError(t, err)
+	require.Equal(t, 1, strings.Count(got, "\x1b[201~"), got)
+	require.True(t, strings.HasSuffix(got, "\x1b[201~"), got)
+	require.Equal(t, "\x1b[200~a:!touch x\rb\x1b[201~", got, "a marker that removing one forms is removed too")
 }
 
 func TestNATaskCtrlBracket(t *testing.T) {

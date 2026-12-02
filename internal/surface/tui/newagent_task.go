@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"bytes"
 	"errors"
 	"log/slog"
 	"os/exec"
@@ -180,19 +181,39 @@ func naEditorMsg(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// pasteEnd ends a bracketed paste.
+var pasteEnd = []byte("\x1b[201~")
+
+// naPasteNotReady refuses a paste the editor has not asked to get bracketed.
+const naPasteNotReady = "✗ the editor is not ready for a paste; paste again"
+
 // naEditorKey sends a key or a bracketed paste to the running editor,
 // unless the terminal is too small to show it. ctrl+] instead kills it,
 // keeps the text it last wrote and goes back as :q does.
 func naEditorKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if k.Type != tea.KeyCtrlCloseBracket {
 		if _, _, ok := naTaskBoxInner(m.layoutSize()); !ok {
+			if k.Paste {
+				m.NewAgent.Err = naPasteNotReady // never drop a paste silently
+			}
 			return m, nil // hidden: a key would act on text the user cannot see
 		}
 		e := m.NewAgent.Editor
+		m.NewAgent.Err = "" // an error stays until the next key
 		b := keyToBytes(k)
 		switch {
-		case k.Paste && e.BracketedPaste():
-			b = slices.Concat([]byte("\x1b[200~"), b, []byte("\x1b[201~"))
+		case k.Paste && !e.BracketedPaste():
+			// Raw, an ESC in it leaves insert mode and the rest runs as vim
+			// commands: never send it.
+			m.NewAgent.Err = naPasteNotReady
+			return m, nil
+		case k.Paste:
+			// An end marker inside would close the bracket early; removing
+			// one can join another, so repeat until none is left.
+			for bytes.Contains(b, pasteEnd) {
+				b = bytes.ReplaceAll(b, pasteEnd, nil)
+			}
+			b = slices.Concat([]byte("\x1b[200~"), b, pasteEnd)
 		case k.Alt && !k.Paste && len(b) > 0:
 			// An ESC read together with the next key comes as alt+key.
 			b = slices.Concat([]byte{0x1b}, b)
