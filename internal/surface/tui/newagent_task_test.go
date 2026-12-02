@@ -202,6 +202,7 @@ func TestNATaskPasteBracketedOnlyWhenAsked(t *testing.T) {
 		m.NewAgent.Task = "as it was"
 		m = naUpdate(m, paste)
 		require.Equal(t, naPasteNotReady, m.NewAgent.Err)
+		require.Contains(t, ansi.Strip(m.View()), "not ready for a paste", "the refusal is on screen while vim runs")
 		require.Equal(t, "as it was", m.NewAgent.Task)
 		require.Equal(t, strconv.Quote(""), naKeysGot(t, m), "nothing reaches the editor")
 	})

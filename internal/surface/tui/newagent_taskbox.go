@@ -50,8 +50,15 @@ func naTaskPage(m Model, st *NewAgentState, w, bh int) []string {
 	gapBar, question, gapQ := naTaskTop(h)
 	lines = append(naTrack(m, st, w), make([]string, gapBar)...)
 	if question {
-		q := ansi.Truncate(naQuestion(m, st), max(naTrackSpan(w)-2, 1), "…")
-		lines = append(lines, strings.Repeat(" ", rx+2)+stylePrimary.Bold(true).Render(q))
+		q := stylePrimary.Bold(true).Render(naQuestion(m, st))
+		if st.Editor != nil && st.Err != "" {
+			// The page's error (a refused paste) takes the question's row, so
+			// the box, and vim's terminal with it, keeps its size.
+			// shortcut: hidden when the page has no question row, upgrade if pastes there must show.
+			q = styleFailed.Render(st.Err)
+		}
+		q = ansi.Truncate(q, max(naTrackSpan(w)-2, 1), "…")
+		lines = append(lines, strings.Repeat(" ", rx+2)+q)
 	}
 	lines = append(lines, make([]string, gapQ)...)
 	return naClip(append(lines, indentLines(naTaskBox(m, st, w, bh-len(lines)), rx)...), w)
@@ -79,12 +86,27 @@ func naTaskBox(m Model, st *NewAgentState, w, h int) []string {
 	case st.Editor != nil:
 		text = naEditorRows(st.Editor, rows)
 	case st.EditErr != "":
-		for _, l := range strings.Split(ansi.Wrap(st.EditErr, inner, " "), "\n") {
+		errl := strings.Split(ansi.Wrap(st.EditErr, inner, " "), "\n")
+		hint := strings.Split(ansi.Wrap("enter start vim again · esc "+naEscWord(m, st), inner, " "), "\n")
+		errs := naErrLines(st, inner) // the page's error: a paste with no editor
+		// The hint's and the page error's rows come first; the editor error
+		// gets what is left, cut with "…".
+		room := rows - len(hint) - 1
+		if len(errs) > 0 {
+			room -= len(errs) + 1
+		}
+		if room > 0 && len(errl) > room {
+			errl = errl[:room]
+			errl[room-1] = ansi.Truncate(errl[room-1], inner-1, "") + "…"
+		}
+		for _, l := range errl {
 			text = append(text, styleFailed.Render(l))
 		}
-		hint := "enter start vim again · esc " + naEscWord(m, st)
-		text = append(text, "", styleDim.Render(hint))
-		if errs := naErrLines(st, inner); len(errs) > 0 { // the page's error: a paste with no editor
+		text = append(text, "")
+		for _, l := range hint {
+			text = append(text, styleDim.Render(l))
+		}
+		if len(errs) > 0 {
 			text = append(append(text, ""), errs...)
 		}
 	default:

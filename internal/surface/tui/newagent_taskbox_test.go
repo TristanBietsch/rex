@@ -75,6 +75,29 @@ func TestNATaskBox(t *testing.T) {
 	require.Equal(t, "╰"+strings.Repeat("─", rw-2)+"╯", b[len(b)-1])
 }
 
+// A long editor error in a small box: the hint wraps and stays whole, the
+// error takes the rows left and is cut with "…".
+func TestNATaskBoxLongEditErr(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepTask)
+	st := m.NewAgent
+	st.Editor = nil
+	st.EditErr = "✗ editor: vim could not start because the terminal reported an unknown type and no fallback worked"
+	w, h := 40, 6
+	rw := naTrackSpan(w)
+	box := naTaskBox(m, st, w, h)
+	require.Len(t, box, h)
+	for _, l := range box {
+		require.Equal(t, rw, ansi.StringWidth(l), "%q", ansi.Strip(l))
+	}
+	var inner []string
+	for _, l := range naBoxPlain(m, st, w, h)[1 : h-1] {
+		inner = append(inner, strings.TrimSpace(strings.Trim(l, "│")))
+	}
+	joined := strings.Join(inner, " ")
+	require.Contains(t, joined, "enter start vim again · esc close", "%q", inner)
+	require.True(t, strings.HasSuffix(inner[0], "…"), "error cut: %q", inner)
+}
+
 // The task step: the question two columns in from the bar's edge, the box
 // lined up with the bar and running to the last body row.
 func TestNATaskPage(t *testing.T) {
