@@ -160,13 +160,6 @@ type NewAgentState struct {
 	rowsKey   string
 	rowsCache []string
 	sizes     map[string]string
-	// Rev counts the page's changes: every key and editor result bumps it.
-	// The launch summary's assembled size is cached at sumRev.
-	Rev      int
-	sumRev   int
-	sumOK    bool
-	sumBytes int
-	sumErr   error
 }
 
 // selection is the state's agent choice as a WizardState, so the page
@@ -464,7 +457,6 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		defer func() { st.gPending = false }() // only a g right after a g is gg
 	}
 	m.Err, st.Err = "", "" // an error stays until the next key
-	st.Rev++
 	naClampTrust(m, st)
 	switch {
 	case len(st.Pending) > 0:

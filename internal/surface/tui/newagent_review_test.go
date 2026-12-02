@@ -69,8 +69,8 @@ func TestNewAgent_TrustStepWindowsOnTheCursor(t *testing.T) {
 	require.Equal(t, trustAlways, m.NewAgent.Trust)
 }
 
-// The notice, the progress line and a long error never push the launch row
-// or the current line off a short screen.
+// The notice, the progress line and a long error never push the Launch
+// button or a list's question off a short screen.
 func TestNewAgent_UnderLinesAreBoundedByTheBody(t *testing.T) {
 	long := "✗ launch failed: " + strings.Repeat("the daemon is unhappy, ", 12) + "Your draft is kept."
 	for _, step := range []naStep{naStepTask, naStepContext, naStepReview} {
@@ -85,9 +85,12 @@ func TestNewAgent_UnderLinesAreBoundedByTheBody(t *testing.T) {
 			lines := strings.Split(m.View(), "\n")
 			require.Len(t, lines, sz.h)
 			out := ansi.Strip(m.View())
-			require.Contains(t, out, "› "+naStepNames[step], "step %d %dx%d", step, sz.w, sz.h)
+			if _, taskQ, _ := naTaskTop(sz.h); step == naStepContext || step == naStepTask && taskQ {
+				q := ansi.Truncate(naQuestion(m, m.NewAgent), naListWidth(sz.w), "…")
+				require.Contains(t, out, q, "step %d %dx%d", step, sz.w, sz.h)
+			}
 			if step == naStepReview && sz.h >= 9 {
-				require.Contains(t, out, "▸ launch", "%dx%d: the launch row shows", sz.w, sz.h)
+				require.Contains(t, out, "▶  Launch", "%dx%d: the button shows", sz.w, sz.h)
 				if sz.h >= 12 {
 					require.Contains(t, out, "✗ launch", "%dx%d: and the first error line", sz.w, sz.h)
 				}
@@ -136,31 +139,6 @@ func TestNewAgent_NoticeEndsWhenLeavingTheAgentStep(t *testing.T) {
 	}
 }
 
-func TestNewAgent_RexNewLineDetails(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	st := m.NewAgent
-	st.Task += "-rf the tests"
-	line := naRexNewLine(st, "/w/my proj", 300)
-	require.Contains(t, line, `-cwd '/w/my proj'`)
-	require.True(t, strings.HasSuffix(line, `'-rf the tests'`), line)
-	require.Equal(t, "'-x'", naShellQuote("-x"))
-	require.Equal(t, "-tool", "-tool", "flags are not quoted")
-
-	// An empty id leaves its flag out.
-	st.Tools[st.ToolIdx].Models = nil
-	require.NotContains(t, naRexNewLine(st, "/w", 300), "-model")
-
-	// The comment is kept whole when the title is cut.
-	st.Items = nil
-	st.Task = ""
-	st.Task += strings.Repeat("word ", 40)
-	st.Trust = trustAlways
-	cut := naRexNewLine(st, "/w", 80)
-	require.LessOrEqual(t, ansi.StringWidth(cut), 80)
-	require.True(t, strings.HasSuffix(cut, "  # + always trust"), cut)
-	require.Contains(t, cut, "…'")
-}
-
 func TestNewAgent_NarrowHintsKeepEscAndHelp(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	for _, step := range []naStep{naStepAgent, naStepModel, naStepEffort, naStepSkills, naStepContext, naStepTrust, naStepReview} {
@@ -189,4 +167,119 @@ func TestCommand_NewBangClearsTheDraft(t *testing.T) {
 	require.Equal(t, FocusNewAgent, fresh.Focus)
 	require.True(t, fresh.NewAgent.Task == "")
 	require.Nil(t, fresh.newAgentDraft)
+}
+
+// naReviewRowText is the review row for step name, stripped and trimmed, or
+// "": the first such line under the question (the progress bar names the
+// steps too).
+func naReviewRowText(m Model, name string) string {
+	_, below, _ := strings.Cut(naView(m), "Ready to launch")
+	for _, l := range strings.Split(below, "\n") {
+		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "▸"))
+		if strings.HasPrefix(l, name+" ") {
+			return l
+		}
+	}
+	return ""
+}
+
+func TestNAReviewRows(t *testing.T) {
+	m := naOpen(t, naModel(t))
+	m.NewAgent.Task = "fix the flaky test\ntwo\nthree\nfour"
+	for range 3 {
+		m = naCtxPaste(m, strings.Repeat("a", 2150))
+	}
+	m = naAt(m, naStepReview)
+	m.Width, m.Height = 120, 40
+	st := m.NewAgent
+	sel := st.selection()
+	require.Contains(t, naView(m), "Ready to launch")
+	require.Regexp(t, `^agent +\S+ +`+sel.selectedTool().Name+`$`, naReviewRowText(m, "agent"), "icon and name")
+	require.Equal(t, "model      "+sel.selectedModel().Name, naReviewRowText(m, "model"))
+	require.Equal(t, "effort     "+sel.currentEffort(), naReviewRowText(m, "effort"))
+	require.Equal(t, "skills     none", naReviewRowText(m, "skills"))
+	require.Equal(t, "task       fix the flaky test +3 lines", naReviewRowText(m, "task"))
+	require.Equal(t, "context    3 items · 6.3 KB", naReviewRowText(m, "context"))
+	require.Equal(t, "trust      ask", naReviewRowText(m, "trust"))
+	st.Trust = trustSession
+	require.Equal(t, "trust      this session", naReviewRowText(m, "trust"))
+	require.NotContains(t, naView(m), "slug")
+	require.NotContains(t, naView(m), "$ rex new")
+	require.NotContains(t, naView(m), "prompt ")
+
+	require.Equal(t, len(naSumTargets(m, st)), st.ReviewRow, "the cursor opens on Launch")
+	out := naView(m)
+	require.Contains(t, out, "▶  Launch")
+	require.Contains(t, out, "╭"+strings.Repeat("─", 20)+"╮", "a box on a tall terminal")
+	m.Height = 24
+	require.NotContains(t, naView(m), "╭"+strings.Repeat("─", 20)+"╮", "one row below 30")
+	require.Contains(t, naView(m), "▶  Launch")
+	st.Launching = true
+	require.Contains(t, naView(m), "starting…")
+	require.NotContains(t, naView(m), "▶  Launch")
+	st.Launching = false
+
+	// A model with no effort levels (as in ToolsChangedDropsTheEffortRow).
+	p := pickerModel(t, "claude", "qwen")
+	p, _ = executeCommand(p, "new")
+	p = naAt(p, naStepModel)
+	infos := daemonTools(t, "claude", "qwen")
+	for i := range infos {
+		if infos[i].ID == "claude" {
+			infos[i].Models = []protocol.ModelInfo{{ID: "plain", Name: "plain", Detected: true}}
+		}
+	}
+	data, err := json.Marshal(protocol.ToolsChanged{Tools: infos})
+	require.NoError(t, err)
+	p = p.applyEvent(protocol.Envelope{Type: protocol.EventToolsChanged, Data: data})
+	p = sendKey(p, key("j"))
+	p = sendKey(p, key("k"))
+	require.Empty(t, p.NewAgent.selection().currentEffort())
+	p = naAt(p, naStepReview)
+	p.Width, p.Height = 120, 40
+	require.Equal(t, "model      "+p.NewAgent.selection().selectedModel().Name, naReviewRowText(p, "model"))
+	require.Equal(t, "effort     n/a", naReviewRowText(p, "effort"))
+
+	for _, l := range naLaunchButton(true, true, "▶  Launch") {
+		require.Equal(t, 22, ansi.StringWidth(l))
+	}
+	require.Len(t, naLaunchButton(false, true, "▶  Launch"), 3)
+	require.Len(t, naLaunchButton(false, false, "▶  Launch"), 1)
+}
+
+func TestNALaunchErrorWraps(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepReview)
+	m.Width, m.Height = 80, 24
+	cause := strings.Repeat("word ", 22) + "END"
+	m.NewAgent.Err = "✗ launch failed: " + cause
+	out := naView(m)
+	require.Contains(t, strings.Join(strings.Fields(out), " "), "✗ launch failed: "+strings.TrimSpace(cause), "in full")
+	var errRows []int
+	lines := strings.Split(out, "\n")
+	launch := -1
+	for i, l := range lines {
+		if strings.Contains(l, "▶  Launch") {
+			launch = i
+		}
+		if strings.Contains(l, "word") {
+			errRows = append(errRows, i)
+		}
+	}
+	require.Len(t, errRows, 2, "two lines")
+	require.Greater(t, errRows[0], launch, "under the button")
+	require.NotContains(t, out, "…")
+
+	m.NewAgent.Err = "✗ launch failed: " + strings.Repeat("word ", 60) + "END"
+	out = naView(m)
+	require.NotContains(t, out, "END")
+	n := 0
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "word") {
+			n++
+			if n == 2 {
+				require.True(t, strings.HasSuffix(strings.TrimSpace(l), "…"), l)
+			}
+		}
+	}
+	require.Equal(t, 2, n, "cut past two lines")
 }

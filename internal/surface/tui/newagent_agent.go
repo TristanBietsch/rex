@@ -223,15 +223,6 @@ func refreshNewAgent(m Model, offer []registry.Tool, missing []onboardRow) Model
 
 // ── Rendering ──────────────────────────────────────────────────────────────
 
-// naMarkCol is the cursor column of a list row: ▸ on the cursor, else two
-// spaces.
-func naMarkCol(on bool) string {
-	if on {
-		return selectCursor()
-	}
-	return "  "
-}
-
 // naFilterHead is the model step's first row: the filter as typed
 // ("> son█") with how many models match, or a dim "/ filter" with the count.
 func naFilterHead(m Model, st *NewAgentState, fw int) string {

@@ -184,9 +184,10 @@ func naLaunchingKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naStartingLine is the launch's progress row (mockup F).
+// naStartingLine is the launch's progress row on a step other than the
+// review, in the Launch button's words ("⠋  starting…").
 func naStartingLine(m Model) string {
-	return styleArrow.Render(naSpinner(m)) + styleDim.Render(" starting…")
+	return styleArrow.Render(naSpinner(m)) + styleDim.Render("  starting…")
 }
 
 // naCheckLaunch checks the draft for a launch from cwd: the item cap,

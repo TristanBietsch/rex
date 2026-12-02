@@ -131,7 +131,8 @@ func naListFrame(m Model, st *NewAgentState, w, bh int) (head, foot []string, ro
 	head = []string{stylePrimary.Bold(true).Render(ansi.Truncate(naQuestion(m, st), max(cw, 1), "…"))}
 	head = append(head, naUnderLines(m, st, cw, max(bh-3, 0))...)
 	foot = naListFoot(m, st, cw)
-	gap := min(naGapQ(bh+pageChromeRows), max(bh-len(head)-len(foot)-1, 0))
+	_, ph := helpSize(m) // the page's height: bh is what the progress bar leaves
+	gap := min(naGapQ(ph), max(bh-len(head)-len(foot)-1, 0))
 	head = append(head, make([]string, gap)...)
 	if st.Step == naStepModel && (st.Filtering || st.Filter != "") {
 		head = append(head, naFilterHead(m, st, cw), "")

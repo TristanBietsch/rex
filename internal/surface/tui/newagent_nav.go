@@ -408,7 +408,6 @@ func updateNewAgentMouse(m Model, msg tea.MouseMsg) Model {
 		return m
 	}
 	m.Err, st.Err = "", ""
-	st.Rev++
 	st.gPending = false
 	switch st.Screen {
 	case naSteps:

@@ -85,7 +85,6 @@ func handleIndexDone(m Model, msg indexDoneMsg) (Model, tea.Cmd) {
 	}
 	st.Index, st.IndexErr, st.Indexing = msg.Index, msg.Err, false
 	st.rowsKey = ""
-	st.Rev++
 	return m, nil
 }
 

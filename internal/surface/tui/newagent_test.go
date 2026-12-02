@@ -403,7 +403,7 @@ func TestNewAgent_LaunchFailureRouting(t *testing.T) {
 	lines := strings.Split(out, "\n")
 	launch, errLine := -1, -1
 	for i, l := range lines {
-		if strings.Contains(l, "launch") && strings.Contains(l, "▸") {
+		if strings.Contains(l, "▶  Launch") && strings.Contains(l, "▸") {
 			launch = i
 		}
 		if strings.Contains(l, "✗ launch failed") {
@@ -411,7 +411,7 @@ func TestNewAgent_LaunchFailureRouting(t *testing.T) {
 		}
 	}
 	require.Greater(t, launch, 0)
-	require.Greater(t, errLine, launch, "the error sits under the launch row")
+	require.Greater(t, errLine, launch, "the error sits under the button")
 }
 
 func TestNewAgent_ViewFitsEverySize(t *testing.T) {
@@ -427,7 +427,7 @@ func TestNewAgent_ViewFitsEverySize(t *testing.T) {
 				require.LessOrEqual(t, ansi.StringWidth(l), sz.w, "step %d %dx%d line %d: %q", step, sz.w, sz.h, i, ansi.Strip(l))
 			}
 			_, taskQ, _ := naTaskTop(sz.h)
-			if sz.h >= 12 && step != naStepReview && (step != naStepTask || taskQ) { // review: C4
+			if sz.h >= 12 && (step != naStepTask || taskQ) {
 				qw := naListWidth(sz.w)
 				if step == naStepTask {
 					qw = max(naTrackSpan(sz.w)-2, 1)
@@ -439,33 +439,9 @@ func TestNewAgent_ViewFitsEverySize(t *testing.T) {
 	}
 }
 
-func TestNewAgent_RexNewLine(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	st := m.NewAgent
-	st.SkillSel = map[string]bool{}
-	st.Task += "fix the 'auth' test"
-	line := naRexNewLine(st, "/w/proj", 300)
-	require.Equal(t, `$ rex new -tool claude -model opus -effort max -cwd /w/proj 'fix the '\''auth'\'' test'`, line)
-
-	st.Trust = trustSession
-	require.Contains(t, naRexNewLine(st, "/w/proj", 300), " -trust ")
-	st.Trust = trustAlways
-	line = naRexNewLine(st, "/w/proj", 300)
-	require.NotContains(t, line, "-trust")
-	require.True(t, strings.HasSuffix(line, "  # + always trust"), line)
-	st.Items = []spawnctx.Item{{Kind: spawnctx.Paste, Name: "paste 1", Text: "x"}}
-	require.True(t, strings.HasSuffix(naRexNewLine(st, "/w/proj", 300), "  # + context + always trust"))
-
-	st.Task = ""
-	st.Task += "fix it"
-	st.Trust = trustAsk
-	st.Items = nil
-	require.Equal(t, `$ rex new -tool claude -model opus -effort max -cwd /w/proj 'fix it'`, naRexNewLine(st, "/w/proj", 300))
-	require.LessOrEqual(t, ansi.StringWidth(naRexNewLine(st, "/w/proj", 30)), 30)
-	require.Contains(t, naRexNewLine(st, "/w/proj", 30), "…")
-}
-
-func TestNewAgent_SummaryWindowedAndCollapsed(t *testing.T) {
+// The review spaces its rows when they fit that way, else windows them on
+// the cursor; the button stays under them.
+func TestNewAgent_ReviewWindowed(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.NewAgent.Task += "fix"
 	for range 7 {
@@ -473,27 +449,19 @@ func TestNewAgent_SummaryWindowedAndCollapsed(t *testing.T) {
 	}
 	m = naAt(m, naStepReview)
 
-	// 120x40: everything shows, the sub-rows and the rex new line too.
+	// 120x40: every row, a blank between them.
 	m.Width, m.Height = 120, 40
 	out := naView(m)
-	require.Contains(t, out, "paste 6")
-	require.NotContains(t, out, "paste 7")
-	require.Contains(t, out, "… +1 more")
-	require.Contains(t, out, "$ rex new -tool claude")
-	require.Contains(t, out, "▸ launch")
-
-	// 50x20: the sub-rows collapse, the launch row stays pinned.
-	m.Width, m.Height = 50, 20
-	out = naView(m)
-	require.NotContains(t, out, "paste 6")
-	require.Contains(t, out, "context  7 items")
-	require.Contains(t, out, "▸ launch")
+	require.Contains(t, out, "context    7 items")
+	require.Contains(t, out, "▸ ")
+	require.Contains(t, out, "▶  Launch")
+	require.NotContains(t, out, "paste 1", "no item rows under context")
 
 	// 50x12: the rows window around the cursor.
 	m.Width, m.Height = 50, 12
 	lines := strings.Split(naView(m), "\n")
 	require.Len(t, lines, 12)
-	require.Contains(t, strings.Join(lines, "\n"), "▸ launch")
+	require.Contains(t, strings.Join(lines, "\n"), "▶  Launch")
 	for range 7 {
 		m, _ = naKey(m, key("k"))
 	}

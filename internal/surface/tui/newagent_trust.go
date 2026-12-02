@@ -1,12 +1,7 @@
 package tui
 
 import (
-	"path/filepath"
 	"slices"
-
-	"github.com/charmbracelet/x/ansi"
-
-	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
 // The new-agent page's trust step (P2, R21): a radio list of what to do
@@ -73,47 +68,4 @@ func naPickTrust(m Model) bool {
 	st.Trust = rows[min(max(st.TrustCur, 0), len(rows)-1)]
 	st.TrustFor = spawnCWD(m)
 	return true
-}
-
-// naTrustSummary is the trust step's words on the summary.
-func naTrustSummary(m Model, st *NewAgentState) string {
-	o := trustOfferFor(m, spawnCWD(m))
-	switch {
-	case o.Covered != "":
-		return "trusted (" + trustSettingID + ")"
-	case o.Refused != "":
-		return "ask: the agent will ask"
-	}
-	switch st.Trust {
-	case trustSession:
-		return "this session only"
-	case trustAlways:
-		return "always (" + protocol.FlattenDisplayText(o.AlwaysEntry) + ")"
-	case trustAsk:
-	}
-	return "ask: the agent will ask"
-}
-
-// naTrustFolder is the exact folder a chosen trust covers, in full and
-// wrapped to w cells, for the summary's trust row: nothing for ask or a
-// covered folder, and nothing when the folder fits on the row's own line.
-func naTrustFolder(m Model, st *NewAgentState, w int) []string {
-	o, _ := naTrustChoices(m, st)
-	dir := ""
-	switch st.Trust {
-	case trustSession:
-		dir = o.SessionDir
-	case trustAlways:
-		dir = o.AlwaysDir
-	case trustAsk:
-	}
-	dir = filepath.ToSlash(naShowDir(protocol.FlattenDisplayText(dir)))
-	if dir == "" || ansi.StringWidth(dir) <= w {
-		return nil
-	}
-	var out []string
-	for _, part := range wrapPath(dir, max(w, 8), 1<<10) {
-		out = append(out, styleDim.Render(part))
-	}
-	return out
 }

@@ -345,7 +345,6 @@ func handleEditorDone(m Model, msg editorDoneMsg) (Model, tea.Cmd) {
 	if st == nil {
 		return m, mc
 	}
-	st.Rev++
 	if msg.Err != nil {
 		st.Err = "✗ editor: " + msg.Err.Error()
 		return m, mc

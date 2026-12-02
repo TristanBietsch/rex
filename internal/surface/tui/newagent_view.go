@@ -158,51 +158,6 @@ func naTaskModeHints(r naEditReport, opened bool) [][2]string {
 	return [][2]string{{"i", "type"}, {":wq", "save and continue"}, quit}
 }
 
-// naAgentValue is the chosen agent: brand glyph and name, or the spinner
-// words while the daemon's tool list is on its way.
-func naAgentValue(m Model, st *NewAgentState) string {
-	if naToolsLoading(m) {
-		return styleArrow.Render(naSpinner(m)) + styleDim.Render(" checking which agents are installed…")
-	}
-	t := st.selection().selectedTool()
-	glyph := ""
-	if t.Icon != "" {
-		glyph = brandStyle(t.Color).Render(protocol.FlattenDisplayText(t.Icon)) + " "
-	}
-	return glyph + stylePrimary.Render(protocol.FlattenDisplayText(t.Name))
-}
-
-// naModelValue is the chosen model and, when it has one, its effort.
-func naModelValue(st *NewAgentState) string {
-	w := st.selection()
-	out := styleSlug.Render(protocol.FlattenDisplayText(w.selectedModel().ID))
-	if e := w.currentEffort(); e != "" {
-		out += styleMuted.Render(" · ") + styleDim.Render("effort ") + styleSlug.Render(protocol.FlattenDisplayText(e))
-	}
-	return out
-}
-
-// naSkillsValue is the chosen skills, comma separated, or "none".
-func naSkillsValue(st *NewAgentState) string {
-	names := st.selection().chosenSkills()
-	if len(names) == 0 {
-		return styleDim.Render("none")
-	}
-	flat := make([]string, len(names))
-	for i, n := range names {
-		flat[i] = protocol.FlattenDisplayText(n)
-	}
-	return styleSlug.Render(strings.Join(flat, ", "))
-}
-
-// naContextValue is the context's count and size, or "none".
-func naContextValue(st *NewAgentState) string {
-	if len(st.Items) == 0 {
-		return styleDim.Render("none")
-	}
-	return stylePrimary.Render(naItemsTotal(st.Items))
-}
-
 // naStepAsk is the current step's question.
 var naStepAsk = [naStepCount]string{
 	"pick an agent", "pick a model", "how hard should it think?", "pick any (optional)",
@@ -277,9 +232,6 @@ func naTop(m Model, st *NewAgentState, w, bh int) []string {
 		need = 4
 	}
 	limit := max(bh-2-need, 0) // the current line and a blank sit with the body
-	if st.Step == naStepReview && st.Screen == naSteps {
-		limit = naSummaryUnderLimit(st, w, bh)
-	}
 	under := naUnder(m, st, w, limit)
 	top := make([]string, 0, 1+len(under))
 	top = append(top, naCurrentLine(st, w))
@@ -340,7 +292,7 @@ func naStepLines(m Model, st *NewAgentState, w, bh int) []string {
 		return naListPage(m, st, w, bh) // nothing to preview
 	case st.Screen != naSteps:
 	case st.Step == naStepReview:
-		return naSummaryLines(m, st, w, bh)
+		return naReviewLines(m, st, w, bh)
 	case st.Step != naStepTask:
 		return naListPage(m, st, w, bh)
 	}
@@ -375,60 +327,9 @@ func naItemsTotal(items []spawnctx.Item) string {
 	return strconv.Itoa(len(items)) + word + naBytes(n)
 }
 
-// naItemRow is one context row (mockup B): the cursor, the kind as a word,
-// the name, a paste's first line quoted, and its size flush right.
-func naItemRow(m Model, st *NewAgentState, i, fw int, focused bool) string {
-	it := st.Items[i]
-	cur := focused && i == st.ItemIdx
-	left := "  "
-	label := protocol.FlattenDisplayText(it.Name)
-	if it.Kind == spawnctx.Dir && !strings.HasSuffix(label, "/") {
-		label += "/"
-	}
-	name := stylePrimary.Render(label)
-	if cur {
-		left = selectCursor()
-		name = selectedStyle(stylePrimary).Bold(true).Render(label)
-	}
-	if cur && st.Renaming {
-		name = naRenameField(m, st)
-	}
-	left += styleMuted.Render(padRight(it.Kind.String(), 6)) + " " + name
-	var meta string
-	switch it.Kind {
-	case spawnctx.Paste:
-		meta = naLines(spawnctx.Lines(it.Text)) + " " + naBytes(it.Bytes)
-	case spawnctx.File:
-		meta = naBytes(it.Bytes)
-	case spawnctx.Dir:
-		meta = strconv.Itoa(it.Files) + " files"
-	case spawnctx.URL:
-	}
-	metaW := ansi.StringWidth(meta)
-	if it.Kind == spawnctx.Paste && (!cur || !st.Renaming) {
-		if room := fw - ansi.StringWidth(left) - metaW - 6; room >= 6 {
-			left += "  " + styleDim.Render(`"`+ansi.Truncate(naFirstLine(it.Text), room, "…")+`"`)
-		}
-	}
-	if gap := fw - ansi.StringWidth(left) - metaW; meta != "" && gap >= 2 {
-		left += strings.Repeat(" ", gap) + styleDim.Render(meta)
-	}
-	return left
-}
-
 // padRight pads s with spaces to n cells.
 func padRight(s string, n int) string {
 	return s + strings.Repeat(" ", max(0, n-ansi.StringWidth(s)))
-}
-
-// naFirstLine is a paste's first non-blank line, flattened for a row.
-func naFirstLine(text string) string {
-	for line := range strings.SplitSeq(text, "\n") {
-		if strings.TrimSpace(line) != "" {
-			return protocol.FlattenDisplayText(strings.TrimSpace(strings.ReplaceAll(line, "\t", " ")))
-		}
-	}
-	return ""
 }
 
 // naRenameField is the name being typed: bracketed, with the cursor.

@@ -188,28 +188,17 @@ func TestContextList_ViewAndSummary(t *testing.T) {
 
 	m = naAt(m, naStepReview)
 	out = ansi.Strip(m.View())
-	require.Contains(t, out, "context  1 item · ")
-	require.Contains(t, out, "prompt   ")
-	require.Contains(t, out, " of 96 KB")
-	require.Contains(t, out, "slug     cc.opus.fix-the-flaky-test")
+	require.Contains(t, out, "context    1 item · ")
+	require.NotContains(t, out, "prompt ", "the review has no prompt size")
+	require.NotContains(t, out, "slug")
 
-	st := m.NewAgent
-	rev := st.Rev
-	_, _ = naPromptSize(st)
-	require.Equal(t, rev, st.sumRev, "the size is cached by revision")
-	m = naType(m, "x")
-	require.Greater(t, m.NewAgent.Rev, rev, "a key bumps the revision")
-
-	// prompt_paste tools are measured against 16 KB.
+	// prompt_paste tools are held to 16 KB at launch.
 	p := naModel(t)
 	p.DaemonTools = daemonTools(t, "claude", "ollama")
 	p = naOpen(t, p)
 	p.NewAgent.choose(quickChoice{Tool: "ollama"})
 	require.Equal(t, "ollama", p.NewAgent.choice().Tool)
-	p.NewAgent.Task = "hi"
-	p.NewAgent.Rev++
-	_, value := naPromptCell(p.NewAgent)
-	require.Equal(t, "2 B of 16 KB", ansi.Strip(value))
+	require.Equal(t, 16<<10, naPromptCap(p.NewAgent))
 }
 
 func TestContextList_LaunchAssemblesPrompt(t *testing.T) {
