@@ -151,6 +151,8 @@ func naSumValue(m Model, st *NewAgentState, s naStep, room int) (string, []strin
 		return naAgentValue(m, st), nil
 	case naStepModel:
 		return naModelValue(st), nil
+	case naStepEffort:
+		return styleSlug.Render(protocol.FlattenDisplayText(st.selection().currentEffort())), nil
 	case naStepSkills:
 		return naSkillsValue(st), nil
 	case naStepTask:
@@ -159,7 +161,7 @@ func naSumValue(m Model, st *NewAgentState, s naStep, room int) (string, []strin
 		return naContextValue(st), nil
 	case naStepTrust:
 		return stylePrimary.Render(naTrustSummary(m, st)), naTrustFolder(m, st, room)
-	case naStepSummary, naStepCount:
+	case naStepReview, naStepCount:
 	}
 	return "", nil
 }
@@ -170,19 +172,19 @@ func naSumValue(m Model, st *NewAgentState, s naStep, room int) (string, []strin
 // row when sub is set, then the prompt size and the slug; and the line
 // index of the row under the cursor.
 func naSummaryRows(m Model, st *NewAgentState, w int, sub bool) (lines []string, curLine int) {
-	targets := naSumTargets(st)
+	targets := naSumTargets(m, st)
 	room := max(w-2-naKeyW, 8)
 	rowOf := map[naStep]int{}
 	for i, s := range targets {
 		rowOf[s] = i
 	}
-	for s := range naStepSummary {
+	for s := range naStepReview {
 		i, ok := rowOf[s]
 		if !ok {
 			lines = append(lines, naSumRow(naMarkCol(false), naSumKey(naStepNames[s], false), styleDim.Render("not available"))...)
 			continue
 		}
-		cur := st.SumRow == i
+		cur := st.ReviewRow == i
 		if cur {
 			curLine = len(lines)
 		}
@@ -237,7 +239,7 @@ func naSummaryLines(m Model, st *NewAgentState, w, bh int) []string {
 	ind := naIndentFor(w)
 	lw := max(w-(ind-2)-pageRightMargin, 1)
 	top := naTop(m, st, w, bh)
-	onLaunch := st.SumRow >= len(naSumTargets(st))
+	onLaunch := st.ReviewRow >= len(naSumTargets(m, st))
 	launch := naMarkCol(onLaunch) + styleDim.Render("launch")
 	if onLaunch {
 		launch = naMarkCol(true) + selectedStyle(stylePrimary).Bold(true).Render("launch")

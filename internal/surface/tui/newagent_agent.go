@@ -11,15 +11,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tristanbietsch/rex/internal/catalog/registry"
-	"github.com/tristanbietsch/rex/internal/catalog/settings"
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
-// The new-agent page's agent, model and skills steps (R21). The agent step
-// lists the installed agents (the cursor's agent is the chosen one) and the
-// ones that are not installed, dimmed under a header (enter there opens
-// Settings → Onboarding, D7). The model step is the chosen agent's models
-// with a / filter, then the effort row. The skills step is a checklist.
+// The new-agent page's agent, model, effort and skills steps (R21). The
+// agent step lists the installed agents (the cursor's agent is the chosen
+// one) and the ones that are not installed, dimmed under a header the
+// cursor never reaches (they are installed from Settings → Onboarding). The
+// model step is the chosen agent's models with a / filter; the effort step
+// moves along the model's effort options. The skills step is a checklist.
 
 // naFilterMax caps the model filter, in runes.
 const naFilterMax = 64
@@ -138,20 +138,6 @@ func filterText(cur, add string) string {
 	return b.String()
 }
 
-// naOpenOnboarding leaves the page (the draft kept) for Settings →
-// Onboarding, as S opens Settings from the board, the cursor on the first
-// missing agent.
-func naOpenOnboarding(m Model) (Model, tea.Cmd) {
-	m = closeNewAgent(m, true)
-	m, cmd := openSettings(m)
-	if m.Settings != nil {
-		if id, ok := settingsFirstHit(m.Settings, settings.SectionOnboarding); ok {
-			m.Settings.CursorID = id
-		}
-	}
-	return m, cmd
-}
-
 // naFilterKey is a key while typing the model filter: text edits it, arrows
 // move the model cursor, enter keeps it and stops typing, esc clears it.
 func naFilterKey(m Model, k tea.KeyMsg) Model {
@@ -206,8 +192,8 @@ func refreshNewAgent(m Model, offer []registry.Tool, missing []onboardRow) Model
 	st := *m.NewAgent
 	c := st.choice()
 	var sumStep naStep = -1 // the step the summary cursor is on, if any
-	if targets := naSumTargets(&st); st.SumRow < len(targets) {
-		sumStep = targets[st.SumRow]
+	if targets := naSumTargets(m, &st); st.ReviewRow < len(targets) {
+		sumStep = targets[st.ReviewRow]
 	}
 	st.Tools, st.Missing = offer, missing
 	st.choose(c)
@@ -217,22 +203,19 @@ func refreshNewAgent(m Model, offer []registry.Tool, missing []onboardRow) Model
 			st.Notice = unavailableNotice(c.Tool, st.choice().Tool)
 		}
 	}
-	if len(missing) == 0 {
-		st.OnMissing = false
-	}
 	st.SkillCur = min(st.SkillCur, max(len(st.Skills)-1, 0))
-	if naSkipped(&st, st.Step) {
-		st.Step, _ = naStepFrom(&st, st.Step, 1)
+	if naSkipped(m, &st, st.Step) {
+		st.Step, _ = naStepFrom(m, &st, st.Step, 1)
 		st.Complete, st.Filtering = nil, false
 	}
-	targets := naSumTargets(&st)
+	targets := naSumTargets(m, &st)
 	switch {
 	case sumStep < 0:
-		st.SumRow = len(targets) // it was on the launch row
+		st.ReviewRow = len(targets) // it was on the launch row
 	case slices.Contains(targets, sumStep):
-		st.SumRow = slices.Index(targets, sumStep)
+		st.ReviewRow = slices.Index(targets, sumStep)
 	default:
-		st.SumRow = len(targets) - 1 // its step went away: the last step row, never launch
+		st.ReviewRow = len(targets) - 1 // its step went away: the last step row, never launch
 	}
 	m.NewAgent = &st
 	return m
@@ -251,9 +234,8 @@ func naMarkCol(on bool) string {
 
 // naAgentBody is the agent step's list fw wide in at most rows rows: each
 // offered agent (brand glyph and name, ▸ on the chosen one), then the
-// missing ones dimmed under "not installed". While the cursor is on that
-// header the chosen agent keeps a ✓. While the daemon's tool list is on its
-// way it is the spinner and words instead.
+// missing ones dimmed under "not installed", out of the cursor's way. While
+// the daemon's tool list is on its way it is the spinner and words instead.
 func naAgentBody(m Model, st *NewAgentState, fw, rows int) []string {
 	if naToolsLoading(m) {
 		return []string{ansi.Truncate(styleArrow.Render(naSpinner(m))+styleDim.Render(" checking which agents are installed…"), max(fw, 1), "…")}
@@ -261,10 +243,7 @@ func naAgentBody(m Model, st *NewAgentState, fw, rows int) []string {
 	var list []string
 	cur := st.ToolIdx
 	for i, t := range st.Tools {
-		mark := naMarkCol(i == st.ToolIdx && !st.OnMissing)
-		if i == st.ToolIdx && st.OnMissing {
-			mark = styleBootReady.Render("✓") + " "
-		}
+		mark := naMarkCol(i == st.ToolIdx)
 		glyph := ""
 		if t.Icon != "" {
 			glyph = brandStyle(t.Color).Render(protocol.FlattenDisplayText(t.Icon)) + " "
@@ -278,10 +257,7 @@ func naAgentBody(m Model, st *NewAgentState, fw, rows int) []string {
 		list = append(list, left+style.Render(name))
 	}
 	if len(st.Missing) > 0 {
-		list = append(list, "", naMarkCol(st.OnMissing)+styleDim.Render("not installed"))
-		if st.OnMissing {
-			cur = len(list) - 1
-		}
+		list = append(list, "", naMarkCol(false)+styleDim.Render("not installed"))
 		for _, r := range st.Missing {
 			left := "  " + styleMuted.Render("· ")
 			name := ansi.Truncate(protocol.FlattenDisplayText(r.Tool.Name), max(fw-ansi.StringWidth(left), 1), "…")

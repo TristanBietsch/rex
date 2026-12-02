@@ -11,9 +11,10 @@ import (
 
 // The new-agent page's trust step (P2, R21): a radio list of what to do
 // about the folder the agent starts in. Each choice that trusts something
-// names the exact resolved folder under it. Only space, ctrl+t and ctrl+a
-// change the choice; enter goes on to the next step and never picks, and a
-// launch writes auto_trust_dirs only for an explicitly chosen "always".
+// names the exact resolved folder under it. space picks the cursor's
+// choice, enter picks it and goes on; a launch writes auto_trust_dirs only
+// for an explicitly chosen "always". The step is skipped when there is
+// nothing to choose (naSkipped): the folder is covered, or refused.
 
 // naShowDir is how the trust step and the summary's rex new line name a
 // folder: as it is. Tests swap it to keep a temp folder (a different path
@@ -61,17 +62,17 @@ func naSyncTrustCur(m Model, st *NewAgentState) {
 	st.TrustCur = max(slices.Index(rows, st.Trust), 0)
 }
 
-// naPickTrust is space on the trust step: the cursor's choice becomes the
-// choice.
-func naPickTrust(m Model) {
+// naPickTrust is space and enter on the trust step: the cursor's choice
+// becomes the choice. False when the folder offers none.
+func naPickTrust(m Model) bool {
 	st := m.NewAgent
 	_, rows := naTrustChoices(m, st)
 	if len(rows) == 0 {
-		return
+		return false
 	}
 	st.Trust = rows[min(max(st.TrustCur, 0), len(rows)-1)]
 	st.TrustFor = spawnCWD(m)
-	playNav(m)
+	return true
 }
 
 // naTrustRadio is one radio row: the cursor, (•) or ( ) and the words, then

@@ -5,10 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 
@@ -48,7 +48,20 @@ func trustText(m Model) string {
 	return ansi.Strip(strings.Join(naTrustBody(m, m.NewAgent, 78, 40), "\n"))
 }
 
-func ctrl(m Model, t tea.KeyType) Model { return sendKey(m, tea.KeyMsg{Type: t}) }
+// naChooseTrust picks mode on the trust step as space does, then comes back
+// to the step the page was on.
+func naChooseTrust(t *testing.T, m Model, mode wizTrustMode) Model {
+	t.Helper()
+	back := m.NewAgent.Step
+	m = naAt(m, naStepTrust)
+	_, rows := naTrustChoices(m, m.NewAgent)
+	i := slices.Index(rows, mode)
+	require.GreaterOrEqual(t, i, 0, "the trust step offers %v", mode)
+	m.NewAgent.TrustCur = i
+	m = sendKey(m, key(" "))
+	require.Equal(t, mode, m.NewAgent.Trust)
+	return naAt(m, back)
+}
 
 func launchReq(t *testing.T, m Model) (Model, protocol.NewSession, bool) {
 	t.Helper()
@@ -59,28 +72,28 @@ func launchReq(t *testing.T, m Model) (Model, protocol.NewSession, bool) {
 	return newAgentTrustRequest(m, cwd, req)
 }
 
-func TestNewAgentTrust_CtrlTSendsTrustFolder(t *testing.T) {
+func TestNewAgentTrust_SessionSendsTrustFolder(t *testing.T) {
 	m, _, _, _ := spawnTrustWizard(t)
 	_, req, ok := launchReq(t, m)
 	require.True(t, ok)
 	require.False(t, req.TrustFolder, "nothing is trusted unless the user acts")
 
-	m = ctrl(m, tea.KeyCtrlT)
+	m = naChooseTrust(t, m, trustSession)
 	require.Empty(t, m.Err)
 	m, req, ok = launchReq(t, m)
 	require.True(t, ok)
 	require.True(t, req.TrustFolder)
 	require.Empty(t, m.Store.String("auto_trust_dirs"), "per-session trust saves nothing")
 
-	// A second press turns it off again.
-	m = ctrl(m, tea.KeyCtrlT)
+	// Picking ask turns it off again.
+	m = naChooseTrust(t, m, trustAsk)
 	_, req, _ = launchReq(t, m)
 	require.False(t, req.TrustFolder)
 }
 
-func TestNewAgentTrust_CtrlAAppendsAndTrusts(t *testing.T) {
+func TestNewAgentTrust_AlwaysAppendsAndTrusts(t *testing.T) {
 	m, _, _, _ := spawnTrustWizard(t)
-	m = ctrl(m, tea.KeyCtrlA)
+	m = naChooseTrust(t, m, trustAlways)
 	require.Empty(t, m.Err)
 	require.Empty(t, m.Store.String("auto_trust_dirs"), "nothing is written until launch")
 
@@ -113,8 +126,9 @@ func TestNewAgentTrust_CoveredFolderShowsTrusted(t *testing.T) {
 	out := trustText(m)
 	require.Contains(t, out, "trusted (auto_trust_dirs)")
 	require.NotContains(t, out, "always:")
+	require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose: the step is skipped")
 
-	_, req, ok := launchReq(t, ctrl(m, tea.KeyCtrlT))
+	_, req, ok := launchReq(t, m)
 	require.True(t, ok)
 	require.False(t, req.TrustFolder, "already covered: nothing to ask the daemon")
 }
@@ -124,19 +138,22 @@ func TestNewAgentTrust_HomeFolderCannotBeTrusted(t *testing.T) {
 	t.Chdir(home)
 	out := trustText(m)
 	require.Contains(t, out, "home folder: start rex in a project folder to trust it")
+	require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose: the step is skipped")
 
-	m = ctrl(m, tea.KeyCtrlT)
-	require.Contains(t, m.NewAgent.Err, "trust")
+	// A choice left from another folder trusts nothing and saves nothing.
+	m.NewAgent.Trust = trustSession
 	_, req, _ := launchReq(t, m)
 	require.False(t, req.TrustFolder)
-	m = ctrl(m, tea.KeyCtrlA)
+	m.NewAgent.Trust = trustAlways
+	_, req, _ = launchReq(t, m)
+	require.False(t, req.TrustFolder)
 	require.Empty(t, m.Store.String("auto_trust_dirs"))
 }
 
-func TestNewAgentTrust_CtrlAWithoutStoreFailsLaunch(t *testing.T) {
+func TestNewAgentTrust_AlwaysWithoutStoreFailsLaunch(t *testing.T) {
 	m, _, _, _ := spawnTrustWizard(t)
+	m = naChooseTrust(t, m, trustAlways)
 	m.Store = nil
-	m = ctrl(m, tea.KeyCtrlA)
 	m, _, ok := launchReq(t, m)
 	require.False(t, ok)
 	require.Contains(t, m.Err, "trust")
@@ -202,7 +219,7 @@ func TestCommandTrust_StripsControlCharacters(t *testing.T) {
 }
 
 // On a workspace board a session starts at the workspace root, so the trust
-// line offers (and ctrl+a saves) the workspace's repo folder, not the folder
+// line offers (and "always" saves) the workspace's repo folder, not the folder
 // the TUI was started in.
 func TestNewAgentTrust_WorkspaceBoardTrustsWorkspaceRoot(t *testing.T) {
 	m, home, proj, _ := spawnTrustWizard(t)
@@ -219,7 +236,7 @@ func TestNewAgentTrust_WorkspaceBoardTrustsWorkspaceRoot(t *testing.T) {
 	require.Contains(t, lines, filepath.ToSlash(ws))
 	require.NotContains(t, lines, filepath.ToSlash(proj))
 
-	m = ctrl(m, tea.KeyCtrlA)
+	m = naChooseTrust(t, m, trustAlways)
 	require.Empty(t, m.Err)
 	req0, err := m.NewAgent.request(spawnCWD(m), nil)
 	require.NoError(t, err)
@@ -263,8 +280,8 @@ func TestTrustSave_TellsDaemonToReload(t *testing.T) {
 
 	got = nil
 	m.Store = settings.NewStore()
-	m = ctrl(m, tea.KeyCtrlA)
+	m = naChooseTrust(t, m, trustAlways)
 	_, _, ok := launchReq(t, m)
 	require.True(t, ok)
-	require.Equal(t, []string{"/tmp/rex-test.sock"}, got, "ctrl+a reloads the daemon")
+	require.Equal(t, []string{"/tmp/rex-test.sock"}, got, "always reloads the daemon")
 }

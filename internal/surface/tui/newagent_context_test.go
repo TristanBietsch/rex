@@ -118,7 +118,7 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m = naPaste(m, nLines(9))
 	m = naPaste(m, nLines(12))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab}) // Context
+	m = naAt(m, naStepContext)
 	st := m.NewAgent
 	require.Equal(t, naStepContext, st.Step)
 	require.Equal(t, 0, st.ItemIdx)
@@ -156,8 +156,8 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	require.Equal(t, FocusNewAgent, m.Focus, "esc cancels the rename, not the page")
 	require.Error(t, renameItem(m.NewAgent, 1, "paste 1"), "names stay unique")
 
-	// enter previews.
-	m, _ = naKey(m, key("enter"))
+	// p previews.
+	m, _ = naKey(m, key("p"))
 	require.Equal(t, naPreview, m.NewAgent.Screen)
 	m.Width, m.Height = 80, 24
 	out := ansi.Strip(m.View())
@@ -198,7 +198,7 @@ func TestContextList_ViewAndSummary(t *testing.T) {
 	require.Contains(t, out, "38 lines")
 	require.Contains(t, out, "next ›")
 
-	m = naAt(m, naStepSummary)
+	m = naAt(m, naStepReview)
 	out = ansi.Strip(m.View())
 	require.Contains(t, out, "context  1 item · ")
 	require.Contains(t, out, "prompt   ")
@@ -333,8 +333,8 @@ func TestEditor_DoneUpdatesPasteAndTask(t *testing.T) {
 
 	m := naOpen(t, naModel(t))
 	m = naPaste(m, nLines(9))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab})
-	m, _ = naKey(m, key("enter")) // preview
+	m = naAt(m, naStepContext)
+	m, _ = naKey(m, key("p")) // preview
 	m, cmd := naKey(m, key("e"))
 	require.NotNil(t, cmd)
 	m, _ = update(m, cmd())
@@ -362,8 +362,8 @@ func TestPreview_ScrollAndBack(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.Width, m.Height = 80, 24
 	m = naPaste(m, nLines(40))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab})
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("enter")) // context
+	m, _ = naKey(m, key("p"))
 	st := m.NewAgent
 	require.Equal(t, naPreview, st.Screen)
 	require.Equal(t, 0, st.PrevScroll)
@@ -408,10 +408,10 @@ func TestContextList_ViewFitsEverySize(t *testing.T) {
 			case "context":
 				naGo(m, naStepContext)
 			case "preview":
-				m, _ = naKey(m, key("enter"))
+				m, _ = naKey(m, key("p"))
 			case "summary":
 				m.NewAgent.Screen = naSteps
-				naGo(m, naStepSummary)
+				naGo(m, naStepReview)
 			}
 			lines := strings.Split(m.View(), "\n")
 			require.Len(t, lines, sz.h, "%s %dx%d", screen, sz.w, sz.h)
@@ -438,7 +438,7 @@ func TestRename_RefusesTakenName(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m = naPaste(m, nLines(9))
 	m = naPaste(m, nLines(12))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab}) // Context
+	m = naAt(m, naStepContext)
 	m = naType(m, "j")
 	m = naType(m, "r")
 	m, _ = naKey(m, key("ctrl+u"))

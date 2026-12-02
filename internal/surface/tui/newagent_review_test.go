@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
 
@@ -19,8 +18,7 @@ import (
 // offers (refused, outside the home folder, covered).
 func TestNewAgent_StaleTrustChoiceIsDropped(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
-	require.Equal(t, trustAlways, m.NewAgent.Trust)
+	m = naChooseTrust(t, m, trustAlways)
 	m, _ = naKey(m, key("esc"))
 
 	other := filepath.Join(os.Getenv("HOME"), "dev", "other")
@@ -83,7 +81,7 @@ func TestNewAgent_TrustStepWindowsOnTheCursor(t *testing.T) {
 // or the current line off a short screen.
 func TestNewAgent_UnderLinesAreBoundedByTheBody(t *testing.T) {
 	long := "✗ launch failed: " + strings.Repeat("the daemon is unhappy, ", 12) + "Your draft is kept."
-	for _, step := range []naStep{naStepTask, naStepContext, naStepSummary} {
+	for _, step := range []naStep{naStepTask, naStepContext, naStepReview} {
 		for _, sz := range []goldenSize{{40, 12}, {40, 9}, {30, 8}} {
 			m := naModel(t)
 			m.lastSpawn = &quickChoice{Tool: "grok"}
@@ -96,7 +94,7 @@ func TestNewAgent_UnderLinesAreBoundedByTheBody(t *testing.T) {
 			require.Len(t, lines, sz.h)
 			out := ansi.Strip(m.View())
 			require.Contains(t, out, "› "+naStepNames[step], "step %d %dx%d", step, sz.w, sz.h)
-			if step == naStepSummary && sz.h >= 9 {
+			if step == naStepReview && sz.h >= 9 {
 				require.Contains(t, out, "▸ launch", "%dx%d: the launch row shows", sz.w, sz.h)
 				if sz.h >= 12 {
 					require.Contains(t, out, "✗ launch", "%dx%d: and the first error line", sz.w, sz.h)
@@ -113,30 +111,36 @@ func TestNewAgent_RefreshKeepsSummaryCursorOffLaunch(t *testing.T) {
 	writeHomeSkill(t, filepathHome(t), "go-testing", "tests")
 	m.DaemonTools = daemonTools(t, "claude", "cursor")
 	m = naOpen(t, m)
-	m = naAt(m, naStepSummary)
-	targets := naSumTargets(m.NewAgent)
-	m.NewAgent.SumRow = len(targets) - 1 // the trust row
-	m.NewAgent.SumRow = 2                // the skills row
-	require.Equal(t, naStepSkills, targets[2])
+	m = naAt(m, naStepReview)
+	targets := naSumTargets(m, m.NewAgent)
+	m.NewAgent.ReviewRow = 3 // the skills row
+	require.Equal(t, naStepSkills, targets[3])
 	data, err := json.Marshal(protocol.ToolsChanged{Tools: daemonTools(t, "cursor")})
 	require.NoError(t, err)
 	m = m.applyEvent(protocol.Envelope{Type: protocol.EventToolsChanged, Data: data})
 	st := m.NewAgent
-	require.Less(t, st.SumRow, len(naSumTargets(st)), "the cursor is on a step row")
+	require.Less(t, st.ReviewRow, len(naSumTargets(m, st)), "the cursor is on a step row")
 	m, cmd := naKey(m, key("enter"))
 	require.Nil(t, cmd, "enter does not launch")
 	require.False(t, m.NewAgent.Launching)
 }
 
-// Leaving the agent step by any route ends the open-time notice.
+// Leaving the agent step by any route ends the open-time notice: enter, or
+// a jump (as from the review).
 func TestNewAgent_NoticeEndsWhenLeavingTheAgentStep(t *testing.T) {
-	for _, leave := range []tea.KeyMsg{{Type: tea.KeyTab}, key("4"), key("7")} {
+	leave := map[string]func(Model) Model{
+		"enter": func(m Model) Model { m, _ = naKey(m, key("enter")); return m },
+		"jump":  func(m Model) Model { return naAt(m, naStepContext) },
+	}
+	for name, by := range leave {
 		m := naModel(t)
 		m.lastSpawn = &quickChoice{Tool: "grok"}
 		m = naOpen(t, m)
+		require.Equal(t, naStepAgent, m.NewAgent.Step)
 		require.NotEmpty(t, m.NewAgent.Notice)
-		m, _ = naKey(m, leave)
-		require.Empty(t, m.NewAgent.Notice, "%v", leave)
+		m = by(m)
+		require.NotEqual(t, naStepAgent, m.NewAgent.Step, name)
+		require.Empty(t, m.NewAgent.Notice, name)
 	}
 }
 
@@ -167,7 +171,7 @@ func TestNewAgent_RexNewLineDetails(t *testing.T) {
 
 func TestNewAgent_NarrowHintsKeepEscAndHelp(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	for _, step := range []naStep{naStepAgent, naStepModel, naStepSkills, naStepContext, naStepTrust, naStepSummary} {
+	for _, step := range []naStep{naStepAgent, naStepModel, naStepEffort, naStepSkills, naStepContext, naStepTrust, naStepReview} {
 		m = naAt(m, step)
 		var keys []string
 		for _, h := range naHints(m, m.NewAgent, true) {

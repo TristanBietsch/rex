@@ -398,5 +398,6 @@ func TestPageNav_GThenOtherKeyIsNotGg(t *testing.T) {
 
 	n := naAt(naOpen(t, naModel(t)), naStepAgent)
 	n = navPress(n, "j", "g", "2", "g")
-	require.Equal(t, naStepModel, n.NewAgent.Step, "g 2 g is no gg")
+	require.Equal(t, naStepAgent, n.NewAgent.Step)
+	require.Equal(t, "codex", n.NewAgent.choice().Tool, "g 2 g is no gg")
 }

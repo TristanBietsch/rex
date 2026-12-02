@@ -13,7 +13,7 @@ import (
 // naPlaceholder is the empty task editor's hint.
 const naPlaceholder = "describe the task. @ adds a file, paste adds context"
 
-// naKeyW is the transcript's key column: "summary" and two spaces.
+// naKeyW is the transcript's key column: "context" and two spaces.
 const naKeyW = 9
 
 // naIndentFor is the body's left indent: 6 columns, 4 under pageNarrowW.
@@ -65,16 +65,16 @@ func naHeader(title, middle, right string, w int) []string {
 
 // naEscWord is what esc does on the current step, for the footer, in
 // naEsc's order.
-func naEscWord(st *NewAgentState) string {
+func naEscWord(m Model, st *NewAgentState) string {
 	switch {
 	case st.Step == naStepModel && st.Filter != "":
 		return "clear"
-	case st.ReturnToSummary:
-		return "summary"
+	case st.ReturnToReview:
+		return "review"
 	case st.Step == st.Opened:
 		return "close"
 	}
-	if _, ok := naStepFrom(st, st.Step, -1); !ok {
+	if _, ok := naStepFrom(m, st, st.Step, -1); !ok {
 		return "close"
 	}
 	return "back"
@@ -83,7 +83,7 @@ func naEscWord(st *NewAgentState) string {
 // naHints is the footer for the screen and step: the keys of what has the
 // keyboard now, then the step's own and the navigation ones.
 func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
-	esc := [2]string{"esc", naEscWord(st)}
+	esc := [2]string{"esc", naEscWord(m, st)}
 	help := [2]string{"?", "help"}
 	switch {
 	case st.Launching:
@@ -102,33 +102,27 @@ func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
 	var hints [][2]string
 	switch st.Step {
 	case naStepAgent:
-		if st.OnMissing {
-			hints = [][2]string{{"enter", "onboarding"}, {"k", "agents"}}
-		} else {
-			hints = [][2]string{{"j/k", "agent"}, {"enter", "next"}}
-		}
+		hints = [][2]string{{"j/k", "agent"}, {"enter", "next"}}
 	case naStepModel:
-		hints = [][2]string{{"j/k", "model"}, {"/", "filter"}}
-		if len(st.selection().effortOptions()) > 0 {
-			hints = append(hints, [2]string{"h/l", "effort"})
-		}
-		hints = append(hints, [2]string{"enter", "next"})
+		hints = [][2]string{{"j/k", "model"}, {"/", "filter"}, {"enter", "next"}}
+	case naStepEffort:
+		hints = [][2]string{{"h/l", "effort"}, {"enter", "next"}}
 	case naStepSkills:
 		hints = [][2]string{{"space", "toggle"}, {"enter", "next"}}
 	case naStepTask:
 		if narrow {
 			return [][2]string{{"enter", "next"}, {"ctrl+j", "newline"}, esc}
 		}
-		return [][2]string{{"enter", "next"}, {"ctrl+j", "newline"}, {"@", "file"}, {"ctrl+o", "import"}, {"tab", "next"}, esc}
+		return [][2]string{{"enter", "next"}, {"ctrl+j", "newline"}, {"@", "file"}, {"ctrl+o", "import"}, esc}
 	case naStepContext:
 		if len(st.Items) > 0 {
-			hints = [][2]string{{"enter", "preview"}, {"tab", "next"}, {"x", "remove"}, {"ctrl+o", "import"}}
+			hints = [][2]string{{"enter", "next"}, {"p", "preview"}, {"x", "remove"}, {"ctrl+o", "import"}}
 		} else {
 			hints = [][2]string{{"enter", "next"}, {"ctrl+o", "import"}}
 		}
 	case naStepTrust:
-		hints = [][2]string{{"j/k", "move"}, {"space", "pick"}, {"enter", "next"}}
-	case naStepSummary:
+		hints = [][2]string{{"j/k", "move"}, {"enter", "pick"}}
+	case naStepReview:
 		hints = [][2]string{{"enter", "launch"}, {"j/k", "row"}, {"e", "edit row"}}
 	case naStepCount:
 	}
@@ -209,7 +203,7 @@ func naContextValue(st *NewAgentState) string {
 // a dim "– key  not available" for a step that did not apply.
 func naDoneLine(m Model, st *NewAgentState, s naStep) string {
 	key := padRight(naStepNames[s], naKeyW)
-	if naSkipped(st, s) {
+	if naSkipped(m, st, s) {
 		return "  " + naMarkDone(true) + " " + styleDim.Render(key+"not available")
 	}
 	var val string
@@ -218,6 +212,8 @@ func naDoneLine(m Model, st *NewAgentState, s naStep) string {
 		val = naAgentValue(m, st)
 	case naStepModel:
 		val = naModelValue(st)
+	case naStepEffort:
+		val = styleSlug.Render(protocol.FlattenDisplayText(st.selection().currentEffort()))
 	case naStepSkills:
 		val = naSkillsValue(st)
 	case naStepTask:
@@ -226,15 +222,15 @@ func naDoneLine(m Model, st *NewAgentState, s naStep) string {
 		val = naContextValue(st)
 	case naStepTrust:
 		val = stylePrimary.Render(naTrustDone(m, st))
-	case naStepSummary, naStepCount:
+	case naStepReview, naStepCount:
 	}
 	return "  " + naMarkDone(false) + " " + styleDim.Render(key) + val
 }
 
 // naStepAsk is the current step's question.
 var naStepAsk = [naStepCount]string{
-	"pick an agent", "pick a model and effort", "pick any (optional)", "what should it do?",
-	"add files or paste (optional)", "trust this folder?", "review, then launch",
+	"pick an agent", "pick a model", "how hard should it think?", "pick any (optional)",
+	"what should it do?", "add files or paste (optional)", "trust this folder?", "review, then launch",
 }
 
 // naCurrentLine is the current step's "› key  question" line; on the
@@ -267,7 +263,7 @@ func naNotice(st *NewAgentState) []string {
 }
 
 // naUnder is what sits right under the current line: the notices, the
-// launch's progress and the page's errors (the summary shows its errors
+// launch's progress and the page's errors (the review shows its errors
 // under the launch row instead), every line indented to the body and at most
 // limit of them: notices give way first, then the errors are cut short with
 // …, so the launch's progress and the first error always show.
@@ -279,7 +275,7 @@ func naUnder(m Model, st *NewAgentState, w, limit int) []string {
 	if st.Launching {
 		launching = []string{naStartingLine(m)}
 	}
-	if st.Step != naStepSummary || st.Screen != naSteps {
+	if st.Step != naStepReview || st.Screen != naSteps {
 		errs = naErrLines(st, fw)
 	}
 	for len(notices)+len(launching)+len(errs) > limit && len(notices) > 0 {
@@ -295,10 +291,10 @@ func naUnder(m Model, st *NewAgentState, w, limit int) []string {
 }
 
 // naTranscript is the finished steps as lines. A step the page is past
-// shows; the ones not reached yet do not. The summary replaces the
-// transcript with its own review, so it has none.
+// shows; the ones not reached yet do not. The review step replaces the
+// transcript with its own rows, so it has none.
 func naTranscript(m Model, st *NewAgentState) []string {
-	if st.Step == naStepSummary && st.Screen == naSteps {
+	if st.Step == naStepReview && st.Screen == naSteps {
 		return nil
 	}
 	var out []string
@@ -317,7 +313,7 @@ func naTop(m Model, st *NewAgentState, w, bh int) []string {
 		need = 4
 	}
 	limit := max(bh-2-need, 0) // the current line and a blank sit with the body
-	if st.Step == naStepSummary && st.Screen == naSteps {
+	if st.Step == naStepReview && st.Screen == naSteps {
 		limit = naSummaryUnderLimit(st, w, bh)
 	}
 	under := naUnder(m, st, w, limit)
@@ -345,9 +341,9 @@ func naBodyRows(m Model, st *NewAgentState) int {
 
 // naBodyLines is the page body for a w wide, bh tall area: the top, a blank
 // and the step's body (or the picker's, or the preview's) in the rows
-// left. The summary is its own layout.
+// left. The review is its own layout.
 func naBodyLines(m Model, st *NewAgentState, w, bh int) []string {
-	if st.Step == naStepSummary && st.Screen == naSteps {
+	if st.Step == naStepReview && st.Screen == naSteps {
 		return naSummaryLines(m, st, w, bh)
 	}
 	top := naTop(m, st, w, bh)
@@ -382,6 +378,8 @@ func naStepBody(m Model, st *NewAgentState, fw, lw, rows, ind int) []string {
 		return list(naAgentBody(m, st, lw, rows))
 	case naStepModel:
 		return list(naModelBody(m, st, lw, rows))
+	case naStepEffort:
+		return list([]string{naMarkCol(true) + naEffortLine(st)})
 	case naStepSkills:
 		return list(naSkillLines(st, rows))
 	case naStepTask:
@@ -390,7 +388,7 @@ func naStepBody(m Model, st *NewAgentState, fw, lw, rows, ind int) []string {
 		return list(naContextBody(m, st, lw, rows))
 	case naStepTrust:
 		return list(naTrustBody(m, st, lw, rows))
-	case naStepSummary, naStepCount:
+	case naStepReview, naStepCount:
 	}
 	return nil
 }
@@ -573,7 +571,7 @@ func naWrap(s string, w int) []string {
 	return out
 }
 
-// naPromptCap is the prompt limit the summary measures against: the
+// naPromptCap is the prompt limit the review measures against: the
 // daemon's 96 KB, or 16 KB for an agent that takes its prompt as a PTY
 // paste.
 func naPromptCap(st *NewAgentState) int {

@@ -369,14 +369,14 @@ func TestPreview_FileAndFolder(t *testing.T) {
 	require.NoError(t, addPath(st, "bin/tool", false))
 	naGo(m, naStepContext)
 
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	v := naView(m)
 	require.Contains(t, v, "MAIN.GO")
 	require.Contains(t, v, "func main() {}")
 
 	m, _ = naKey(m, key("esc"))
 	m, _ = naKey(m, key("j"))
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	v = naView(m)
 	require.Contains(t, v, "3 files")
 	require.Contains(t, v, "pkg/sub/")
@@ -384,7 +384,7 @@ func TestPreview_FileAndFolder(t *testing.T) {
 
 	m, _ = naKey(m, key("esc"))
 	m, _ = naKey(m, key("j"))
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	require.Contains(t, naView(m), "binary data")
 }
 

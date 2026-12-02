@@ -20,13 +20,14 @@ import (
 )
 
 // The new-agent page (R16, R21): n and :new open one full-screen page that
-// walks seven steps, one per screen: agent, model, skills, task, context,
-// trust, summary. Finished steps stack above as `✓ key  value` lines, the
+// walks eight steps, one per screen: agent, model, effort, skills, task,
+// context, trust, review. A step with nothing to decide is skipped both
+// ways (naSkipped). Finished steps stack above as `✓ key  value` lines, the
 // current one is a `› key  question` line with its body under it. enter
-// moves on; on the summary it launches (ctrl+s launches from anywhere).
-// esc steps back one step; on the step the page opened on, or the first
-// step, it closes the page, keeping the draft in memory for the next n (D4);
-// nothing of it is written to disk.
+// moves on; on the review it launches (ctrl+s launches from anywhere).
+// esc goes back one step (naBack); on the step the page opened on, or the
+// first step, it closes the page, keeping the draft in memory for the next
+// n (D4); nothing of it is written to disk.
 
 // naStep is a step of the flow, in order.
 type naStep int
@@ -34,16 +35,17 @@ type naStep int
 const (
 	naStepAgent naStep = iota
 	naStepModel
+	naStepEffort
 	naStepSkills
 	naStepTask
 	naStepContext
 	naStepTrust
-	naStepSummary
+	naStepReview
 	naStepCount
 )
 
-// naStepNames are the transcript's key words.
-var naStepNames = [naStepCount]string{"agent", "model", "skills", "task", "context", "trust", "summary"}
+// naStepNames are the steps' names, in order.
+var naStepNames = [naStepCount]string{"agent", "model", "effort", "skills", "task", "context", "trust", "review"}
 
 // naScreen is what the body shows: the step itself, one context item's
 // preview (newagent_preview.go), or the import picker (newagent_import.go).
@@ -59,17 +61,17 @@ const (
 // Model.newAgentDraft after esc.
 type NewAgentState struct {
 	// Step is the current step, Opened the one the page opened on (esc
-	// closes the page from there), ReturnToSummary is set after a jump from
-	// the summary: enter goes back to it, and SumRow is its cursor.
-	Step            naStep
-	Opened          naStep
-	ReturnToSummary bool
-	SumRow          int
-	Screen          naScreen
+	// closes the page from there), ReturnToReview is set after a jump from
+	// the review: enter and esc go back to it, and ReviewRow is its cursor.
+	Step           naStep
+	Opened         naStep
+	ReturnToReview bool
+	ReviewRow      int
+	Screen         naScreen
 	// gPending holds the first g of gg.
 	gPending bool
 	// The lists' windows (nav.go): the agents, models, skills, context
-	// items and summary rows.
+	// items and review rows.
 	itemsView, agentsView, modelsView, skillsView, sumView listView
 	// Tools are the agents offered (pickerTools) and Missing the ones left
 	// out because they are not installed. ToolIdx indexes Tools, ModelIdx
@@ -94,11 +96,9 @@ type NewAgentState struct {
 	Trust    wizTrustMode
 	TrustFor string
 	TrustCur int
-	// OnMissing is true while the agent cursor is on the not installed
-	// header; Filter is the model filter and Filtering whether keys type
-	// into it. Remembered is the agent the page opened with: going back to
-	// its tool starts on its model.
-	OnMissing  bool
+	// Filter is the model filter and Filtering whether keys type into it.
+	// Remembered is the agent the page opened with: going back to its tool
+	// starts on its model.
 	Filter     string
 	Filtering  bool
 	Remembered quickChoice
@@ -238,7 +238,7 @@ func (st *NewAgentState) request(cwd string, existing []string) (protocol.NewSes
 	if pp := tool.PromptPaste; pp != nil && pp.Plain && strings.Contains(prompt, "\n") {
 		return protocol.NewSession{}, naErr{msg: protocol.FlattenDisplayText(tool.Name) +
 			" takes the prompt as typed lines, so each line break would send a message. " +
-			"Write a one-line task without context, or choose another agent (ctrl+g)."}
+			"Write a one-line task without context, or choose another agent."}
 	}
 	title := taskTitle(task)
 	return protocol.NewSession{
@@ -349,8 +349,8 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 	if st.Notice != "" && !draftStep {
 		st.Step = naStepAgent
 	}
-	if naSkipped(st, st.Step) {
-		st.Step, _ = naStepFrom(st, st.Step, 1)
+	if naSkipped(m, st, st.Step) {
+		st.Step, _ = naStepFrom(m, st, st.Step, 1)
 	}
 	st.Opened = st.Step
 	m.NewAgent = st
@@ -433,7 +433,7 @@ func naResetItemsRoot(st *NewAgentState) {
 }
 
 // updateNewAgentKey routes a key on the page. A paste only ever inserts (or
-// jumps to the task to insert); enter never launches except on the summary's
+// jumps to the task to insert); enter never launches except on the review's
 // launch row; ctrl+s launches from anywhere.
 func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
@@ -472,16 +472,6 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	case k.Type == tea.KeyCtrlS:
 		return launchNewAgent(m)
 	}
-	if next, mode, ok := trustKeyToggle(m, k, st.Trust); ok {
-		next.NewAgent.Trust = mode
-		next.NewAgent.TrustFor = spawnCWD(next)
-		naSyncTrustCur(next, next.NewAgent)
-		if next.Err != "" {
-			next.NewAgent.Err = "✗ " + next.Err // the page shows it, not the board
-			next.Err = ""
-		}
-		return next, nil
-	}
 	if st.Step == naStepTask {
 		return naTaskKey(m, k)
 	}
@@ -489,12 +479,12 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 }
 
 // naPasteKey is a bracketed paste: on the task it inserts; anywhere else it
-// jumps to the task (no longer returning to the summary) and inserts. It
+// jumps to the task (no longer returning to the review) and inserts. It
 // never advances a step.
 func naPasteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	if st.Step != naStepTask {
-		st.ReturnToSummary = false
+		st.ReturnToReview = false
 		naGo(m, naStepTask)
 	}
 	st.Complete = nil

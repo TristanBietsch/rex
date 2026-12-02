@@ -8,8 +8,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/require"
-
-	"github.com/tristanbietsch/rex/internal/catalog/registry"
 )
 
 // naGoldenScreens is every new-agent golden screen.
@@ -82,7 +80,7 @@ func TestNewAgent_NoColorOnlyState(t *testing.T) {
 			case st.Screen != naSteps:
 			case st.Step == naStepTrust:
 				require.Contains(t, plain, "(•)", "%s: the chosen trust row has its mark", at)
-			case st.Step == naStepSummary:
+			case st.Step == naStepReview:
 				require.Contains(t, plain, "▸ launch", "%s: the cursor row has ▸", at)
 			case st.Step == naStepModel && len(st.selection().effortOptions()) > 1:
 				require.Contains(t, plain, "[", "%s: the effort is bracketed", at)
@@ -118,7 +116,7 @@ func TestNewAgent_HelpGroup(t *testing.T) {
 	require.Equal(t, FocusNewAgent, m.Focus, "in a typed task ? is a letter")
 	require.Equal(t, "why?", m.NewAgent.Task.String())
 
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab}) // context
+	m, _ = naKey(m, key("enter")) // context
 	m, _ = naKey(m, key("?"))
 	require.Equal(t, FocusHelp, m.Focus)
 	require.NotNil(t, m.Help)
@@ -148,8 +146,7 @@ func TestNewAgent_HelpGroup(t *testing.T) {
 
 // The agent step's ? also opens the group, unless the model filter takes keys.
 func TestNewAgent_HelpFromAgentAndModelSteps(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlG})
+	m := naAgentOpen(t, naModel(t))
 	m, _ = naKey(m, key("?"))
 	require.Equal(t, FocusHelp, m.Focus)
 	m, _ = naKey(m, key("?"))
@@ -171,13 +168,13 @@ func TestNewAgent_NarrowHeaderKeepsStepCount(t *testing.T) {
 	m = naType(m, "fix the flaky auth test")
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
 	require.Contains(t, lines[1], "∴ REX › NEW AGENT")
-	require.True(t, strings.HasSuffix(strings.TrimRight(lines[1], " "), "step 4/7"), "%q", lines[1])
+	require.True(t, strings.HasSuffix(strings.TrimRight(lines[1], " "), "step 5/8"), "%q", lines[1])
 	require.NotContains(t, lines[1], "~/dev/proj")
 
 	m.Width = 80
 	wide := strings.Split(ansi.Strip(m.View()), "\n")
 	require.Contains(t, wide[1], "~/dev/proj", "wide keeps the folder")
-	require.True(t, strings.HasSuffix(strings.TrimRight(wide[1], " "), "step 4/7"), "%q", wide[1])
+	require.True(t, strings.HasSuffix(strings.TrimRight(wide[1], " "), "step 5/8"), "%q", wide[1])
 }
 
 // Until the daemon's tool list is known, the agent step says it is
@@ -204,16 +201,21 @@ func TestNewAgent_AgentLoadingRow(t *testing.T) {
 	require.NotContains(t, naView(m), "checking which agents")
 }
 
-// The model step's footer offers h/l only when the model has an effort.
-func TestNewAgent_EffortHintOnlyWithEffort(t *testing.T) {
-	st := &NewAgentState{Step: naStepModel, Tools: []registry.Tool{{ID: "x", Name: "X"}}}
-	for _, h := range naHints(Model{}, st, false) {
-		require.NotEqual(t, "h/l", h[0], "no effort options, no h/l")
+// h/l moves the effort on the effort step only: the model step's footer no
+// longer offers it.
+func TestNewAgent_EffortHintOnTheEffortStep(t *testing.T) {
+	hasHL := func(m Model) bool {
+		for _, h := range naHints(m, m.NewAgent, false) {
+			if h[0] == "h/l" {
+				return true
+			}
+		}
+		return false
 	}
 	m := naModelOpen(t, naModel(t))
-	var has bool
-	for _, h := range naHints(m, m.NewAgent, false) {
-		has = has || h[0] == "h/l"
-	}
-	require.True(t, has)
+	require.NotEmpty(t, m.NewAgent.selection().effortOptions())
+	require.False(t, hasHL(m), "the model step moves no effort")
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, naStepEffort, m.NewAgent.Step)
+	require.True(t, hasHL(m))
 }

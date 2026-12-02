@@ -443,7 +443,7 @@ func goldenScreens() []goldenScreen {
 			m, _ := goldenNewAgentBoard(t, sz)
 			m.DaemonTools, m.toolsKnown = cursorModels(t), true
 			m, _ = executeCommand(m, "new")
-			m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlG})
+			naGo(m, naStepAgent)
 			m = sendKey(m, key("j")) // Cursor CLI
 			m = sendKey(m, key("enter"))
 			m = sendKey(m, key("/"))
@@ -479,17 +479,17 @@ func goldenScreens() []goldenScreen {
 		{"newagent_step_summary_short", false, func(t *testing.T, sz goldenSize) Model {
 			// A notice and a long error on a short screen: the launch row
 			// and the first error line still show.
-			m := goldenNewAgentFilled(t, sz, naStepSummary)
+			m := goldenNewAgentFilled(t, sz, naStepReview)
 			m.NewAgent.Notice = "grok isn't available; using claude"
 			m.NewAgent.Err = "✗ launch failed: the daemon answered that the session cap is reached and every slot is taken. Your draft is kept."
 			return m
 		}},
 		{"newagent_step_summary", true, func(t *testing.T, sz goldenSize) Model {
-			return goldenNewAgentFilled(t, sz, naStepSummary)
+			return goldenNewAgentFilled(t, sz, naStepReview)
 		}},
 		{"newagent_step_summary_err", true, func(t *testing.T, sz goldenSize) Model {
 			// A launch the daemon refused, with the draft kept.
-			m := goldenNewAgentFilled(t, sz, naStepSummary)
+			m := goldenNewAgentFilled(t, sz, naStepReview)
 			m.NewAgent.Launching, m.NewAgent.launchGen = true, -1
 			m, _ = handleNewAgentLaunched(m, newAgentLaunchedMsg{Err: errors.New("daemon is not running (rex daemon start)"), gen: -1})
 			return m
@@ -498,7 +498,7 @@ func goldenScreens() []goldenScreen {
 		{"newagent_step_preview", false, func(t *testing.T, sz goldenSize) Model {
 			m := goldenNewAgentFilled(t, sz, naStepContext)
 			m.NewAgent.ItemIdx = 2
-			return sendKey(m, key("enter"))
+			return sendKey(m, key("p"))
 		}},
 		{"newagent_step_loading", false, func(t *testing.T, sz goldenSize) Model {
 			// The picker over a workspace still being listed.
@@ -513,21 +513,21 @@ func goldenScreens() []goldenScreen {
 			// The daemon's tool list is not in yet.
 			m, _ := goldenNewAgentBoard(t, sz)
 			m, _ = executeCommand(m, "new")
-			m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlG})
+			naGo(m, naStepAgent)
 			return m
 		}},
 		{"newagent_step_frame", true, func(t *testing.T, sz goldenSize) Model {
-			return framedGolden(t, goldenNewAgentFilled(t, sz, naStepSummary), sz)
+			return framedGolden(t, goldenNewAgentFilled(t, sz, naStepReview), sz)
 		}},
 		{"newagent_step_ansi", true, func(t *testing.T, sz goldenSize) Model {
 			// Last: the theme is global until the test ends.
-			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepSummary), "ansi")
+			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepReview), "ansi")
 		}},
 		{"newagent_step_ansi_task", true, func(t *testing.T, sz goldenSize) Model {
 			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepTask), "ansi")
 		}},
 		{"newagent_step_highcontrast", true, func(t *testing.T, sz goldenSize) Model {
-			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepSummary), "high-contrast")
+			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepReview), "high-contrast")
 		}},
 		{"newagent_step_highcontrast_task", true, func(t *testing.T, sz goldenSize) Model {
 			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepTask), "high-contrast")
@@ -669,7 +669,7 @@ func goldenNewAgentFilled(t *testing.T, sz goldenSize, step naStep) Model {
 		log += fmt.Sprintf("    trace %02d: example.com/app/internal/auth.check\n", i+1)
 	}
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(log), Paste: true})
-	m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.NewAgent.Trust, m.NewAgent.TrustFor = trustSession, spawnCWD(m)
 	naGo(m, step)
 	return m
 }

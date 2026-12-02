@@ -42,26 +42,26 @@ func naReq(t *testing.T, m Model) (Model, protocol.NewSession, bool) {
 	return newAgentTrustRequest(m, cwd, req)
 }
 
-// TestNewAgent_TrustKeysMatchWizard runs P2's trust cases through the page:
-// the same offers, the same refusals, and nothing trusted unless asked.
-func TestNewAgent_TrustKeysMatchWizard(t *testing.T) {
-	t.Run("ctrl+t trusts this session and toggles", func(t *testing.T) {
+// TestNewAgent_TrustChoicesMatchWizard runs P2's trust cases through the
+// page: the same offers, the same refusals, and nothing trusted unless asked.
+func TestNewAgent_TrustChoicesMatchWizard(t *testing.T) {
+	t.Run("this session trusts the folder; ask undoes it", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		_, req, ok := naReq(t, m)
 		require.True(t, ok)
 		require.False(t, req.TrustFolder, "nothing is trusted unless the user acts")
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		m = naChooseTrust(t, m, trustSession)
 		m, req, ok = naReq(t, m)
 		require.True(t, ok)
 		require.True(t, req.TrustFolder)
 		require.Empty(t, m.Store.String("auto_trust_dirs"), "per-session trust saves nothing")
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		m = naChooseTrust(t, m, trustAsk)
 		_, req, _ = naReq(t, m)
 		require.False(t, req.TrustFolder)
 	})
-	t.Run("ctrl+a saves the repo folder at launch", func(t *testing.T) {
+	t.Run("always saves the repo folder at launch", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
+		m = naChooseTrust(t, m, trustAlways)
 		require.Empty(t, m.Store.String("auto_trust_dirs"), "nothing is written until launch")
 		m, req, ok := naReq(t, m)
 		require.True(t, ok)
@@ -78,7 +78,8 @@ func TestNewAgent_TrustKeysMatchWizard(t *testing.T) {
 		require.Contains(t, out, "this session only")
 		require.Contains(t, out, "always: saves ~/dev/proj to auto_trust_dirs")
 		require.Contains(t, flat, filepath.ToSlash(spawnCWD(m)), "the session's folder, exact (slashed to wrap)")
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		m, _ = naKey(m, key("j"))
+		m, _ = naKey(m, key(" "))
 		require.Contains(t, ansi.Strip(m.View()), "(•) this session only", "the chosen row is marked")
 		for _, sz := range []goldenSize{{120, 40}, {80, 24}, {60, 20}, {59, 20}, {50, 20}, {40, 12}} {
 			m.Width, m.Height = sz.w, sz.h
@@ -92,34 +93,34 @@ func TestNewAgent_TrustKeysMatchWizard(t *testing.T) {
 	t.Run("a covered folder needs nothing", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		require.NoError(t, m.Store.Set("auto_trust_dirs", spawnCWD(m)))
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose")
 		_, req, ok := naReq(t, m)
 		require.True(t, ok)
 		require.False(t, req.TrustFolder, "already covered: nothing to ask the daemon")
-		m = naAt(m, naStepTrust)
-		require.Contains(t, ansi.Strip(m.View()), "trusted (auto_trust_dirs)")
 	})
-	t.Run("the home folder is refused on the page", func(t *testing.T) {
+	t.Run("the home folder is passed over: it can never be trusted", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		home, err := os.UserHomeDir()
 		require.NoError(t, err)
 		t.Chdir(home)
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
-		require.Empty(t, m.Err, "the page shows it, not the board")
-		require.Equal(t, "✗ trust: home folder: start rex in a project folder to trust it", m.NewAgent.Err)
+		require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose")
+		m = naAt(m, naStepContext)
+		m, _ = naKey(m, key("enter"))
+		require.Equal(t, naStepReview, m.NewAgent.Step, "the trust step is passed over")
 		require.Equal(t, trustAsk, m.NewAgent.Trust)
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
+		_, req, ok := naReq(t, m)
+		require.True(t, ok)
+		require.False(t, req.TrustFolder)
 		require.Empty(t, m.Store.String("auto_trust_dirs"))
-		require.Contains(t, naView(m), "✗ trust: home folder")
 	})
-	t.Run("ctrl+a without settings fails the launch on the page", func(t *testing.T) {
+	t.Run("always without settings fails the launch on the page", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
+		m = naChooseTrust(t, m, trustAlways)
 		m.Store = nil
 		m = naType(m, "task")
 		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 		require.Nil(t, cmd, "nothing is sent")
-		require.Equal(t, naStepSummary, m.NewAgent.Step, "a trust failure lands on the summary")
+		require.Equal(t, naStepReview, m.NewAgent.Step, "a trust failure lands on the review")
 		require.Equal(t, FocusNewAgent, m.Focus)
 		require.False(t, m.NewAgent.Launching)
 		require.Empty(t, m.Err)
@@ -512,7 +513,7 @@ func TestNewAgent_DraftFromAnotherFolder(t *testing.T) {
 	// The preview reads the item from the folder it was added in.
 	naGo(m, naStepContext)
 	st.ItemIdx = 0
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	require.Contains(t, strings.Join(m.NewAgent.PrevLines, "\n"), "package old")
 	m, _ = naKey(m, key("esc"))
 
