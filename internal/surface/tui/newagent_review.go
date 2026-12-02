@@ -205,22 +205,12 @@ func naLaunchButton(on, tall bool, label string) []string {
 	}
 }
 
-// naReviewErrs is the page's error w cells wide, at most two lines: cut
-// with … only past them.
-func naReviewErrs(st *NewAgentState, w int) []string {
-	errs := naErrLines(st, w)
-	if len(errs) > 2 {
-		errs = errs[:2]
-		errs[1] = ansi.Truncate(errs[1], max(w-1, 1), "") + "…"
-	}
-	return errs
-}
-
 // naReviewLines is the review's page body for a w wide, bh tall area: the
 // question, the rows, and under them the Launch button centered on the
-// page (▸ left of it under the cursor) with the launch's error under it.
-// On a short page the blank rows go first, then the notices, then the
-// question, so the button and the error stay.
+// page (▸ left of it under the cursor) with the launch's error under it,
+// in full: its lines come out of the rows' share. On a short page the
+// blank rows go first, then the notices, then the question, so the button
+// and the error stay.
 func naReviewLines(m Model, st *NewAgentState, w, bh int) []string {
 	_, ph := helpSize(m)
 	cw := naListWidth(w)
@@ -242,7 +232,8 @@ func naReviewLines(m Model, st *NewAgentState, w, bh int) []string {
 		}
 		btn[i] = strings.Repeat(" ", bx-2) + mark + l
 	}
-	tail := append(append([]string{""}, btn...), indentLines(naReviewErrs(st, rw), rx)...)
+	errs := naErrLines(st, rw)
+	tail := append(append([]string{""}, btn...), indentLines(errs, rx)...)
 
 	q := []string{strings.Repeat(" ", cx) + stylePrimary.Bold(true).Render(ansi.Truncate(naQuestion(m, st), cw, "…"))}
 	notices := indentLines(naNotice(st), cx)
@@ -259,6 +250,11 @@ func naReviewLines(m Model, st *NewAgentState, w, bh int) []string {
 	}
 	if area() < 1 {
 		tail = tail[1:]
+	}
+	// Still too tall: keep the error's first line (the ✗) and its end, … in the mark's slot for the lines cut between.
+	if cut := min(-area(), len(errs)-2); cut > 0 {
+		kept := append([]string{errs[0], strings.Replace(errs[1+cut], "  ", "… ", 1)}, errs[2+cut:]...)
+		tail = append(tail[:len(tail)-len(errs)], indentLines(kept, rx)...)
 	}
 	lines := append(append(q, notices...), make([]string, gapQ)...)
 	lines = append(lines, indentLines(naReviewBody(m, st, cw, area()), cx-2)...)

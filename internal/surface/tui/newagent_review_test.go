@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -248,38 +249,46 @@ func TestNAReviewRows(t *testing.T) {
 }
 
 func TestNALaunchErrorWraps(t *testing.T) {
-	m := naAt(naOpen(t, naModel(t)), naStepReview)
-	m.Width, m.Height = 80, 24
-	cause := strings.Repeat("word ", 22) + "END"
-	m.NewAgent.Err = "✗ launch failed: " + cause
-	out := naView(m)
-	require.Contains(t, strings.Join(strings.Fields(out), " "), "✗ launch failed: "+strings.TrimSpace(cause), "in full")
-	var errRows []int
-	lines := strings.Split(out, "\n")
-	launch := -1
-	for i, l := range lines {
-		if strings.Contains(l, "▶  Launch") {
-			launch = i
-		}
-		if strings.Contains(l, "word") {
-			errRows = append(errRows, i)
-		}
+	words := make([]string, 0, 25)
+	for i := range 24 {
+		words = append(words, fmt.Sprintf("cause%02d", i))
 	}
-	require.Len(t, errRows, 2, "two lines")
-	require.Greater(t, errRows[0], launch, "under the button")
-	require.NotContains(t, out, "…")
-
-	m.NewAgent.Err = "✗ launch failed: " + strings.Repeat("word ", 60) + "END"
-	out = naView(m)
-	require.NotContains(t, out, "END")
-	n := 0
-	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "word") {
-			n++
-			if n == 2 {
-				require.True(t, strings.HasSuffix(strings.TrimSpace(l), "…"), l)
+	cause := strings.Join(words, " ") + " causeEND"
+	require.Len(t, cause, 200, "a 200-character daemon error")
+	for _, sz := range []goldenSize{{80, 24}, {120, 40}} {
+		m := naAt(naOpen(t, naModel(t)), naStepReview)
+		m.Width, m.Height = sz.w, sz.h
+		m.NewAgent.Err = "✗ launch failed: " + cause + ". Your draft is kept."
+		out := naView(m)
+		lines := strings.Split(out, "\n")
+		require.Len(t, lines, sz.h)
+		joined := strings.Join(strings.Fields(out), " ")
+		require.Contains(t, joined, "✗ launch failed: "+cause+". Your draft is kept.", "%dx%d: in full", sz.w, sz.h)
+		require.NotContains(t, out, "…", "%dx%d", sz.w, sz.h)
+		launch, first := -1, -1
+		for i, l := range lines {
+			if strings.Contains(l, "▶  Launch") {
+				launch = i
+			}
+			if first < 0 && strings.Contains(l, "cause") {
+				first = i
 			}
 		}
+		require.Greater(t, first, launch, "%dx%d: under the button", sz.w, sz.h)
 	}
-	require.Equal(t, 2, n, "cut past two lines")
+
+	// Too short for all of it: the view still fits, and the end of the cause stays.
+	for _, sz := range []goldenSize{{40, 12}, {30, 8}} {
+		m := naAt(naOpen(t, naModel(t)), naStepReview)
+		m.Width, m.Height = sz.w, sz.h
+		m.NewAgent.Err = "✗ launch failed: " + cause + ". Your draft is kept."
+		view := m.View()
+		lines := strings.Split(view, "\n")
+		require.Len(t, lines, sz.h, "%dx%d", sz.w, sz.h)
+		for _, l := range lines {
+			require.LessOrEqual(t, ansi.StringWidth(l), sz.w, "%dx%d: %q", sz.w, sz.h, ansi.Strip(l))
+		}
+		require.Contains(t, ansi.Strip(view), "✗ launch failed", "%dx%d: the start stays", sz.w, sz.h)
+		require.Contains(t, ansi.Strip(view), "kept.", "%dx%d: the end stays", sz.w, sz.h)
+	}
 }
