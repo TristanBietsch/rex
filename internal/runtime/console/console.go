@@ -1,11 +1,11 @@
-package pty
+package console
 
 import "io"
 
-// console is the supervisor's end of a child's pseudo-terminal: a Unix PTY
+// Console is the supervisor's end of a child's pseudo-terminal: a Unix PTY
 // master (console_unix.go) or a Windows ConPTY (console_windows.go). It owns
 // the child started on it, so reaping and killing go through it too.
-type console interface {
+type Console interface {
 	io.ReadWriteCloser
 	Resize(cols, rows uint16) error
 	// Wait reaps the child. Call it once, after the reader drains or the

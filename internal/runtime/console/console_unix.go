@@ -1,6 +1,6 @@
 //go:build !windows
 
-package pty
+package console
 
 import (
 	"errors"
@@ -17,8 +17,8 @@ type unixConsole struct {
 	cmd *exec.Cmd
 }
 
-// startConsole starts cmd on a new PTY (creack/pty runs it with Setsid).
-func startConsole(cmd *exec.Cmd, cols, rows uint16) (console, error) {
+// Start starts cmd on a new PTY (creack/pty runs it with Setsid).
+func Start(cmd *exec.Cmd, cols, rows uint16) (Console, error) {
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 	if err != nil {
 		return nil, err
@@ -26,17 +26,21 @@ func startConsole(cmd *exec.Cmd, cols, rows uint16) (console, error) {
 	return unixConsole{File: f, cmd: cmd}, nil
 }
 
+// Adopt wraps an already-open PTY master f whose child cmd is this process's
+// own child (a hot restart hands both over). Wait reaps cmd.Process.
+func Adopt(f *os.File, cmd *exec.Cmd) Console { return unixConsole{File: f, cmd: cmd} }
+
 func (c unixConsole) Resize(cols, rows uint16) error {
 	return pty.Setsize(c.File, &pty.Winsize{Cols: cols, Rows: rows})
 }
 
 func (c unixConsole) Wait() error { return c.cmd.Wait() }
 
-// isHangup reports whether a PTY master read error means the slave side was
+// IsHangup reports whether a PTY master read error means the slave side was
 // closed. Linux returns EIO instead of EOF once the child (and everything
 // that inherited the slave) has exited; that is a normal end of session, not
 // a reader failure.
-func isHangup(err error) bool { return errors.Is(err, syscall.EIO) }
+func IsHangup(err error) bool { return errors.Is(err, syscall.EIO) }
 
 // KillTree SIGKILLs the child's process group (Setsid, so pgid == pid).
 func (c unixConsole) KillTree() error {

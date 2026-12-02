@@ -21,6 +21,7 @@ import (
 	"github.com/tristanbietsch/rex/internal/daemon/adapter"
 	"github.com/tristanbietsch/rex/internal/daemon/state"
 	"github.com/tristanbietsch/rex/internal/daemon/termtext"
+	"github.com/tristanbietsch/rex/internal/runtime/console"
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
@@ -178,7 +179,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 		rows = 32
 	}
 	var cmd *exec.Cmd
-	var f console
+	var f console.Console
 	var err error
 	if s.cfg.Adopt != nil {
 		cmd, f, err = adoptConsole(s.cfg.Adopt, s.cfg.Command)
@@ -194,7 +195,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 		} else if len(s.cfg.Env) > 0 || len(s.cfg.DropEnv) > 0 {
 			cmd.Env = append(envWithout(os.Environ(), s.cfg.DropEnv), s.cfg.Env...)
 		}
-		f, err = startConsole(cmd, cols, rows)
+		f, err = console.Start(cmd, cols, rows)
 	}
 	if err != nil {
 		slog.Error("pty: start failed", append([]any{"session", sess.ID, "err", err}, argvLogAttrs(sess, s.cfg.Command)...)...)
@@ -539,7 +540,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 				}
 			}
 			if rerr != nil {
-				if errors.Is(rerr, io.EOF) || isHangup(rerr) {
+				if errors.Is(rerr, io.EOF) || console.IsHangup(rerr) {
 					errc <- nil
 				} else {
 					errc <- fmt.Errorf("pty read: %w", rerr)
@@ -893,7 +894,7 @@ var errReapTimeout = errors.New("pty: reap timed out")
 // running: it is killed and reaped within StopDrainTimeout, and the session
 // fails. Without the kill, Wait would block until the child chose to exit and
 // Delete would hang behind it.
-func (s *Supervisor) collectExit(id string, cmd *exec.Cmd, f console, rerr error) (final protocol.State, exitCode *int, waitErr error) {
+func (s *Supervisor) collectExit(id string, cmd *exec.Cmd, f console.Console, rerr error) (final protocol.State, exitCode *int, waitErr error) {
 	if rerr != nil {
 		slog.Error("pty: reader failed; killing child", "session", id, "pid", cmd.Process.Pid, "err", rerr)
 		return protocol.StateFailed, nil, s.killAndReapNow(id, cmd, f)
@@ -914,7 +915,7 @@ func (s *Supervisor) collectExit(id string, cmd *exec.Cmd, f console, rerr error
 
 // killTree kills the child's whole process tree (console.KillTree) and falls
 // back to the leader alone when that fails.
-func (s *Supervisor) killTree(id string, cmd *exec.Cmd, f console) {
+func (s *Supervisor) killTree(id string, cmd *exec.Cmd, f console.Console) {
 	if err := f.KillTree(); err != nil {
 		slog.Warn("pty: kill process tree failed; killing pid", "session", id, "pid", cmd.Process.Pid, "err", err)
 		_ = cmd.Process.Kill()
@@ -926,7 +927,7 @@ func (s *Supervisor) killTree(id string, cmd *exec.Cmd, f console) {
 // otherwise keep the reader from seeing EOF. The reader drain and the reap are
 // both bounded by StopDrainTimeout; on timeout Run returns anyway and the
 // deferred PTY close unblocks the reader.
-func (s *Supervisor) killAndReap(id string, cmd *exec.Cmd, f console, errc <-chan error) {
+func (s *Supervisor) killAndReap(id string, cmd *exec.Cmd, f console.Console, errc <-chan error) {
 	pid := cmd.Process.Pid
 	s.killTree(id, cmd, f)
 	timeout := time.NewTimer(s.cfg.StopDrainTimeout)
@@ -949,7 +950,7 @@ func (s *Supervisor) killAndReap(id string, cmd *exec.Cmd, f console, errc <-cha
 // reap times out on any child that printed. The drain goroutine discards
 // output and ends at EOF/hangup, or when Run's deferred f.Close fails its
 // Read.
-func (s *Supervisor) killAndReapNow(id string, cmd *exec.Cmd, f console) error {
+func (s *Supervisor) killAndReapNow(id string, cmd *exec.Cmd, f console.Console) error {
 	go func() { _, _ = io.Copy(io.Discard, f) }()
 	s.killTree(id, cmd, f)
 	timeout := time.NewTimer(s.cfg.StopDrainTimeout)
@@ -960,7 +961,7 @@ func (s *Supervisor) killAndReapNow(id string, cmd *exec.Cmd, f console) error {
 // reap waits for the child until timeout fires. On timeout the waiting
 // goroutine stays parked in Wait until the child finally exits; its result
 // channel is buffered so it never blocks after that.
-func (s *Supervisor) reap(id string, pid int, f console, timeout <-chan time.Time) error {
+func (s *Supervisor) reap(id string, pid int, f console.Console, timeout <-chan time.Time) error {
 	waited := make(chan error, 1)
 	go func() { waited <- f.Wait() }()
 	select {
