@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 //	hang     draws and waits until it is killed
 //	binary   writes 64 NUL bytes and exits 0
 //	big      writes naEditorMax+1 bytes and exits 0
-//	env      writes its COLORFGBG and exits 0
+//	env      writes its COLORFGBG ("unset" when it has none) and exits 0
 func fakeEditor(mode, path string) int {
 	draw := func() { fmt.Print("fake editor") }
 	write := func(b []byte) int {
@@ -67,7 +67,11 @@ func fakeEditor(mode, path string) int {
 	case "big":
 		return write(bytes.Repeat([]byte("a"), naEditorMax+1))
 	case "env":
-		return write([]byte(os.Getenv("COLORFGBG")))
+		v, ok := os.LookupEnv("COLORFGBG")
+		if !ok {
+			v = "unset"
+		}
+		return write([]byte(v))
 	}
 	fmt.Fprintln(os.Stderr, "fake editor: unknown mode", mode)
 	return 2

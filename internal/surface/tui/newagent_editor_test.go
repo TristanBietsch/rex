@@ -9,6 +9,9 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tristanbietsch/rex/internal/catalog/settings"
+	"github.com/tristanbietsch/rex/internal/catalog/theme"
 )
 
 // naPath fakes exec.LookPath with the programs in have.
@@ -258,18 +261,39 @@ func TestNAEditorFinishWhileRunning(t *testing.T) {
 	require.Nil(t, e.Listen()(), "a finished editor's listener returns at once")
 }
 
-// vim gets the host's background as COLORFGBG, over any value rex itself
-// inherited, so its 'background' matches the box.
+// naNoColorFGBG removes COLORFGBG from the environment until the test ends.
+func naNoColorFGBG(t *testing.T) {
+	t.Helper()
+	t.Setenv("COLORFGBG", "")
+	require.NoError(t, os.Unsetenv("COLORFGBG"))
+}
+
+// vim's COLORFGBG: one rex inherited reaches vim unchanged; else the auto
+// theme's boot answer; else none. Starting the editor never asks the
+// terminal anything.
 func TestNAEditorColorFGBG(t *testing.T) {
-	t.Setenv("COLORFGBG", "7;3") // rex's own environment: replaced
+	oldBG, oldQuery := naHostBG, hasDarkBackground
+	t.Cleanup(func() { naHostBG, hasDarkBackground = oldBG, oldQuery })
+	hasDarkBackground = func() bool { t.Error("the editor asked the terminal"); return true }
+
 	for _, c := range []struct {
-		dark bool
-		want string
-	}{{true, "15;0"}, {false, "0;15"}} {
-		t.Run(c.want, func(t *testing.T) {
-			old := naHostDark
-			naHostDark = c.dark
-			t.Cleanup(func() { naHostDark = old })
+		name      string
+		inherited string // rex's own COLORFGBG; "" for none
+		bg        naBackground
+		want      string // vim's COLORFGBG; "unset" when it has none
+	}{
+		{"inherited is kept as it is", "7;3", naBGDark, "7;3"},
+		{"auto theme found dark", "", naBGDark, "15;0"},
+		{"auto theme found light", "", naBGLight, "0;15"},
+		{"nothing known", "", naBGUnknown, "unset"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.inherited != "" {
+				t.Setenv("COLORFGBG", c.inherited)
+			} else {
+				naNoColorFGBG(t)
+			}
+			naHostBG = c.bg
 			naFakeEditor(t, "env")
 
 			e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 1)
@@ -284,16 +308,34 @@ func TestNAEditorColorFGBG(t *testing.T) {
 	}
 }
 
-// The host's background is read once, at boot (before Bubble Tea owns
-// stdin), through the same lipgloss query as the auto theme.
-func TestNABootHostDark(t *testing.T) {
-	oldDark, oldQuery := naHostDark, hasDarkBackground
-	t.Cleanup(func() { naHostDark, hasDarkBackground = oldDark, oldQuery })
-	calls := 0
-	hasDarkBackground = func() bool { calls++; return false }
+// RunWith's boot sequence (bootTermLight, then naBackgroundFor) sends no
+// query beyond the auto theme's own: none when the theme is not auto or
+// COLORFGBG answers, one when the auto theme has to ask.
+func TestNABootBackground(t *testing.T) {
+	oldQuery := hasDarkBackground
+	t.Cleanup(func() { hasDarkBackground = oldQuery })
+	queries := 0
+	query := func(dark bool) { hasDarkBackground = func() bool { queries++; return dark } }
+	store := func(name string) *settings.Store {
+		s := settings.NewStore()
+		require.NoError(t, s.Set("theme", name))
+		return s
+	}
+	boot := func(s *settings.Store) naBackground { return naBackgroundFor(s, bootTermLight(s)) }
 
-	naHostDark = true
-	bootHostDark()
-	require.False(t, naHostDark)
-	require.Equal(t, 1, calls)
+	naNoColorFGBG(t)
+	query(true)
+	require.Equal(t, naBGUnknown, boot(store("paper")))
+	require.Equal(t, naBGUnknown, boot(settings.NewStore()))
+	require.Equal(t, naBGUnknown, boot(nil))
+	require.Zero(t, queries, "a theme other than auto never asks")
+
+	require.Equal(t, naBGDark, boot(store(theme.AutoName)))
+	query(false)
+	require.Equal(t, naBGLight, boot(store(theme.AutoName)))
+	require.Equal(t, 2, queries, "only the auto theme's own query")
+
+	t.Setenv("COLORFGBG", "0;15")
+	require.Equal(t, naBGLight, boot(store(theme.AutoName)))
+	require.Equal(t, 2, queries, "COLORFGBG answers without a query")
 }

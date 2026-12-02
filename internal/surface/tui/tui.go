@@ -57,10 +57,10 @@ func RunWith(socket string, opts RunOptions) error {
 	// Tea reads stdin (a reply arriving later would be eaten as keys), and
 	// only when theme is auto.
 	termLight := bootTermLight(store)
-	// The new-agent task box tells vim the host's background (COLORFGBG).
-	// lipgloss caches the answer: when the auto theme already asked, nothing
-	// new is sent.
-	bootHostDark()
+	// The new-agent task box passes the auto theme's answer to vim as
+	// COLORFGBG. It sends no query of its own: with another theme rex knows
+	// nothing, and vim keeps its default.
+	naHostBG = naBackgroundFor(store, termLight)
 
 	awake := newDisplayAwake()
 	idleDone := make(chan struct{})

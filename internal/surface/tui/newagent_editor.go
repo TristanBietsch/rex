@@ -13,6 +13,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/hinshun/vt10x"
 
+	"github.com/tristanbietsch/rex/internal/catalog/settings"
+	"github.com/tristanbietsch/rex/internal/catalog/theme"
 	"github.com/tristanbietsch/rex/internal/features/spawnctx"
 	"github.com/tristanbietsch/rex/internal/runtime/console"
 )
@@ -61,24 +63,50 @@ func naEditorFor(lookPath func(string) (string, error)) (naEditorSpec, error) {
 	return naEditorSpec{Argv: append([]string{"vim"}, naVimArgs...)}, nil
 }
 
-// naHostDark is whether the host terminal's background is dark. vim gets it
-// as COLORFGBG (naColorFGBG): nothing in the box answers vim's own
-// background query, and without it vim assumes a light background. Read
-// once by bootHostDark; dark until then, as termenv guesses. Tests set it.
-var naHostDark = true
+// naBackground is the host terminal's background as rex knows it.
+type naBackground int
 
-// bootHostDark reads the host's background once, with the same lipgloss
-// query as the auto theme (cached when that already ran). The query reads
-// stdin, so RunWith calls it before Bubble Tea owns stdin.
-func bootHostDark() { naHostDark = hasDarkBackground() }
+const (
+	// naBGUnknown: rex never asked (the theme is not auto).
+	naBGUnknown naBackground = iota
+	naBGDark
+	naBGLight
+)
 
-// naColorFGBG is the COLORFGBG entry for vim: white on black for a dark
-// host, black on white for a light one.
-func naColorFGBG(dark bool) string {
-	if dark {
-		return "COLORFGBG=15;0"
+// naHostBG is what the auto theme found at boot (naBackgroundFor), for
+// vim's COLORFGBG: nothing in the box answers vim's own background query.
+// rex sends no query of its own for it. Tests set it.
+var naHostBG naBackground
+
+// naBackgroundFor is the background bootTermLight found (termLight) when
+// the theme is auto, from COLORFGBG or the auto theme's own query, as
+// termLightFor decides; else naBGUnknown, since rex never asked.
+func naBackgroundFor(store *settings.Store, termLight bool) naBackground {
+	switch {
+	case store == nil || store.String("theme") != theme.AutoName:
+		return naBGUnknown
+	case termLight:
+		return naBGLight
 	}
-	return "COLORFGBG=0;15"
+	return naBGDark
+}
+
+// naColorFGBG is the COLORFGBG entry to add to vim's environment, "" for
+// none: a COLORFGBG rex inherited reaches vim as it is; else white on
+// black for a dark bg, black on white for a light one; else nothing, and
+// vim keeps its own default.
+func naColorFGBG(getenv func(string) string, bg naBackground) string {
+	if getenv("COLORFGBG") != "" {
+		return ""
+	}
+	switch bg {
+	case naBGDark:
+		return "COLORFGBG=15;0"
+	case naBGLight:
+		return "COLORFGBG=0;15"
+	case naBGUnknown:
+	}
+	return ""
 }
 
 // naStamp tells whether the editor wrote task.md: size, modification time
@@ -230,8 +258,9 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 	}
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // G204: vim from PATH, or the tests' fake editor; noctx: it runs until it exits or Kill.
 
-	// The last COLORFGBG wins over one rex inherited.
-	cmd.Env = append(os.Environ(), naColorFGBG(naHostDark))
+	if kv := naColorFGBG(os.Getenv, naHostBG); kv != "" {
+		cmd.Env = append(os.Environ(), kv)
+	}
 	e.start = time.Now()
 	con, err := console.Start(cmd, uint16(cols), uint16(rows)) //nolint:gosec // G115: the box is bounded by the terminal size, far below 65536.
 	if err != nil {
