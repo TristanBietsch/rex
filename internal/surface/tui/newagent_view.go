@@ -78,8 +78,7 @@ func naEscWord(m Model, st *NewAgentState) string {
 }
 
 // naHints is the footer for the screen and step: the keys of what has the
-// keyboard now, then the step's own, then esc. Under pageNarrowW esc comes
-// second, so a cut footer keeps it.
+// keyboard now, then the step's own, then esc (the mockup's order).
 func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
 	esc := [2]string{"esc", naEscWord(m, st)}
 	switch {
@@ -121,9 +120,6 @@ func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
 	case naStepReview:
 		hints = [][2]string{move, {"enter", "change or launch"}}
 	case naStepCount:
-	}
-	if narrow {
-		return append([][2]string{hints[0], esc}, hints[1:]...)
 	}
 	return append(hints, esc)
 }

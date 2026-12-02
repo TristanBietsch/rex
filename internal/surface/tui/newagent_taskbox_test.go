@@ -20,8 +20,8 @@ func naBoxEditor(t *testing.T, cols, rows int, text string, r naEditReport) *naE
 }
 
 // naBoxPlain is the box's lines with every escape stripped.
-func naBoxPlain(m Model, st *NewAgentState, w, h int) []string {
-	box := naTaskBox(m, st, w, h)
+func naBoxPlain(st *NewAgentState, w, h int) []string {
+	box := naTaskBox(st, w, h)
 	out := make([]string, len(box))
 	for i, l := range box {
 		out[i] = ansi.Strip(l)
@@ -39,12 +39,12 @@ func TestNATaskBox(t *testing.T) {
 	rw := naTrackSpan(w)
 	st.Editor = naBoxEditor(t, cols, rows, "fix the flaky test", naEditReport{Mode: "i", Line: 5, Col: 61})
 
-	box := naTaskBox(m, st, w, rows+2)
+	box := naTaskBox(st, w, rows+2)
 	require.Len(t, box, rows+2)
 	for _, l := range box {
 		require.Equal(t, rw, ansi.StringWidth(l), "%q", ansi.Strip(l))
 	}
-	plain := naBoxPlain(m, st, w, rows+2)
+	plain := naBoxPlain(st, w, rows+2)
 	top, bottom := plain[0], plain[len(plain)-1]
 	require.Equal(t, "╭"+strings.Repeat("─", rw-2)+"╮", top, "rounded")
 	require.True(t, strings.HasPrefix(bottom, "╰─ INSERT ─"), bottom)
@@ -54,48 +54,48 @@ func TestNATaskBox(t *testing.T) {
 
 	for mode, word := range map[string]string{"n": " NORMAL ", "v": " VISUAL ", "V": " VISUAL ", "\x16": " VISUAL ", "R": " REPLACE "} {
 		st.Editor.report = naEditReport{Mode: mode, Line: 1, Col: 1}
-		b := naBoxPlain(m, st, w, rows+2)
+		b := naBoxPlain(st, w, rows+2)
 		require.True(t, strings.HasPrefix(b[len(b)-1], "╰─"+word+"─"), "mode %q: %s", mode, b[len(b)-1])
 	}
 	st.Editor.report = naEditReport{Mode: "c", Line: 2, Col: 3}
-	b := naBoxPlain(m, st, w, rows+2)
+	b := naBoxPlain(st, w, rows+2)
 	require.True(t, strings.HasPrefix(b[len(b)-1], "╰──"), "command-line mode has no word: %s", b[len(b)-1])
 	require.True(t, strings.HasSuffix(b[len(b)-1], "─ 2,3 ─╯"))
 
 	st.Editor.report = naEditReport{}
-	b = naBoxPlain(m, st, w, rows+2)
+	b = naBoxPlain(st, w, rows+2)
 	require.Equal(t, "╰"+strings.Repeat("─", rw-2)+"╯", b[len(b)-1], "no report: a plain border")
 
 	st.Editor = nil
 	st.EditErr = "✗ editor: it quit at once"
-	b = naBoxPlain(m, st, w, rows+2)
+	b = naBoxPlain(st, w, rows+2)
 	all := strings.Join(b, "\n")
 	require.Contains(t, all, "│ ✗ editor: it quit at once")
-	require.Contains(t, all, "enter start vim again · esc close")
+	require.NotContains(t, all, "start vim again", "the footer alone says what enter does")
 	require.Equal(t, "╰"+strings.Repeat("─", rw-2)+"╯", b[len(b)-1])
 }
 
-// A long editor error in a small box: the hint wraps and stays whole, the
-// error takes the rows left and is cut with "…".
+// A long editor error in a small box takes the rows it has and is cut
+// with "…".
 func TestNATaskBoxLongEditErr(t *testing.T) {
 	m := naAt(naOpen(t, naModel(t)), naStepTask)
 	st := m.NewAgent
 	st.Editor = nil
 	st.EditErr = "✗ editor: vim could not start because the terminal reported an unknown type and no fallback worked"
-	w, h := 40, 6
+	w, h := 40, 5
 	rw := naTrackSpan(w)
-	box := naTaskBox(m, st, w, h)
+	box := naTaskBox(st, w, h)
 	require.Len(t, box, h)
 	for _, l := range box {
 		require.Equal(t, rw, ansi.StringWidth(l), "%q", ansi.Strip(l))
 	}
 	var inner []string
-	for _, l := range naBoxPlain(m, st, w, h)[1 : h-1] {
+	for _, l := range naBoxPlain(st, w, h)[1 : h-1] {
 		inner = append(inner, strings.TrimSpace(strings.Trim(l, "│")))
 	}
 	joined := strings.Join(inner, " ")
-	require.Contains(t, joined, "enter start vim again · esc close", "%q", inner)
-	require.True(t, strings.HasSuffix(inner[0], "…"), "error cut: %q", inner)
+	require.NotContains(t, joined, "start vim again", "%q", inner)
+	require.True(t, strings.HasSuffix(inner[len(inner)-1], "…"), "error cut: %q", inner)
 }
 
 // The task step: the question two columns in from the bar's edge, the box

@@ -61,7 +61,7 @@ func naTaskPage(m Model, st *NewAgentState, w, bh int) []string {
 		lines = append(lines, strings.Repeat(" ", rx+2)+q)
 	}
 	lines = append(lines, make([]string, gapQ)...)
-	return naClip(append(lines, indentLines(naTaskBox(m, st, w, bh-len(lines)), rx)...), w)
+	return naClip(append(lines, indentLines(naTaskBox(st, w, bh-len(lines)), rx)...), w)
 }
 
 // naClip cuts each line to w columns.
@@ -74,11 +74,11 @@ func naClip(lines []string, w int) []string {
 
 // naTaskBox is the task box on a w-column page, h rows tall: a rounded
 // border naTrackSpan(w) wide, one blank column inside each side, and in it
-// the editor's screen, the editor's error with what enter and esc do (and
-// under it the page's error, as naErrLines draws it), or
+// the editor's screen, the editor's error (and under it the page's error,
+// as naErrLines draws it), or
 // the task as plain text while no editor is drawn. The bottom border
 // carries the editor's mode and cursor once it reports them.
-func naTaskBox(m Model, st *NewAgentState, w, h int) []string {
+func naTaskBox(st *NewAgentState, w, h int) []string {
 	rw := max(naTrackSpan(w), 5)
 	inner, rows := rw-4, max(h-2, 1)
 	var text []string
@@ -87,11 +87,10 @@ func naTaskBox(m Model, st *NewAgentState, w, h int) []string {
 		text = naEditorRows(st.Editor, rows)
 	case st.EditErr != "":
 		errl := strings.Split(ansi.Wrap(st.EditErr, inner, " "), "\n")
-		hint := strings.Split(ansi.Wrap("enter start vim again · esc "+naEscWord(m, st), inner, " "), "\n")
 		errs := naErrLines(st, inner) // the page's error: a paste with no editor
-		// The hint's and the page error's rows come first; the editor error
-		// gets what is left, cut with "…".
-		room := rows - len(hint) - 1
+		// The page error's rows come first; the editor error gets what is
+		// left, cut with "…". What enter and esc do is in the footer.
+		room := rows
 		if len(errs) > 0 {
 			room -= len(errs) + 1
 		}
@@ -101,10 +100,6 @@ func naTaskBox(m Model, st *NewAgentState, w, h int) []string {
 		}
 		for _, l := range errl {
 			text = append(text, styleFailed.Render(l))
-		}
-		text = append(text, "")
-		for _, l := range hint {
-			text = append(text, styleDim.Render(l))
 		}
 		if len(errs) > 0 {
 			text = append(append(text, ""), errs...)
