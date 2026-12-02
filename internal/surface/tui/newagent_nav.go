@@ -250,12 +250,16 @@ func naStepKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 }
 
 // naModelKey is a key on the model step: / filters, j/k move through the
-// models; enter moves on.
+// models; enter moves on, but not while the filter hides every model (the
+// cursor's model is then out of sight).
 func naModelKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	key := k.String()
 	switch key {
 	case "enter":
+		if len(st.filteredIdx()) == 0 {
+			return m, nil // the list already says no model matches
+		}
 		return naAdvance(m)
 	case "/":
 		st.Filtering = true

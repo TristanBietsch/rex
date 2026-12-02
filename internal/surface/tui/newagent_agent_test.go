@@ -182,6 +182,50 @@ func TestModelStep_FilterKeepsCursorByID(t *testing.T) {
 	require.NotNil(t, m.newAgentDraft, "the draft is kept")
 }
 
+// naModelAt opens the cursor agent's model step with the cursor moved down
+// n models.
+func naModelAt(t *testing.T, n int) Model {
+	t.Helper()
+	m := naModel(t)
+	m.DaemonTools = cursorModels(t)
+	m = naAgentOpen(t, m)
+	m = naPickTool(t, m, "cursor")
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, naStepModel, m.NewAgent.Step)
+	for range n {
+		m, _ = naKey(m, key("j"))
+	}
+	return m
+}
+
+func TestModelStep_EnterWithNoMatchesStays(t *testing.T) {
+	m := naModelAt(t, 30)
+	require.Equal(t, "model-030", m.NewAgent.choice().Model)
+	m, _ = naKey(m, key("/"))
+	m = naType(m, "zzz")
+	m, _ = naKey(m, key("enter"))
+	require.False(t, m.NewAgent.Filtering)
+	require.Contains(t, naView(m), "no model matches “zzz”")
+
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, naStepModel, m.NewAgent.Step, "enter never confirms a model the filter hides")
+	require.Equal(t, "model-030", m.NewAgent.choice().Model)
+}
+
+func TestModelStep_EnterPicksHighlightedMatch(t *testing.T) {
+	m := naModelAt(t, 30)
+	m, _ = naKey(m, key("/"))
+	m = naType(m, "son")
+	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyDown})
+	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("j"))
+	require.Equal(t, "claude-4.5-sonnet", m.NewAgent.choice().Model, "j moves through the matches only")
+
+	m, _ = naKey(m, key("enter"))
+	require.NotEqual(t, naStepModel, m.NewAgent.Step, "enter goes on")
+	require.Equal(t, "claude-4.5-sonnet", m.NewAgent.choice().Model, "with the highlighted match")
+}
+
 func TestModelStep_EscClearsTypedFilterThenGoesBack(t *testing.T) {
 	m := naModel(t)
 	m.DaemonTools = cursorModels(t)
