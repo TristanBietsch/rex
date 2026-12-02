@@ -407,6 +407,31 @@ func renderHints(hints [][2]string, width int) string {
 	return ansi.Truncate(strings.Join(parts, styleMuted.Render(" · ")), width, "…")
 }
 
+// fitHints drops whole hints from the end until the rest and a "? more"
+// hint fit width as renderHints draws them (mockup term.js hints): no
+// hint is cut mid-word. If not even the first hint and "? more" fit, it
+// is "? more" alone.
+func fitHints(hints [][2]string, width int) [][2]string {
+	more := [2]string{"?", "more"}
+	moreW := 3 + ansi.StringWidth(more[0]+" "+more[1]) // " · ? more"
+	used := 0
+	for i, h := range hints {
+		w := ansi.StringWidth(h[0] + " " + h[1])
+		if i > 0 {
+			w += 3 // " · "
+		}
+		rest := 0
+		if i < len(hints)-1 {
+			rest = moreW
+		}
+		if used+w+rest > width {
+			return append(hints[:i:i], more)
+		}
+		used += w
+	}
+	return hints
+}
+
 // helpSize is the terminal size the help overlay is drawn for.
 func helpSize(m Model) (w, h int) {
 	w, h = m.Width, m.Height

@@ -39,7 +39,7 @@ func renderNewAgent(m Model, w, h int) string {
 	}
 	head := naHeader("NEW AGENT", middle, right, w)
 	body := naBodyLines(m, st, w, pageBodyHeight(h))
-	foot := pageFooter(m, naHints(m, st, pageNarrow(w)), w, helpBarOn(m))
+	foot := pageFooter(m, fitHints(naHints(m, st, pageNarrow(w)), max(w-2, 1)), w, helpBarOn(m))
 	return composePage(head, body, foot, w, h)
 }
 
