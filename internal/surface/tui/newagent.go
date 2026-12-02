@@ -486,10 +486,18 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 // naPasteErr is the error a bracketed paste gets on a step that takes none.
 const naPasteErr = "✗ paste in the task or on the context step"
 
+// naPasteNoEditor and naPasteSmall are the error a paste gets on the task
+// step with no editor running: after an editor error enter starts it again;
+// with no room for the box only a bigger terminal does (enter goes on).
+const (
+	naPasteNoEditor = "✗ the editor is not running; press enter to start it, then paste"
+	naPasteSmall    = "✗ the editor is not running; make the terminal bigger, then paste"
+)
+
 // naPasteKey is a bracketed paste. On the context step it becomes the next
-// paste item; on the task step it belongs to the editor; on any other step
-// it changes nothing and says where a paste goes. It never changes the
-// step.
+// paste item; on the task step it belongs to the editor, and without one
+// it changes nothing and says how to start it; on any other step it changes
+// nothing and says where a paste goes. It never changes the step.
 func naPasteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	switch st.Step {
@@ -498,8 +506,13 @@ func naPasteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 			st.Err = naFail(err)
 		}
 	case naStepTask:
-		// With the editor running the paste went to it (naEditorKey);
-		// without one there is nothing to paste into.
+		// With the editor running the paste went to it (naEditorKey).
+		// Without one it goes nowhere: say so in Err, under the page,
+		// and leave EditErr (why the editor stopped) in the box.
+		st.Err = naPasteSmall
+		if st.EditErr != "" {
+			st.Err = naPasteNoEditor
+		}
 	default:
 		st.Err = naPasteErr
 	}

@@ -25,7 +25,8 @@ const naTooSmallHint = "make the window bigger to keep writing"
 // naTaskPage is the task step's body, bh rows on a w-column page: the
 // progress bar, the question two columns in from the bar's left edge, and
 // the box lined up with the bar, down to the last body row. Without room
-// for the editor it says so instead of drawing the box.
+// for the editor it says so instead of drawing the box, the page's error
+// under it.
 func naTaskPage(m Model, st *NewAgentState, w, bh int) []string {
 	h := bh + pageChromeRows
 	rx := max((w-naTrackSpan(w))/2, 0)
@@ -43,7 +44,8 @@ func naTaskPage(m Model, st *NewAgentState, w, bh int) []string {
 		if st.EditErr != "" {
 			msg = styleFailed.Render(st.EditErr)
 		}
-		return naClip(append(lines, strings.Repeat(" ", rx+2)+msg), w)
+		lines = append(lines, strings.Repeat(" ", rx+2)+msg)
+		return naClip(append(lines, indentLines(naErrLines(st, max(w-rx-2, 1)), rx+2)...), w)
 	}
 	gapBar, question, gapQ := naTaskTop(h)
 	lines = append(naTrack(m, st, w), make([]string, gapBar)...)
@@ -65,7 +67,8 @@ func naClip(lines []string, w int) []string {
 
 // naTaskBox is the task box on a w-column page, h rows tall: a rounded
 // border naTrackSpan(w) wide, one blank column inside each side, and in it
-// the editor's screen, the editor's error with what enter and esc do, or
+// the editor's screen, the editor's error with what enter and esc do (and
+// under it the page's error, as naErrLines draws it), or
 // the task as plain text while no editor is drawn. The bottom border
 // carries the editor's mode and cursor once it reports them.
 func naTaskBox(m Model, st *NewAgentState, w, h int) []string {
@@ -81,6 +84,9 @@ func naTaskBox(m Model, st *NewAgentState, w, h int) []string {
 		}
 		hint := "enter start vim again · esc " + naEscWord(m, st)
 		text = append(text, "", styleDim.Render(hint))
+		if errs := naErrLines(st, inner); len(errs) > 0 { // the page's error: a paste with no editor
+			text = append(append(text, ""), errs...)
+		}
 	default:
 		text = naTaskText(st, inner, rows)
 	}

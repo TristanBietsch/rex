@@ -274,6 +274,47 @@ func TestNATaskRefusedText(t *testing.T) {
 	require.Equal(t, "as it was", m.newAgentDraft.Task)
 }
 
+// A paste on the task step with no editor running is not dropped silently:
+// the task is unchanged and the page says what to do, while the editor's
+// own error (or the too-small notice) stays in the box.
+func TestNATaskPasteWithoutEditor(t *testing.T) {
+	paste := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true}
+	t.Run("after an editor error", func(t *testing.T) {
+		m := naEditing(t, "binary")
+		m.NewAgent.Task = "as it was"
+		m = naExited(t, m)
+		st := m.NewAgent
+		require.Nil(t, st.Editor)
+		why := st.EditErr
+		require.NotEmpty(t, why)
+
+		m = naUpdate(m, paste)
+		require.Equal(t, "as it was", st.Task, "the paste changes nothing")
+		require.Equal(t, naPasteNoEditor, st.Err)
+		require.Equal(t, why, st.EditErr, "the editor's error stays")
+		view := strings.Join(strings.Fields(ansi.Strip(m.View())), " ")
+		require.Contains(t, view, "binary data")
+		require.Contains(t, view, "press enter to start it, then paste")
+	})
+	t.Run("terminal too small", func(t *testing.T) {
+		naFakeEditor(t, "hang")
+		m := naUpdate(naModel(t), tea.WindowSizeMsg{Width: 60, Height: 8})
+		m = naUpdate(m, key("n"))
+		st := m.NewAgent
+		naStopAtEnd(t, st)
+		require.Equal(t, naStepTask, st.Step)
+		require.Nil(t, st.Editor)
+		require.Empty(t, st.EditErr)
+
+		m = naUpdate(m, paste)
+		require.Empty(t, st.Task, "the paste changes nothing")
+		require.Equal(t, naPasteSmall, st.Err)
+		view := strings.Join(strings.Fields(ansi.Strip(m.View())), " ")
+		require.Contains(t, view, naTooSmall)
+		require.Contains(t, view, "make the terminal bigger")
+	})
+}
+
 func TestNATaskTinyTerminal(t *testing.T) {
 	_, _, ok := naTaskBoxInner(40, 8)
 	require.False(t, ok, "40x8 has no room for the editor")
