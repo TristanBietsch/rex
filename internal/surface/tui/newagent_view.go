@@ -28,20 +28,20 @@ func naIndentFor(w int) int {
 }
 
 // renderNewAgent is the new-agent page for a w x h layout area: the header
-// with the step count, the transcript and the current step's body, the
-// footer's keys. One layout at every width. Exactly h lines, none wider
-// than w.
+// (no step count; "starting…" while launching), the progress bar and the
+// current step's body, the footer's keys. One layout at every width.
+// Exactly h lines, none wider than w.
 func renderNewAgent(m Model, w, h int) string {
 	st := m.NewAgent
 	middle := styleDim.Render(protocol.FlattenDisplayText(tildePath(spawnCWD(m))))
 	if st == nil {
 		return composePage(naHeader("NEW AGENT", middle, "", w), nil, pageFooter(m, nil, w, helpBarOn(m)), w, h)
 	}
-	right := "step " + strconv.Itoa(int(st.Step)+1) + "/" + strconv.Itoa(int(naStepCount))
+	right := ""
 	if st.Launching {
-		right = "starting…"
+		right = styleDim.Render("starting…")
 	}
-	head := naHeader("NEW AGENT", middle, styleDim.Render(right), w)
+	head := naHeader("NEW AGENT", middle, right, w)
 	body := naBodyLines(m, st, w, pageBodyHeight(h))
 	foot := pageFooter(m, naHints(m, st, pageNarrow(w)), w, helpBarOn(m))
 	return composePage(head, body, foot, w, h)
@@ -134,14 +134,6 @@ func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
 	return append(hints, esc, help)
 }
 
-// naMarkDone styles a transcript line's mark: ✓ done, – skipped.
-func naMarkDone(skipped bool) string {
-	if skipped {
-		return styleMuted.Render("–")
-	}
-	return styleBootReady.Render("✓")
-}
-
 // naAgentValue is the chosen agent: brand glyph and name, or the spinner
 // words while the daemon's tool list is on its way.
 func naAgentValue(m Model, st *NewAgentState) string {
@@ -179,53 +171,12 @@ func naSkillsValue(st *NewAgentState) string {
 	return styleSlug.Render(strings.Join(flat, ", "))
 }
 
-// naTaskValue is the task's first line and how many more it has.
-func naTaskValue(st *NewAgentState) string {
-	task := strings.TrimSpace(st.Task)
-	if task == "" {
-		return styleDim.Render("empty")
-	}
-	out := stylePrimary.Render(protocol.FlattenDisplayText(taskTitle(task)))
-	if n := strings.Count(task, "\n"); n > 0 {
-		out += styleDim.Render(" (+" + naLines(n) + ")")
-	}
-	return out
-}
-
 // naContextValue is the context's count and size, or "none".
 func naContextValue(st *NewAgentState) string {
 	if len(st.Items) == 0 {
 		return styleDim.Render("none")
 	}
 	return stylePrimary.Render(naItemsTotal(st.Items))
-}
-
-// naDoneLine is a finished step as a transcript line: "✓ key  value", or
-// a dim "– key  not available" for a step that did not apply.
-func naDoneLine(m Model, st *NewAgentState, s naStep) string {
-	key := padRight(naStepNames[s], naKeyW)
-	if naSkipped(m, st, s) {
-		return "  " + naMarkDone(true) + " " + styleDim.Render(key+"not available")
-	}
-	var val string
-	switch s {
-	case naStepAgent:
-		val = naAgentValue(m, st)
-	case naStepModel:
-		val = naModelValue(st)
-	case naStepEffort:
-		val = styleSlug.Render(protocol.FlattenDisplayText(st.selection().currentEffort()))
-	case naStepSkills:
-		val = naSkillsValue(st)
-	case naStepTask:
-		val = naTaskValue(st)
-	case naStepContext:
-		val = naContextValue(st)
-	case naStepTrust:
-		val = stylePrimary.Render(naTrustDone(m, st))
-	case naStepReview, naStepCount:
-	}
-	return "  " + naMarkDone(false) + " " + styleDim.Render(key) + val
 }
 
 // naStepAsk is the current step's question.
@@ -291,23 +242,8 @@ func naUnder(m Model, st *NewAgentState, w, limit int) []string {
 	return indentLines(under, ind)
 }
 
-// naTranscript is the finished steps as lines. A step the page is past
-// shows; the ones not reached yet do not. The review step replaces the
-// transcript with its own rows, so it has none.
-func naTranscript(m Model, st *NewAgentState) []string {
-	if st.Step == naStepReview && st.Screen == naSteps {
-		return nil
-	}
-	var out []string
-	for s := range st.Step {
-		out = append(out, naDoneLine(m, st, s))
-	}
-	return out
-}
-
-// naTop is everything above the body: the transcript, the current line and
-// what sits under it. On a screen too short for all of it the oldest
-// transcript lines give way, so the current line always shows.
+// naTop is everything above the body: the current line and what sits under
+// it.
 func naTop(m Model, st *NewAgentState, w, bh int) []string {
 	need := 1 // body rows kept under the top: one, four for the trust step
 	if st.Step == naStepTrust && st.Screen == naSteps {
@@ -318,12 +254,7 @@ func naTop(m Model, st *NewAgentState, w, bh int) []string {
 		limit = naSummaryUnderLimit(st, w, bh)
 	}
 	under := naUnder(m, st, w, limit)
-	tr := naTranscript(m, st)
-	if keep := max(bh-2-need-len(under), 0); len(tr) > keep {
-		tr = tr[len(tr)-keep:]
-	}
-	top := make([]string, 0, len(tr)+1+len(under))
-	top = append(top, tr...)
+	top := make([]string, 0, 1+len(under))
 	top = append(top, naCurrentLine(st, w))
 	top = append(top, under...)
 	for i, l := range top {
@@ -332,18 +263,47 @@ func naTop(m Model, st *NewAgentState, w, bh int) []string {
 	return top
 }
 
-// naBodyRows is the rows the body has under the top lines and a blank, on
-// the page as drawn at the model's size.
+// naBodyRows is the rows the body has under the progress bar, the top lines
+// and a blank, on the page as drawn at the model's size.
 func naBodyRows(m Model, st *NewAgentState) int {
 	w, h := helpSize(m)
 	bh := pageBodyHeight(h)
+	bh -= naHeadRows(bh)
 	return max(bh-len(naTop(m, st, w, bh))-1, 1)
 }
 
-// naBodyLines is the page body for a w wide, bh tall area: the top, a blank
-// and the step's body (or the picker's, or the preview's) in the rows
-// left. The review is its own layout.
+// naMinStepRows is the fewest rows a step keeps under the progress bar.
+const naMinStepRows = 3
+
+// naHeadRows is the rows over the step in a body bh rows tall: the progress
+// bar and the blank rows under it (naGapBar). On a short page the blank
+// rows go first, then the bar, so the step keeps naMinStepRows rows
+// (ruling C1-2).
+func naHeadRows(bh int) int {
+	gap := naGapBar(bh + pageChromeRows)
+	switch {
+	case bh-naTrackRows-gap >= naMinStepRows:
+		return naTrackRows + gap
+	case bh-naTrackRows >= naMinStepRows:
+		return naTrackRows
+	}
+	return 0
+}
+
+// naBodyLines is the page body for a w wide, bh tall area: the progress
+// bar, the blank rows under it, then the step.
 func naBodyLines(m Model, st *NewAgentState, w, bh int) []string {
+	var head []string
+	if n := naHeadRows(bh); n > 0 {
+		head = append(naTrack(m, st, w), make([]string, n-naTrackRows)...)
+	}
+	return append(head, naStepLines(m, st, w, max(bh-len(head), 1))...)
+}
+
+// naStepLines is the step under the progress bar in a w wide, bh tall area:
+// the top, a blank and the step's body (or the picker's, or the
+// preview's) in the rows left. The review is its own layout.
+func naStepLines(m Model, st *NewAgentState, w, bh int) []string {
 	if st.Step == naStepReview && st.Screen == naSteps {
 		return naSummaryLines(m, st, w, bh)
 	}

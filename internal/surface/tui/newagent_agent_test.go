@@ -77,7 +77,7 @@ func TestAgentStep_EnterAndEsc(t *testing.T) {
 	m, cmd := naKey(m, key("enter"))
 	require.Nil(t, cmd, "enter never launches")
 	require.Equal(t, naStepModel, m.NewAgent.Step, "enter confirms the agent and goes to the model")
-	require.Contains(t, naView(m), "✓ agent")
+	require.Contains(t, naView(m), "› model")
 
 	// The page opened on the task; on an earlier step esc goes back one step
 	// (R21 K1, decided 2026-11-19), and on the first step it closes the page.
@@ -270,7 +270,6 @@ func TestSkillsStep_OnlyWithSkillArgs(t *testing.T) {
 	require.Equal(t, []string{"go-testing"}, m.NewAgent.selection().chosenSkills(), "space toggles the row under the cursor")
 	m, _ = naKey(m, key("enter"))
 	require.Equal(t, naStepTask, m.NewAgent.Step)
-	require.Contains(t, naView(m), "✓ skills   go-testing")
 
 	// Cursor declares no skill_args: the step is skipped both ways.
 	m = naPickToolOnAgentStep(t, m, "cursor")
@@ -278,7 +277,7 @@ func TestSkillsStep_OnlyWithSkillArgs(t *testing.T) {
 	m, _ = naKey(m, key("enter"))
 	require.Equal(t, naStepTask, m.NewAgent.Step, "enter skips the skills step")
 	require.Nil(t, m.NewAgent.selection().chosenSkills())
-	require.Contains(t, naView(m), "– skills   not available")
+	require.True(t, naSkipped(m, m.NewAgent, naStepSkills))
 	prev, ok := naStepFrom(m, m.NewAgent, naStepTask, -1)
 	require.True(t, ok)
 	require.Equal(t, naStepModel, prev, "going back skips it too")

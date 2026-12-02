@@ -170,5 +170,5 @@ func TestNewAgent_ToolsChangedDropsTheEffortRow(t *testing.T) {
 		m = sendKey(m, key("k"))
 	})
 	require.Empty(t, m.NewAgent.selection().currentEffort())
-	require.NotRegexp(t, `effort  +\S`, ansi.Strip(m.View()))
+	require.NotRegexp(t, `effort  +(low|medium|high|xhigh|max)\b`, ansi.Strip(m.View()))
 }

@@ -435,31 +435,6 @@ func TestNewAgent_ViewFitsEverySize(t *testing.T) {
 	}
 }
 
-func TestNewAgent_TranscriptShowsOnlyFinishedSteps(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m.Width, m.Height = 80, 24
-	m = naAt(m, naStepTask)
-	out := naView(m)
-	for _, want := range []string{
-		"∴ REX › NEW AGENT", "step 5/8",
-		"  ✓ agent    ✻ Claude Code", "  ✓ model    opus · effort max", "  ✓ effort   max", "  – skills   not available",
-		"  › task     what should it do?", "no task yet",
-	} {
-		require.Contains(t, out, want)
-	}
-	require.NotContains(t, out, "✓ context", "steps not reached are not drawn")
-	require.NotContains(t, out, "trust")
-
-	m = naAt(m, naStepAgent)
-	require.NotContains(t, naView(m), "✓", "nothing is finished on the first step")
-	require.Contains(t, naView(m), "step 1/8")
-
-	m.Width = 50
-	narrow := naView(m)
-	require.Contains(t, narrow, "step 1/8", "the step count stays under 60 columns")
-	require.NotContains(t, narrow, "STEPS")
-}
-
 func TestNewAgent_RexNewLine(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	st := m.NewAgent

@@ -149,22 +149,6 @@ func naTrustBody(m Model, st *NewAgentState, fw, rows int) []string {
 	return out[from : from+rows]
 }
 
-// naTrustDone is the trust step's word on a transcript line: the choice, or
-// "trusted" for a covered folder.
-func naTrustDone(m Model, st *NewAgentState) string {
-	if trustOfferFor(m, spawnCWD(m)).Covered != "" {
-		return "trusted"
-	}
-	switch st.Trust {
-	case trustSession:
-		return "this session"
-	case trustAlways:
-		return "always"
-	case trustAsk:
-	}
-	return "ask"
-}
-
 // naTrustSummary is the trust step's words on the summary.
 func naTrustSummary(m Model, st *NewAgentState) string {
 	o := trustOfferFor(m, spawnCWD(m))

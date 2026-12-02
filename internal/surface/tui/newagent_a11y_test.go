@@ -159,21 +159,18 @@ func TestNewAgent_HelpFromAgentAndModelSteps(t *testing.T) {
 	require.Equal(t, "?", m.NewAgent.Filter)
 }
 
-// Under 60 columns the header keeps the step count (the folder goes), and
-// the same layout holds: the transcript, the current line, the body.
-func TestNewAgent_NarrowHeaderKeepsStepCount(t *testing.T) {
+// The header has no step count at any width; under 60 columns the folder
+// goes.
+func TestNewAgent_HeaderHasNoStepCount(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.Width, m.Height = 50, 20
-	m = naType(m, "fix the flaky auth test")
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	require.Contains(t, lines[1], "∴ REX › NEW AGENT")
-	require.True(t, strings.HasSuffix(strings.TrimRight(lines[1], " "), "step 5/8"), "%q", lines[1])
-	require.NotContains(t, lines[1], "~/dev/proj")
+	require.Equal(t, "∴ REX › NEW AGENT", strings.TrimSpace(lines[1]))
 
 	m.Width = 80
 	wide := strings.Split(ansi.Strip(m.View()), "\n")
 	require.Contains(t, wide[1], "~/dev/proj", "wide keeps the folder")
-	require.True(t, strings.HasSuffix(strings.TrimRight(wide[1], " "), "step 5/8"), "%q", wide[1])
+	require.NotContains(t, wide[1], "step")
 }
 
 // Until the daemon's tool list is known, the agent step says it is
