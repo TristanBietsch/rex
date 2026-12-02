@@ -161,17 +161,23 @@ func naBack(m Model) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naTaskKey is a key on the task step. The task is written in the editor
-// (B3); until it is wired, the step takes no typing: esc goes back, enter
-// goes on, and every other key is dropped (ruling R3).
+// naTaskKey is a key on the task step while no editor runs (a running one
+// takes every key: naEditorKey). After an editor error enter clears it, and
+// armNAEditor starts the editor again; with no error (the box does not fit)
+// enter goes on. esc goes back.
 func naTaskKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	switch k.Type {
 	case tea.KeyEsc:
 		return naEsc(m)
 	case tea.KeyEnter:
-		if !k.Alt {
-			return naAdvance(m)
+		if k.Alt {
+			break
 		}
+		if st := m.NewAgent; st.EditErr != "" {
+			st.EditErr = ""
+			return m, nil
+		}
+		return naAdvance(m)
 	}
 	return m, nil
 }

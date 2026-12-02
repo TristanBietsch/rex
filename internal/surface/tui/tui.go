@@ -108,6 +108,10 @@ func runProgram(run func() (tea.Model, error), awake *displayAwake, idleDone cha
 	defer close(idleDone)
 	defer awake.Stop()
 	final, err := run()
+	if fm, ok := final.(Model); ok {
+		// Quit with the task editor open: kill it and remove its folder.
+		_ = naStopEditor(fm.NewAgent)
+	}
 	if err != nil {
 		return err
 	}
@@ -154,14 +158,21 @@ func (m Model) View() string {
 // be wider than the width on a tiny screen (an overlay's minimum size):
 // clipWidth or wrapFrame cut them.
 func (m Model) viewRaw() (string, int) {
-	w, h := m.Width, m.Height
+	w, h := m.layoutSize()
+	return m.view(w, h), w
+}
+
+// layoutSize is the size View lays the screen out in: Width and Height, or
+// 100×32 before the first size arrives.
+func (m Model) layoutSize() (w, h int) {
+	w, h = m.Width, m.Height
 	if w <= 0 {
 		w = 100
 	}
 	if h <= 0 {
 		h = 32
 	}
-	return m.view(w, h), w
+	return w, h
 }
 
 // clipWidth is the last guard: no line leaves View wider than the terminal,

@@ -132,6 +132,11 @@ type Model struct {
 	NewAgent      *NewAgentState
 	newAgentDraft *NewAgentState
 	lastSpawn     *quickChoice
+	// naEditGen numbers the task editor's runs (naEditor.Gen), so a message
+	// from an earlier run is dropped; naMouseHeld is whether a running
+	// editor turned mouse reporting off (armNAEditor).
+	naEditGen   int64
+	naMouseHeld bool
 
 	Wizard   *WizardState
 	Settings *SettingsState

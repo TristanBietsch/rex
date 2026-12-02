@@ -93,6 +93,11 @@ type NewAgentState struct {
 	SkillCur int
 	// Task is the task text, written in the editor on the task step.
 	Task string
+	// Editor is the task step's running editor (nil when none runs);
+	// EditErr is its last failure, shown in the box until enter starts it
+	// again (newagent_task.go).
+	Editor  *naEditor
+	EditErr string
 	// Notice is the open-time notice (a remembered agent that is gone).
 	Notice string
 	// Trust is the folder-trust choice (P2, wizard_trust.go), TrustCur the
@@ -372,6 +377,7 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 // state for the next n.
 func closeNewAgent(m Model, keepDraft bool) Model {
 	if m.NewAgent != nil {
+		_ = naStopEditor(m.NewAgent) // the text it last wrote stays in the draft
 		stopIndex(m.NewAgent)
 	}
 	if keepDraft {
@@ -451,6 +457,9 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if st.Launching {
 		return naLaunchingKey(m, k)
 	}
+	if st.Editor != nil && st.Step == naStepTask {
+		return naEditorKey(m, k)
+	}
 	if k.String() != "g" {
 		defer func() { st.gPending = false }() // only a g right after a g is gg
 	}
@@ -497,7 +506,8 @@ func naPasteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 			st.Err = naFail(err)
 		}
 	case naStepTask:
-		// The editor takes the paste (B3); until then it is dropped (R3).
+		// With the editor running the paste went to it (naEditorKey);
+		// without one there is nothing to paste into.
 	default:
 		st.Err = naPasteErr
 	}

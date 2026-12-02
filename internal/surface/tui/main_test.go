@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"testing"
 	"time"
+
+	"golang.org/x/term"
 
 	"github.com/tristanbietsch/rex/internal/testutil/testenv"
 )
@@ -21,6 +24,9 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("REX_FAKE_EDITOR"); mode != "" {
 		os.Exit(fakeEditor(mode, os.Args[len(os.Args)-1]))
 	}
+	// No test runs the developer's vim: a task step without the fake editor
+	// (naFakeEditor) finds none.
+	naLookPath = func(string) (string, error) { return "", exec.ErrNotFound }
 	testenv.RunLeakChecked(m)
 }
 
@@ -35,6 +41,10 @@ func TestMain(m *testing.M) {
 //	binary   writes 64 NUL bytes and exits 0
 //	big      writes naEditorMax+1 bytes and exits 0
 //	env      writes its COLORFGBG ("unset" when it has none) and exits 0
+//	wait     writes "edited task\n", draws, and waits until it is killed
+//	keys     puts its terminal in raw mode, draws, and reads its input up
+//	         to ctrl+d; then writes "<cols>x<rows> <input quoted>" (its
+//	         terminal's size at that moment) and exits 0
 func fakeEditor(mode, path string) int {
 	draw := func() { fmt.Print("fake editor") }
 	write := func(b []byte) int {
@@ -72,7 +82,47 @@ func fakeEditor(mode, path string) int {
 			v = "unset"
 		}
 		return write([]byte(v))
+	case "wait":
+		if code := write([]byte("edited task\n")); code != 0 {
+			return code
+		}
+		draw()
+		for {
+			time.Sleep(time.Hour)
+		}
+	case "keys":
+		return fakeKeys(draw, write)
 	}
 	fmt.Fprintln(os.Stderr, "fake editor: unknown mode", mode)
 	return 2
+}
+
+// fakeKeys is fakeEditor's keys mode. Raw mode comes before the draw, so a
+// test that waits for the draw knows enter, esc and ctrl+c reach it as
+// bytes, not as the line discipline's newline and signal.
+func fakeKeys(draw func(), write func([]byte) int) int {
+	fd := int(os.Stdin.Fd()) //nolint:gosec // G115: a file descriptor fits in an int
+	old, err := term.MakeRaw(fd)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake editor:", err)
+		return 2
+	}
+	defer func() { _ = term.Restore(fd, old) }()
+	draw()
+	var got []byte
+	buf := make([]byte, 256)
+	for {
+		n, err := os.Stdin.Read(buf)
+		for _, b := range buf[:n] {
+			if b == 0x04 { // ctrl+d ends the input
+				cols, rows, _ := term.GetSize(fd)
+				return write(fmt.Appendf(nil, "%dx%d %q", cols, rows, got))
+			}
+			got = append(got, b)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "fake editor:", err)
+			return 2
+		}
+	}
 }

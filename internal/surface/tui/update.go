@@ -78,6 +78,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if nm, arm = armBinWatch(nm); arm != nil {
 		cmd = tea.Batch(cmd, arm)
 	}
+	if nm, arm = armNAEditor(nm); arm != nil {
+		cmd = tea.Batch(cmd, arm)
+	}
 	return nm, cmd
 }
 
@@ -96,6 +99,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return relayout(m), nil
+	case naEditorOutputMsg, naEditorExitMsg:
+		return naEditorMsg(m, msg)
 	case AttachOutputMsg:
 		// Only the open popup's own listener is re-armed: re-arming from an
 		// earlier popup's message would put a second listener on this one
