@@ -310,14 +310,27 @@ func TestNATaskResize(t *testing.T) {
 		c, r := e.Term.Size()
 		require.Equal(t, []int{c0, r0}, []int{c, r}, "keeps its last size")
 		require.Contains(t, ansi.Strip(m.View()), naTooSmall)
-		m = naUpdate(m, key("b"))
+		// Hidden, it takes no keys: the user would type blind.
+		for _, k := range []tea.KeyMsg{key("x"), {Type: tea.KeyEnter}, {Type: tea.KeyEsc},
+			{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true}} {
+			m = naUpdate(m, k)
+		}
 		m = naUpdate(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 		require.Same(t, e, m.NewAgent.Editor)
+		m = naUpdate(m, key("b"))
 		cols, rows, ok := naTaskBoxInner(100, 30)
 		require.True(t, ok)
 		m = naUpdate(m, tea.KeyMsg{Type: tea.KeyCtrlD})
 		m = naExited(t, m)
 		require.Equal(t, fmt.Sprintf("%dx%d %q", cols, rows, "ab"), m.NewAgent.Task)
+	})
+	t.Run("too small: ctrl+] still leaves the editor", func(t *testing.T) {
+		m := naDrawn(t, naEditing(t, "hang"))
+		e := m.NewAgent.Editor
+		m = naUpdate(m, tea.WindowSizeMsg{Width: 40, Height: 8})
+		m = naUpdate(m, tea.KeyMsg{Type: tea.KeyCtrlCloseBracket})
+		require.Nil(t, m.NewAgent)
+		naGone(t, e)
 	})
 }
 

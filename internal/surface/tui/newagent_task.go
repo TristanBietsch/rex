@@ -180,11 +180,14 @@ func naEditorMsg(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naEditorKey sends a key or a bracketed paste to the running editor.
-// ctrl+] instead kills it, keeps the text it last wrote and goes back as :q
-// does.
+// naEditorKey sends a key or a bracketed paste to the running editor,
+// unless the terminal is too small to show it. ctrl+] instead kills it,
+// keeps the text it last wrote and goes back as :q does.
 func naEditorKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if k.Type != tea.KeyCtrlCloseBracket {
+		if _, _, ok := naTaskBoxInner(m.layoutSize()); !ok {
+			return m, nil // hidden: a key would act on text the user cannot see
+		}
 		e := m.NewAgent.Editor
 		b := keyToBytes(k)
 		switch {

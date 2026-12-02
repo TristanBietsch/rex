@@ -19,6 +19,9 @@ const naPlaceholder = "no task yet"
 // editor.
 const naTooSmall = "terminal too small"
 
+// naTooSmallHint follows naTooSmall when the line has room for it.
+const naTooSmallHint = "make the window bigger to keep writing"
+
 // naTaskPage is the task step's body, bh rows on a w-column page: the
 // progress bar, the question two columns in from the bar's left edge, and
 // the box lined up with the bar, down to the last body row. Without room
@@ -32,7 +35,11 @@ func naTaskPage(m Model, st *NewAgentState, w, bh int) []string {
 		if n := naHeadRows(bh); n > 0 {
 			lines = append(naTrack(m, st, w), make([]string, n-naTrackRows)...)
 		}
-		msg := styleMuted.Render(naTooSmall)
+		msg := naTooSmall
+		if full := msg + " · " + naTooSmallHint; rx+2+ansi.StringWidth(full) <= w {
+			msg = full
+		}
+		msg = styleMuted.Render(msg)
 		if st.EditErr != "" {
 			msg = styleFailed.Render(st.EditErr)
 		}
