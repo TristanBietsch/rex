@@ -28,7 +28,8 @@ func TestNAEditorFor(t *testing.T) {
 	t.Setenv("EDITOR", "nano")
 	spec, err := naEditorFor(naPath("vim", "nano"))
 	require.NoError(t, err)
-	require.Equal(t, []string{"vim", "+", "+startinsert!", "-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript}, spec.Argv)
+	require.Equal(t, []string{"vim", "+", "+startinsert!",
+		"-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript, "-c", "echo ''"}, spec.Argv)
 
 	_, err = naEditorFor(naPath("vi", "nano"))
 	require.EqualError(t, err, "vim is not on PATH; install vim to write the task")
@@ -182,7 +183,7 @@ func TestNAEditorRun(t *testing.T) {
 		{mode: "write", text: "edited task", out: naEditNext, report: naEditReport{Mode: "i", Line: 5, Col: 61}},
 		{mode: "quit", out: naEditBack},
 		{mode: "cq", out: naEditBack},
-		{mode: "instant", out: naEditFailed, errText: "it quit at once; set EDITOR to a terminal editor"},
+		{mode: "instant", out: naEditFailed, errText: "it quit at once"},
 		{mode: "hang", out: naEditFailed, errText: "it was killed by a signal"},
 		{mode: "binary", out: naEditFailed, errText: "the edited task looks like binary data, not text: it was not kept"},
 		{mode: "big", out: naEditFailed, errText: "the edited text is over 1.0 MB"},
@@ -255,4 +256,44 @@ func TestNAEditorFinishWhileRunning(t *testing.T) {
 	_, err = os.Stat(e.dir)
 	require.True(t, os.IsNotExist(err))
 	require.Nil(t, e.Listen()(), "a finished editor's listener returns at once")
+}
+
+// vim gets the host's background as COLORFGBG, over any value rex itself
+// inherited, so its 'background' matches the box.
+func TestNAEditorColorFGBG(t *testing.T) {
+	t.Setenv("COLORFGBG", "7;3") // rex's own environment: replaced
+	for _, c := range []struct {
+		dark bool
+		want string
+	}{{true, "15;0"}, {false, "0;15"}} {
+		t.Run(c.want, func(t *testing.T) {
+			old := naHostDark
+			naHostDark = c.dark
+			t.Cleanup(func() { naHostDark = old })
+			naFakeEditor(t, "env")
+
+			e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 1)
+			require.NoError(t, err)
+			x := naRunEditor(t, e, cmd, nil)
+			<-e.pumped
+			text, out, err := e.Finish(x)
+			require.NoError(t, err)
+			require.Equal(t, naEditNext, out)
+			require.Equal(t, c.want, text)
+		})
+	}
+}
+
+// The host's background is read once, at boot (before Bubble Tea owns
+// stdin), through the same lipgloss query as the auto theme.
+func TestNABootHostDark(t *testing.T) {
+	oldDark, oldQuery := naHostDark, hasDarkBackground
+	t.Cleanup(func() { naHostDark, hasDarkBackground = oldDark, oldQuery })
+	calls := 0
+	hasDarkBackground = func() bool { calls++; return false }
+
+	naHostDark = true
+	bootHostDark()
+	require.False(t, naHostDark)
+	require.Equal(t, 1, calls)
 }

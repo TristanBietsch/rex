@@ -42,8 +42,12 @@ var naEditorOverride []string
 const naVimScript = `if exists('##ModeChanged') | set noshowmode noruler laststatus=0 | execute 'autocmd ModeChanged,CursorMoved,CursorMovedI * call echoraw(printf("\e]7502;mode=%s:pos=%d,%d\x07", mode(), line("."), col(".")))' | endif`
 
 // naVimArgs follow vim: open on the last line in insert mode at its end,
-// wrap at word boundaries, no "~" rows past the text, and the mode report.
-var naVimArgs = []string{"+", "+startinsert!", "-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript}
+// wrap at word boundaries, no "~" rows past the text, the mode report, and
+// last an empty echo that clears vim's startup file message (it shows the
+// temp path). shortmess+=F cannot do that: vim 9.1 ignores F for the files
+// it loads at startup, and the vimrc's nocompatible resets shortmess.
+var naVimArgs = []string{"+", "+startinsert!",
+	"-c", "setlocal linebreak", "-c", `set fillchars+=eob:\ `, "-c", naVimScript, "-c", "echo ''"}
 
 // errNANoVim is the editor error when vim is not on PATH, on every OS.
 var errNANoVim = errors.New("vim is not on PATH; install vim to write the task")
@@ -55,6 +59,26 @@ func naEditorFor(lookPath func(string) (string, error)) (naEditorSpec, error) {
 		return naEditorSpec{}, errNANoVim
 	}
 	return naEditorSpec{Argv: append([]string{"vim"}, naVimArgs...)}, nil
+}
+
+// naHostDark is whether the host terminal's background is dark. vim gets it
+// as COLORFGBG (naColorFGBG): nothing in the box answers vim's own
+// background query, and without it vim assumes a light background. Read
+// once by bootHostDark; dark until then, as termenv guesses. Tests set it.
+var naHostDark = true
+
+// bootHostDark reads the host's background once, with the same lipgloss
+// query as the auto theme (cached when that already ran). The query reads
+// stdin, so RunWith calls it before Bubble Tea owns stdin.
+func bootHostDark() { naHostDark = hasDarkBackground() }
+
+// naColorFGBG is the COLORFGBG entry for vim: white on black for a dark
+// host, black on white for a light one.
+func naColorFGBG(dark bool) string {
+	if dark {
+		return "COLORFGBG=15;0"
+	}
+	return "COLORFGBG=0;15"
 }
 
 // naStamp tells whether the editor wrote task.md: size, modification time
@@ -128,7 +152,7 @@ func naOutcome(x naEditExit, before, after naStamp) naEditOutcome {
 
 // The editor's own failures, shown after "✗ editor: ".
 var (
-	errNAQuitAtOnce = errors.New("it quit at once; set EDITOR to a terminal editor")
+	errNAQuitAtOnce = errors.New("it quit at once")
 	errNAKilled     = errors.New("it was killed by a signal")
 )
 
@@ -205,6 +229,9 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 		done: make(chan struct{}), pumped: make(chan struct{}),
 	}
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // G204: vim from PATH, or the tests' fake editor; noctx: it runs until it exits or Kill.
+
+	// The last COLORFGBG wins over one rex inherited.
+	cmd.Env = append(os.Environ(), naColorFGBG(naHostDark))
 	e.start = time.Now()
 	con, err := console.Start(cmd, uint16(cols), uint16(rows)) //nolint:gosec // G115: the box is bounded by the terminal size, far below 65536.
 	if err != nil {
