@@ -192,19 +192,21 @@ var goldenScreenSizes = map[string][]goldenSize{
 	"newagent_step_agent":             {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_model":             {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_model_filter":      {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_effort":            {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_skills":            {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_task":              {{120, 40}, {80, 24}, {50, 20}},
-	"newagent_step_task_filled":       {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_task_box":          {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_task_error":        {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_context":           {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_trust":             {{120, 40}, {80, 24}, {50, 20}},
-	"newagent_step_summary":           {{120, 40}, {80, 24}, {50, 20}},
-	"newagent_step_summary_err":       {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_review":            {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_review_err":        {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_import":            {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_preview":           {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_loading":           {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_loading_agent":     {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_trust_short":       {{40, 12}},
-	"newagent_step_summary_short":     {{40, 12}},
+	"newagent_step_review_short":      {{40, 12}},
 	"newagent_step_frame":             {{80, 24}},
 	"newagent_step_ansi":              {{80, 24}, {50, 20}},
 	"newagent_step_ansi_task":         {{80, 24}},
@@ -449,6 +451,10 @@ func goldenScreens() []goldenScreen {
 			m = sendKey(m, key("/"))
 			return typeText(m, "son")
 		}},
+		{"newagent_step_effort", true, func(t *testing.T, sz goldenSize) Model {
+			m, _ := goldenNewAgentStep(t, sz, naStepEffort, "claude", "codex")
+			return m
+		}},
 		{"newagent_step_skills", true, func(t *testing.T, sz goldenSize) Model {
 			m, _ := goldenNewAgentStep(t, sz, naStepSkills, "claude", "codex")
 			m.NewAgent.SkillSel = map[string]bool{"go-testing": true}
@@ -458,8 +464,22 @@ func goldenScreens() []goldenScreen {
 			m, _ := goldenNewAgentStep(t, sz, naStepTask, "claude", "codex")
 			return m
 		}},
-		{"newagent_step_task_filled", true, func(t *testing.T, sz goldenSize) Model {
-			return goldenNewAgentFilled(t, sz, naStepTask)
+		{"newagent_step_task_box", true, func(t *testing.T, sz goldenSize) Model {
+			// vim's screen in the box, as fixed bytes, and its last report.
+			m := goldenNewAgentFilled(t, sz, naStepTask)
+			cols, rows, ok := naTaskBoxInner(sz.w, sz.h)
+			if !ok {
+				t.Fatalf("%dx%d: no room for the box", sz.w, sz.h)
+			}
+			m.NewAgent.Editor = naBoxEditor(t, cols, rows,
+				"the auth test is flaky on CI, see the paste.\r\nfix it and add a regression test.",
+				naEditReport{Mode: "i", Line: 5, Col: 61})
+			return m
+		}},
+		{"newagent_step_task_error", true, func(t *testing.T, sz goldenSize) Model {
+			m := goldenNewAgentFilled(t, sz, naStepTask)
+			m.NewAgent.EditErr = "✗ editor: vim is not on PATH; install vim to write the task"
+			return m
 		}},
 		{"newagent_step_context", true, func(t *testing.T, sz goldenSize) Model {
 			m := goldenNewAgentFilled(t, sz, naStepContext)
@@ -470,24 +490,24 @@ func goldenScreens() []goldenScreen {
 			return goldenNewAgentFilled(t, sz, naStepTrust)
 		}},
 		{"newagent_step_trust_short", false, func(t *testing.T, sz goldenSize) Model {
-			// The cursor on the last row of a short screen: the transcript
-			// gives way and the cursor's radio, label and folder show whole.
+			// The cursor on the last row of a short screen: the rows window
+			// on it.
 			m := goldenNewAgentFilled(t, sz, naStepTrust)
 			m.NewAgent.TrustCur = 2
 			return m
 		}},
-		{"newagent_step_summary_short", false, func(t *testing.T, sz goldenSize) Model {
-			// A notice and a long error on a short screen: the launch row
-			// and the first error line still show.
+		{"newagent_step_review_short", false, func(t *testing.T, sz goldenSize) Model {
+			// A notice and a long error on a short screen: the Launch
+			// button and the error still show.
 			m := goldenNewAgentFilled(t, sz, naStepReview)
 			m.NewAgent.Notice = "grok isn't available; using claude"
 			m.NewAgent.Err = "✗ launch failed: the daemon answered that the session cap is reached and every slot is taken. Your draft is kept."
 			return m
 		}},
-		{"newagent_step_summary", true, func(t *testing.T, sz goldenSize) Model {
+		{"newagent_step_review", true, func(t *testing.T, sz goldenSize) Model {
 			return goldenNewAgentFilled(t, sz, naStepReview)
 		}},
-		{"newagent_step_summary_err", true, func(t *testing.T, sz goldenSize) Model {
+		{"newagent_step_review_err", true, func(t *testing.T, sz goldenSize) Model {
 			// A launch the daemon refused, with the draft kept.
 			m := goldenNewAgentFilled(t, sz, naStepReview)
 			m.NewAgent.Launching, m.NewAgent.launchGen = true, -1

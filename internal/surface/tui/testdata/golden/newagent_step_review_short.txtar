@@ -1,13 +1,13 @@
 -- plain.40x12 --
                                         
-  ∴ REX › NEW AGENT           step 7/7  
+  ∴ REX › NEW AGENT                     
 ────────────────────────────────────────
-  › summary  review, then launch        
+                               review   
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━    
                                         
-    slug     cc.opus.the-auth-test-is-f…
-                                        
-  ▸ launch                              
+       trust      this session          
+       ▸ [     ▶  Launch      ]         
     ✗ launch failed: the daemon         
-      answered that the session cap i…  
+      answered that the session cap…    
 ────────────────────────────────────────
-  enter launch · esc back · ? help · j/…
+  j/k move · esc back · enter change or…

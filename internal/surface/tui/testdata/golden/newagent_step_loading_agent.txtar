@@ -1,16 +1,16 @@
 -- plain.120x40 --
                                                                                                                         
-  ∴ REX › NEW AGENT    ~/dev/rex                                                                              step 1/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  › agent    pick an agent                                                                                              
-                                                                                                                        
-    ⠋ checking which agents are installed…                                                                              
-                                                                                                                        
+               agent       model       effort      skills       task      context      trust       review               
+            ━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────────────────            
                                                                                                                         
                                                                                                                         
                                                                                                                         
+                            Which agent?                                                                                
                                                                                                                         
                                                                                                                         
+                             ⠋ checking which agents are installed…                                                     
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -38,17 +38,17 @@
                                                                                                                         
                                                                                                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  j/k agent · enter next · esc close · ? help                                                                           
+  j/k move · enter choose · esc close                                                                                   
 -- plain.80x24 --
                                                                                 
-  ∴ REX › NEW AGENT    ~/dev/rex                                      step 1/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                
 ────────────────────────────────────────────────────────────────────────────────
-  › agent    pick an agent                                                      
+      agent    model   effort   skills    task    context   trust   review      
+    ━━━━━━━━━───────────────────────────────────────────────────────────────    
                                                                                 
-    ⠋ checking which agents are installed…                                      
+        Which agent?                                                            
                                                                                 
-                                                                                
-                                                                                
+         ⠋ checking which agents are installed…                                 
                                                                                 
                                                                                 
                                                                                 
@@ -63,17 +63,17 @@
                                                                                 
                                                                                 
 ────────────────────────────────────────────────────────────────────────────────
-  j/k agent · enter next · esc close · ? help                                   
+  j/k move · enter choose · esc close                                           
 -- plain.50x20 --
                                                   
-  ∴ REX › NEW AGENT                     step 1/7  
+  ∴ REX › NEW AGENT                               
 ──────────────────────────────────────────────────
-  › agent    pick an agent                        
+     agent                                        
+     ━━━━━───────────────────────────────────     
                                                   
-  ⠋ checking which agents are installed…          
+      Which agent?                                
                                                   
-                                                  
-                                                  
+       ⠋ checking which agents are installed…     
                                                   
                                                   
                                                   
@@ -84,4 +84,4 @@
                                                   
                                                   
 ──────────────────────────────────────────────────
-  j/k agent · esc close · ? help · enter next     
+  j/k move · esc close · enter choose             

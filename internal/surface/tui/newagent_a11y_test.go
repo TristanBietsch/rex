@@ -22,10 +22,16 @@ func naGoldenScreens() []goldenScreen {
 }
 
 // naHasCursor reports whether a plain screen shows where focus is: the ▸
-// row cursor or the text cursor; a preview shows the item it is on.
+// row cursor or the text cursor; a preview shows the item it is on, the
+// effort slider its ● and the task step its box (or why there is none).
 func naHasCursor(name, plain string) bool {
-	if strings.Contains(name, "preview") {
+	switch {
+	case strings.Contains(name, "preview"):
 		return strings.Contains(plain, "PASTE 1")
+	case strings.Contains(name, "effort"):
+		return strings.Contains(plain, "●")
+	case strings.Contains(name, "task"):
+		return strings.Contains(plain, "╭") || strings.Contains(plain, naTooSmall)
 	}
 	return strings.Contains(plain, "▸") || strings.Contains(plain, "█")
 }
@@ -75,26 +81,30 @@ func TestNewAgent_NoColorOnlyState(t *testing.T) {
 			}
 			st := m.NewAgent
 			require.NotNil(t, st, at)
-			require.Contains(t, plain, "› ", "%s: the current step has its mark", at)
+			require.Contains(t, plain, "━", "%s: the bar's ━ ends on the current step", at)
 			switch {
 			case st.Screen != naSteps:
+				require.Contains(t, plain, "› ", "%s: the current step has its mark", at)
 			case st.Step == naStepTrust:
-				require.Contains(t, plain, "(•)", "%s: the chosen trust row has its mark", at)
-			case st.Step == naStepReview:
-				require.Contains(t, plain, "▸ launch", "%s: the cursor row has ▸", at)
-			case st.Step == naStepModel && len(st.selection().effortOptions()) > 1:
-				require.Contains(t, plain, "[", "%s: the effort is bracketed", at)
+				require.Contains(t, plain, "●  ", "%s: the chosen trust row has its mark", at)
+			case st.Step == naStepReview && st.ReviewRow >= len(naSumTargets(m, st)):
+				require.Regexp(t, `▸ .*▶  Launch`, plain, "%s: the button under the cursor has ▸", at)
+			case st.Step == naStepEffort:
+				require.Equal(t, 1, strings.Count(plain, "●"), "%s: the level has its ●", at)
 			}
 		}
 	}
 }
 
-// naSpecKeys is every key of the spec's Keys table (R21 "Keys").
+// naSpecKeys is every key of the spec's "Keys and flow" table and the keys
+// for one step only.
 var naSpecKeys = []string{
-	"n", ":new", "tab", "shift+tab", "1-7", "ctrl+g", "enter", "ctrl+s", "ctrl+j", "alt+enter",
-	"paste", "@", "ctrl+o", "ctrl+e", "ctrl+u", "ctrl+w", "alt+backspace", "←", "→", "home", "end",
-	"↑", "↓", "j", "k", "gg", "G", "x", "delete", "r", "ctrl+t", "ctrl+a", "/", "h", "l", "space", "esc", "?",
+	"n", ":new", ":new!", "enter", "esc", "j", "k", "↓", "↑", "gg", "G", "h", "l", "←", "→",
+	"/", "space", "ctrl+s", "x", "ctrl+o", "p", "r", "e", "ctrl+]", "?",
 }
+
+// naGoneKeys are the keys the spec removed: none of them is in the help.
+var naGoneKeys = []string{"tab", "shift+tab", "1-7", "ctrl+g", "ctrl+t", "ctrl+a", "ctrl+e", "@"}
 
 // ? on the page (not in a typed task) opens help on the new-agent group
 // alone, every key of the spec's table in it; esc goes back to the page.
@@ -108,6 +118,9 @@ func TestNewAgent_HelpGroup(t *testing.T) {
 	}
 	for _, k := range naSpecKeys {
 		require.Contains(t, keys, k, "the new-agent help group lists %q", k)
+	}
+	for _, k := range naGoneKeys {
+		require.NotContains(t, keys, k, "%q was removed", k)
 	}
 
 	m := naOpen(t, naModel(t))
@@ -126,8 +139,8 @@ func TestNewAgent_HelpGroup(t *testing.T) {
 		require.Len(t, groups, 1)
 		require.Equal(t, groupNewAgent, groups[0].Title)
 		out := ansi.Strip(m.View())
-		require.Contains(t, out, "ctrl+g")
-		require.Contains(t, out, "import picker")
+		require.Contains(t, out, "ctrl+]")
+		require.Contains(t, out, "leave vim")
 		require.NotContains(t, out, "mark done / undo", "board rows are filtered out")
 	}
 

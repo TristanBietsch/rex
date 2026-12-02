@@ -1,87 +1,87 @@
 -- plain.120x40 --
                                                                                                                         
-  ∴ REX › NEW AGENT    ~/dev/rex                                                                              step 4/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                                                                                              
-  ✓ model    opus · effort max                                                                                          
-  – skills   not available                                                                                              
-  › task     what should it do?                                                                                         
-                                                                                                                        
-    IMPORT  ~/dev/rex                                                                                                   
-    > █                                                                                                                 
-    ⠋ indexing workspace… 3,812 files                                                            (picker usable after)  
+               agent       model       effort      skills       task      context      trust       review               
+            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────            
                                                                                                                         
                                                                                                                         
                                                                                                                         
+              What should it do?                                                                                        
                                                                                                                         
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
-                                                                                                                        
+            ╭──────────────────────────────────────────────────────────────────────────────────────────────╮            
+            │ ✗ editor: vim is not on PATH; install vim to write the task                                  │            
+            │                                                                                              │            
+            │ enter start vim again · esc close                                                            │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            │                                                                                              │            
+            ╰──────────────────────────────────────────────────────────────────────────────────────────────╯            
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  type to filter · esc back                                                                                             
+  enter start vim again · esc close                                                                                     
 -- plain.80x24 --
                                                                                 
-  ∴ REX › NEW AGENT    ~/dev/rex                                      step 4/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                
 ────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                                                      
-  ✓ model    opus · effort max                                                  
-  – skills   not available                                                      
-  › task     what should it do?                                                 
+      agent    model   effort   skills    task    context   trust   review      
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────    
                                                                                 
-    IMPORT  ~/dev/rex                                                           
-    > █                                                                         
-    ⠋ indexing workspace… 3,812 files                    (picker usable after)  
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
+      What should it do?                                                        
+    ╭──────────────────────────────────────────────────────────────────────╮    
+    │ ✗ editor: vim is not on PATH; install vim to write the task          │    
+    │                                                                      │    
+    │ enter start vim again · esc close                                    │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    │                                                                      │    
+    ╰──────────────────────────────────────────────────────────────────────╯    
 ────────────────────────────────────────────────────────────────────────────────
-  type to filter · esc back                                                     
+  enter start vim again · esc close                                             
 -- plain.50x20 --
                                                   
-  ∴ REX › NEW AGENT                     step 4/7  
+  ∴ REX › NEW AGENT                               
 ──────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                        
-  ✓ model    opus · effort max                    
-  – skills   not available                        
-  › task     what should it do?                   
+                         task                     
+     ━━━━━━━━━━━━━━━━━━━━━━━━━───────────────     
                                                   
-  IMPORT  ~/dev/rex                               
-  > █                                             
-  ⠋ indexing workspace… 3,812 files               
-                                                  
-                                                  
-                                                  
-                                                  
-                                                  
-                                                  
-                                                  
+      What should it do?                          
+    ╭────────────────────────────────────────╮    
+    │ ✗ editor: vim is not on PATH; install  │    
+    │ vim to write the task                  │    
+    │                                        │    
+    │ enter start vim again · esc close      │    
+    │                                        │    
+    │                                        │    
+    │                                        │    
+    │                                        │    
+    │                                        │    
+    ╰────────────────────────────────────────╯    
 ──────────────────────────────────────────────────
-  type to filter · esc back                       
+  enter start vim again · esc close               

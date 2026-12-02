@@ -1,11 +1,12 @@
 -- plain.120x40 --
                                                                                                                         
-  ∴ REX › NEW AGENT    ~/dev/rex                                                                              step 5/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                                                                                              
-  ✓ model    opus · effort max                                                                                          
-  ✓ skills   go-testing                                                                                                 
-  ✓ task     the auth test is flaky on CI, see the paste. fix it and add a regression test. [paste 1 · 38 lines]        
+               agent       model       effort      skills       task      context      trust       review               
+            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
   › context  add files or paste (optional)                                                            3 items · 7.1 KB  
                                                                                                                         
     PASTE 1                                                                                          38 lines · 1.8 KB  
@@ -34,19 +35,17 @@
     │     trace 18: example.com/app/internal/auth.check                                                              │  
     │     trace 19: example.com/app/internal/auth.check                                                              │  
     │     trace 20: example.com/app/internal/auth.check                                                              │  
-    │     trace 21: example.com/app/internal/auth.check                                                              │  
-    │ … 13 more lines                                                                                                │  
+    │ … 14 more lines                                                                                                │  
     └────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘  
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   e edit · r rename · x remove · j/k scroll · esc back                                                                  
 -- plain.80x24 --
                                                                                 
-  ∴ REX › NEW AGENT    ~/dev/rex                                      step 5/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                
 ────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                                                      
-  ✓ model    opus · effort max                                                  
-  ✓ skills   go-testing                                                         
-  ✓ task     the auth test is flaky on CI, see the paste. fix it and add a re…  
+      agent    model   effort   skills    task    context   trust   review      
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────    
+                                                                                
   › context  add files or paste (optional)                    3 items · 7.1 KB  
                                                                                 
     PASTE 1                                                  38 lines · 1.8 KB  
@@ -60,18 +59,18 @@
     │     trace 03: example.com/app/internal/auth.check                      │  
     │     trace 04: example.com/app/internal/auth.check                      │  
     │     trace 05: example.com/app/internal/auth.check                      │  
-    │ … 29 more lines                                                        │  
+    │     trace 06: example.com/app/internal/auth.check                      │  
+    │ … 28 more lines                                                        │  
     └────────────────────────────────────────────────────────────────────────┘  
 ────────────────────────────────────────────────────────────────────────────────
   e edit · r rename · x remove · j/k scroll · esc back                          
 -- plain.50x20 --
                                                   
-  ∴ REX › NEW AGENT                     step 5/7  
+  ∴ REX › NEW AGENT                               
 ──────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                        
-  ✓ model    opus · effort max                    
-  ✓ skills   go-testing                           
-  ✓ task     the auth test is flaky on CI, see …  
+                             context              
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────     
+                                                  
   › context  add files or paste (optional)        
                                                   
   PASTE 1                      38 lines · 1.8 KB  
@@ -81,7 +80,8 @@
   │ FAIL                                       │  
   │ FAIL  example.com/app/internal/auth 1.204s │  
   │     trace 01: example.com/app/internal/au… │  
-  │ … 33 more lines                            │  
+  │     trace 02: example.com/app/internal/au… │  
+  │ … 32 more lines                            │  
   └────────────────────────────────────────────┘  
 ──────────────────────────────────────────────────
   e edit · j/k scroll · esc back                  
