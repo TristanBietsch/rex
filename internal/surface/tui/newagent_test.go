@@ -426,8 +426,13 @@ func TestNewAgent_ViewFitsEverySize(t *testing.T) {
 			for i, l := range lines {
 				require.LessOrEqual(t, ansi.StringWidth(l), sz.w, "step %d %dx%d line %d: %q", step, sz.w, sz.h, i, ansi.Strip(l))
 			}
-			if sz.h >= 12 && step != naStepTask && step != naStepReview { // task: C3, review: C4
-				q := ansi.Truncate(naQuestion(m, m.NewAgent), naListWidth(sz.w), "…")
+			_, taskQ, _ := naTaskTop(sz.h)
+			if sz.h >= 12 && step != naStepReview && (step != naStepTask || taskQ) { // review: C4
+				qw := naListWidth(sz.w)
+				if step == naStepTask {
+					qw = max(naTrackSpan(sz.w)-2, 1)
+				}
+				q := ansi.Truncate(naQuestion(m, m.NewAgent), qw, "…")
 				require.Contains(t, ansi.Strip(m.View()), q, "step %d %dx%d: the question always shows", step, sz.w, sz.h)
 			}
 		}

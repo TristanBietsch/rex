@@ -10,10 +10,6 @@ import (
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
-// naPlaceholder is the empty task box's line until the editor is drawn in
-// it (C3).
-const naPlaceholder = "no task yet"
-
 // naKeyW is the transcript's key column: "context" and two spaces.
 const naKeyW = 9
 
@@ -324,6 +320,9 @@ func naHeadRows(bh int) int {
 // naBodyLines is the page body for a w wide, bh tall area: the progress
 // bar, the blank rows under it, then the step.
 func naBodyLines(m Model, st *NewAgentState, w, bh int) []string {
+	if st.Screen == naSteps && st.Step == naStepTask {
+		return naTaskPage(m, st, w, bh)
+	}
 	var head []string
 	if n := naHeadRows(bh); n > 0 {
 		head = append(naTrack(m, st, w), make([]string, n-naTrackRows)...)
@@ -332,9 +331,9 @@ func naBodyLines(m Model, st *NewAgentState, w, bh int) []string {
 }
 
 // naStepLines is the step under the progress bar in a w wide, bh tall area.
-// The list steps are naListPage and the review is its own layout; the task,
-// the picker and the preview are the top, a blank and their body in the
-// rows left.
+// The list steps are naListPage and the review is its own layout; the
+// picker and the preview are the top, a blank and their body in the rows
+// left. The task step is naTaskPage (naBodyLines).
 func naStepLines(m Model, st *NewAgentState, w, bh int) []string {
 	switch {
 	case st.Screen == naPreview && st.ItemIdx >= len(st.Items):
@@ -349,53 +348,18 @@ func naStepLines(m Model, st *NewAgentState, w, bh int) []string {
 	rows := max(bh-len(top)-1, 1)
 	ind := naIndentFor(w)
 	lw := max(w-(ind-2)-pageRightMargin, 1) // a list's width: its cursor column starts 2 in
-	fw := max(w-ind-pageRightMargin, 1)
 	lines := make([]string, 0, bh)
 	lines = append(lines, top...)
 	lines = append(lines, "")
-	switch {
-	case st.Screen == naImportScreen:
+	if st.Screen == naImportScreen {
 		lines = append(lines, indentLines(naImportBody(m, st, lw, rows), ind-2)...)
-	case st.Screen == naPreview && st.ItemIdx < len(st.Items):
+	} else {
 		lines = append(lines, indentLines(naPreviewBody(m, st, lw, rows), ind-2)...)
-	default:
-		lines = append(lines, indentLines(naTaskBody(m, st, fw, rows), ind)...)
 	}
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, w, "…")
 	}
 	return lines
-}
-
-// naTaskBody is the task box fw wide and rows high (two edges and at least
-// one text row).
-func naTaskBody(_ Model, st *NewAgentState, fw, rows int) []string {
-	return naEditorBox(st, fw, max(rows-2, 1))
-}
-
-// naEditorBox is the task in a box w wide with rows text rows: its first
-// rows lines, each cut to fit, or the placeholder while it is empty. It is
-// the plain-text stand-in until the editor is drawn in the box (C3).
-func naEditorBox(st *NewAgentState, w, rows int) []string {
-	w = max(w, 5)
-	inner := w - 4
-	text := make([]string, rows)
-	if strings.TrimSpace(st.Task) == "" {
-		text[0] = styleMuted.Render(ansi.Truncate(naPlaceholder, inner, "…"))
-	} else {
-		for i, l := range strings.SplitN(st.Task, "\n", rows+1) {
-			if i == rows {
-				break
-			}
-			text[i] = ansi.Truncate(protocol.FlattenDisplayText(l), inner, "…")
-		}
-	}
-	border := styleBorderFocus
-	out := []string{border.Render("┌" + strings.Repeat("─", w-2) + "┐")}
-	for _, l := range text {
-		out = append(out, border.Render("│ ")+padLine(l, inner)+border.Render(" │"))
-	}
-	return append(out, border.Render("└"+strings.Repeat("─", w-2)+"┘"))
 }
 
 // naItemsTotal is "N items · X KB": the count and the summed sizes.

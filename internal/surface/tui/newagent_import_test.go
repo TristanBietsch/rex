@@ -267,6 +267,7 @@ func TestImport_BigFileWarns(t *testing.T) {
 	m = naIndexed(t, m)
 	require.NoError(t, addPath(m.NewAgent, "big.log", false))
 	require.Equal(t, "! big.log is 2.0 MB: the agent may not read all of it", m.NewAgent.Err)
+	m.NewAgent.Step = naStepContext // the picker's step: the task step has no warning row
 	require.Contains(t, naView(m), "! big.log is 2.0 MB")
 }
 

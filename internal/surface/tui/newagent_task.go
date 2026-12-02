@@ -28,13 +28,14 @@ var naLookPath = exec.LookPath
 
 // naTaskTop is the task step's layout above the box on an h-row page: the
 // blank rows under the progress bar, whether the question shows, and the
-// blank rows under the question. The spec's gaps (3 and 2 on tall pages, 1
-// and 1 else) collapse to 0 when the box would get under naMinEditRows
-// rows, and then the question goes too (rulings R5, R5b).
+// blank rows under the question. The spec's gaps (3 under the bar on tall
+// pages, 1 else; the question one row above the box, two on tall pages)
+// collapse to 0 when the box would get under naMinEditRows rows, and then
+// the question goes too (rulings R5, R5b, R5c).
 func naTaskTop(h int) (gapBar int, question bool, gapQ int) {
-	gapBar, gapQ = 1, 1
+	gapBar, gapQ = 1, 0
 	if naTall(h) {
-		gapBar, gapQ = 3, 2
+		gapBar, gapQ = 3, 1
 	}
 	body := pageBodyHeight(h)
 	switch {
@@ -50,7 +51,7 @@ func naTaskTop(h int) (gapBar int, question bool, gapQ int) {
 // box spans the progress bar (naTrackSpan) and runs from under the question
 // to the last body row, with its border and one blank column each side
 // inside. ok is false when fewer than naMinEditRows rows or columns are
-// left: no editor runs and the box says the terminal is too small.
+// left: no editor runs and the step says the terminal is too small.
 func naTaskBoxInner(w, h int) (cols, rows int, ok bool) {
 	gapBar, question, gapQ := naTaskTop(h)
 	above := naTrackRows + gapBar + gapQ
