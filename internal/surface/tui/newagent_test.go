@@ -106,24 +106,7 @@ func TestNewAgent_PasteNeverLaunches(t *testing.T) {
 	require.Nil(t, cmd, "a paste never launches")
 	require.Equal(t, FocusNewAgent, m.Focus)
 	require.Equal(t, naStepTask, m.NewAgent.Step, "a paste never advances")
-	require.Equal(t, "fix\nit\n", m.NewAgent.Task.String())
 	require.Empty(t, m.PendingSelectSlug)
-}
-
-// A paste on any other step jumps to the task and inserts there; it ends
-// the return to the summary.
-func TestNewAgent_PasteOffTheTaskJumpsToTask(t *testing.T) {
-	for _, step := range []naStep{naStepAgent, naStepModel, naStepContext, naStepTrust, naStepReview} {
-		m := naOpen(t, naModel(t))
-		m = naAt(m, step)
-		m.NewAgent.ReturnToReview = true
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a paste"), Paste: true})
-		require.Nil(t, cmd, "step %d", step)
-		require.Equal(t, naStepTask, m.NewAgent.Step, "step %d", step)
-		require.False(t, m.NewAgent.ReturnToReview, "step %d", step)
-		require.Equal(t, "a paste", m.NewAgent.Task.String(), "step %d", step)
-		require.False(t, m.NewAgent.Launching)
-	}
 }
 
 func TestNewAgent_NOpensPageAndCommandNewToo(t *testing.T) {
@@ -154,13 +137,9 @@ func TestNewAgent_EnterWalksStepsSkippingSkills(t *testing.T) {
 
 func TestNewAgent_EnterInTheEditorGoesNextNeverLaunches(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-	m = naType(m, "it")
+	m.NewAgent.Task = "fix\nit\nnow"
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
-	m = naType(m, "now")
-	require.Equal(t, "fix\nit\nnow", m.NewAgent.Task.String())
-	require.Equal(t, naStepTask, m.NewAgent.Step, "newlines never advance")
+	require.Equal(t, naStepTask, m.NewAgent.Step, "alt+enter never advances")
 
 	m, cmd := naKey(m, key("enter"))
 	require.Nil(t, cmd, "enter in the task editor never launches")
@@ -171,7 +150,7 @@ func TestNewAgent_EnterInTheEditorGoesNextNeverLaunches(t *testing.T) {
 
 func TestNewAgent_SummaryLaunchesAndRemembers(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix")
+	m.NewAgent.Task += "fix"
 	m, _ = naWalk(t, m, naStepReview)
 	st := m.NewAgent
 	require.Equal(t, len(naSumTargets(m, st)), st.ReviewRow, "the cursor starts on the launch row")
@@ -227,7 +206,7 @@ func TestNewAgent_EscLadder(t *testing.T) {
 
 func TestNewAgent_SummaryJumpAndReturn(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix")
+	m.NewAgent.Task += "fix"
 	m, _ = naWalk(t, m, naStepReview)
 	launch := len(naSumTargets(m, m.NewAgent))
 
@@ -238,7 +217,7 @@ func TestNewAgent_SummaryJumpAndReturn(t *testing.T) {
 	require.Nil(t, cmd)
 	require.Equal(t, naStepTask, m.NewAgent.Step, "enter on a step row jumps to it")
 	require.True(t, m.NewAgent.ReturnToReview)
-	m = naType(m, " more")
+	m.NewAgent.Task += " more"
 	m, _ = naKey(m, key("enter"))
 	require.Equal(t, naStepReview, m.NewAgent.Step, "enter goes straight back")
 	require.False(t, m.NewAgent.ReturnToReview)
@@ -292,8 +271,7 @@ func TestNewAgent_TrustAlwaysOutsideHome(t *testing.T) {
 
 func TestNewAgent_ContextNextRow(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(9))
-	m = naAt(m, naStepContext)
+	m = naCtxPaste(m, nLines(9))
 	m, _ = naKey(m, key("j"))
 	require.Equal(t, 1, m.NewAgent.ItemIdx, "the last row is next ›")
 	require.Contains(t, naView(m), "▸ next ›")
@@ -315,62 +293,9 @@ func TestNewAgent_ContextNextRow(t *testing.T) {
 	require.Equal(t, naStepTrust, e.NewAgent.Step)
 }
 
-func TestNewAgent_EditorKeys(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m = naType(m, "fix the bug")
-	m, _ = naKey(m, key("ctrl+w"))
-	require.Equal(t, "fix the ", m.NewAgent.Task.String())
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyBackspace, Alt: true})
-	require.Equal(t, "fix ", m.NewAgent.Task.String())
-	m, _ = naKey(m, key(" "))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyHome})
-	m = naType(m, ">")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyEnd})
-	m = naType(m, "<")
-	require.Equal(t, ">fix  <", m.NewAgent.Task.String())
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyLeft})
-	m, _ = naKey(m, key("backspace"))
-	require.Equal(t, ">fix <", m.NewAgent.Task.String())
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-	m = naType(m, "b")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyUp})
-	require.Equal(t, 0, m.NewAgent.Task.Row)
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyDown})
-	require.Equal(t, 1, m.NewAgent.Task.Row)
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyRight})
-	require.Equal(t, 1, m.NewAgent.Task.Row)
-
-	// ctrl+u clears the line; on an empty line it clears the task text only.
-	m, _ = naKey(m, key("ctrl+u"))
-	require.Equal(t, ">fix \n", m.NewAgent.Task.String())
-	m.NewAgent.Trust = trustSession
-	m.NewAgent.SkillSel = map[string]bool{"x": true}
-	m = naPaste(m, nLines(9))
-	m, _ = naKey(m, key("ctrl+u"))
-	m, _ = naKey(m, key("ctrl+u"))
-	require.True(t, m.NewAgent.Task.Empty())
-	require.Equal(t, trustSession, m.NewAgent.Trust, "the trust choice stays")
-	require.Len(t, m.NewAgent.Items, 1, "and the context")
-	require.Len(t, m.NewAgent.SkillSel, 1, "and the skills")
-}
-
-func TestNewAgent_QuestionMarkOnAnEmptyTaskOpensHelp(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m, _ = naKey(m, key("?"))
-	require.Equal(t, FocusHelp, m.Focus)
-	m, _ = naKey(m, key("esc"))
-	require.Equal(t, FocusNewAgent, m.Focus)
-	m = naType(m, "why")
-	m, _ = naKey(m, key("?"))
-	require.Equal(t, FocusNewAgent, m.Focus, "a letter once the task has text")
-	require.Equal(t, "why?", m.NewAgent.Task.String())
-}
-
 func TestNewAgent_EscKeepsDraft(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "keep me")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-	m = naType(m, "please")
+	m.NewAgent.Task = "keep me\nplease"
 	m, cmd := naKey(m, key("esc"))
 	require.Nil(t, cmd)
 	require.Equal(t, FocusBoard, m.Focus, "the page opened on the task: esc closes it")
@@ -378,13 +303,13 @@ func TestNewAgent_EscKeepsDraft(t *testing.T) {
 	require.NotNil(t, m.newAgentDraft)
 
 	m = naOpen(t, m)
-	require.Equal(t, "keep me\nplease", m.NewAgent.Task.String())
+	require.Equal(t, "keep me\nplease", m.NewAgent.Task)
 	require.Contains(t, ansi.Strip(m.View()), "keep me")
 }
 
 func TestNewAgent_DraftRestoresItsStep(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "x")
+	m.NewAgent.Task = "x"
 	m = naAt(m, naStepTrust)
 	m, _ = naKey(m, key("q"))
 	require.Equal(t, FocusBoard, m.Focus)
@@ -450,9 +375,9 @@ func TestNewAgent_WheelMovesTheStepList(t *testing.T) {
 	require.Equal(t, "claude", m.NewAgent.choice().Tool)
 
 	m = naAt(m, naStepTask)
-	m = naType(m, "abc")
+	m.NewAgent.Task = "abc"
 	m = wheel(m, tea.MouseButtonWheelDown)
-	require.Equal(t, "abc", m.NewAgent.Task.String(), "the task ignores the wheel")
+	require.Equal(t, "abc", m.NewAgent.Task, "the task ignores the wheel")
 	require.Equal(t, naStepTask, m.NewAgent.Step)
 
 	m = naAt(m, naStepReview)
@@ -496,9 +421,7 @@ func TestNewAgent_ViewFitsEverySize(t *testing.T) {
 		for step := range naStepCount {
 			m := naOpen(t, naModel(t))
 			m.Width, m.Height = sz.w, sz.h
-			m = naType(m, strings.Repeat("a long task line ", 12))
-			m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-			m = naType(m, "日本語")
+			m.NewAgent.Task = strings.Repeat("a long task line ", 12) + "\n日本語"
 			m = naAt(m, step)
 			lines := strings.Split(m.View(), "\n")
 			require.Len(t, lines, sz.h, "step %d %dx%d", step, sz.w, sz.h)
@@ -520,7 +443,7 @@ func TestNewAgent_TranscriptShowsOnlyFinishedSteps(t *testing.T) {
 	for _, want := range []string{
 		"∴ REX › NEW AGENT", "step 5/8",
 		"  ✓ agent    ✻ Claude Code", "  ✓ model    opus · effort max", "  ✓ effort   max", "  – skills   not available",
-		"  › task     what should it do?", "describe the task",
+		"  › task     what should it do?", "no task yet",
 	} {
 		require.Contains(t, out, want)
 	}
@@ -541,7 +464,7 @@ func TestNewAgent_RexNewLine(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	st := m.NewAgent
 	st.SkillSel = map[string]bool{}
-	st.Task.Insert("fix the 'auth' test")
+	st.Task += "fix the 'auth' test"
 	line := naRexNewLine(st, "/w/proj", 300)
 	require.Equal(t, `$ rex new -tool claude -model opus -effort max -cwd /w/proj 'fix the '\''auth'\'' test'`, line)
 
@@ -554,8 +477,8 @@ func TestNewAgent_RexNewLine(t *testing.T) {
 	st.Items = []spawnctx.Item{{Kind: spawnctx.Paste, Name: "paste 1", Text: "x"}}
 	require.True(t, strings.HasSuffix(naRexNewLine(st, "/w/proj", 300), "  # + context + always trust"))
 
-	st.Task.Clear()
-	st.Task.Insert("fix it")
+	st.Task = ""
+	st.Task += "fix it"
 	st.Trust = trustAsk
 	st.Items = nil
 	require.Equal(t, `$ rex new -tool claude -model opus -effort max -cwd /w/proj 'fix it'`, naRexNewLine(st, "/w/proj", 300))
@@ -565,9 +488,9 @@ func TestNewAgent_RexNewLine(t *testing.T) {
 
 func TestNewAgent_SummaryWindowedAndCollapsed(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix")
+	m.NewAgent.Task += "fix"
 	for range 7 {
-		m = naPaste(m, nLines(9))
+		m = naCtxPaste(m, nLines(9))
 	}
 	m = naAt(m, naStepReview)
 
@@ -596,4 +519,15 @@ func TestNewAgent_SummaryWindowedAndCollapsed(t *testing.T) {
 		m, _ = naKey(m, key("k"))
 	}
 	require.Contains(t, naView(m), "▸ agent")
+}
+
+// The task is plain text: all of it reaches the prompt, and its first line
+// is the title.
+func TestNARequestUsesTaskString(t *testing.T) {
+	m := naOpen(t, naModel(t))
+	m.NewAgent.Task = "fix the login\nkeep the session\nadd a test"
+	req, err := m.NewAgent.request(spawnCWD(m), nil)
+	require.NoError(t, err)
+	require.Equal(t, "fix the login", req.Title)
+	require.Contains(t, req.InitialPrompt, "fix the login\nkeep the session\nadd a test")
 }

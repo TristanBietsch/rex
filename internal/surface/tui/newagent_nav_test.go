@@ -62,22 +62,19 @@ func TestNewAgentNav_EffortKeysOnTheEffortStep(t *testing.T) {
 
 func TestNewAgentNav_ImportReturnsToTheStep(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = navPress(m, "x", "ctrl+o")
-	require.Equal(t, naImportScreen, m.NewAgent.Screen)
-	m = navPress(m, "esc")
-	require.Equal(t, naSteps, m.NewAgent.Screen)
-	require.Equal(t, naStepTask, m.NewAgent.Step, "esc comes back to the step it came from")
-	require.Equal(t, "x", m.NewAgent.Task.String())
+	m = navPress(m, "ctrl+o")
+	require.Equal(t, naSteps, m.NewAgent.Screen, "on the task step ctrl+o belongs to the editor")
 
-	// From the context step the picker is the same, and esc stays there.
+	// From the context step ctrl+o opens the picker, and esc comes back there.
 	m = naAt(m, naStepContext)
 	m = navPress(m, "ctrl+o")
 	require.Equal(t, naImportScreen, m.NewAgent.Screen)
 	m = navPress(m, "esc")
-	require.Equal(t, naStepContext, m.NewAgent.Step)
+	require.Equal(t, naSteps, m.NewAgent.Screen)
+	require.Equal(t, naStepContext, m.NewAgent.Step, "esc comes back to the step it came from")
 	m = naAt(m, naStepTrust)
 	m = navPress(m, "ctrl+o")
-	require.Equal(t, naSteps, m.NewAgent.Screen, "ctrl+o is for the task and context steps")
+	require.Equal(t, naSteps, m.NewAgent.Screen, "ctrl+o is for the context step")
 }
 
 func TestNewAgentNav_GThenOtherKeyIsNotGg(t *testing.T) {

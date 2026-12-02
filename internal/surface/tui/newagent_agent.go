@@ -206,7 +206,7 @@ func refreshNewAgent(m Model, offer []registry.Tool, missing []onboardRow) Model
 	st.SkillCur = min(st.SkillCur, max(len(st.Skills)-1, 0))
 	if naSkipped(m, &st, st.Step) {
 		st.Step, _ = naStepFrom(m, &st, st.Step, 1)
-		st.Complete, st.Filtering = nil, false
+		st.Filtering = false
 	}
 	targets := naSumTargets(m, &st)
 	switch {

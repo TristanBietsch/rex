@@ -22,10 +22,11 @@ func naUpdate(m Model, msg tea.Msg) Model {
 	return next.(Model)
 }
 
-// naLaunch types task and presses ctrl+s; the page must start launching.
+// naLaunch adds task to the task and presses ctrl+s; the page must start
+// launching.
 func naLaunch(t *testing.T, m Model, task string) (Model, tea.Cmd) {
 	t.Helper()
-	m = naType(m, task)
+	m.NewAgent.Task += task
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.NotNil(t, cmd, "ctrl+s launches")
 	require.NotNil(t, m.NewAgent, "the page stays open until the daemon answers")
@@ -117,7 +118,7 @@ func TestNewAgent_TrustChoicesMatchWizard(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		m = naChooseTrust(t, m, trustAlways)
 		m.Store = nil
-		m = naType(m, "task")
+		m.NewAgent.Task += "task"
 		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 		require.Nil(t, cmd, "nothing is sent")
 		require.Equal(t, naStepReview, m.NewAgent.Step, "a trust failure lands on the review")
@@ -139,12 +140,12 @@ func TestNewAgent_LaunchKeepsPageUntilAnswer(t *testing.T) {
 
 	// Keys other than esc do nothing while it starts.
 	m = naType(m, "zz")
-	require.Equal(t, "fix the bug", m.NewAgent.Task.String())
+	require.Equal(t, "fix the bug", m.NewAgent.Task)
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.Nil(t, cmd, "no second launch")
 	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true})
 	require.Nil(t, cmd)
-	require.Equal(t, "fix the bug", m.NewAgent.Task.String())
+	require.Equal(t, "fix the bug", m.NewAgent.Task)
 
 	for _, sz := range []goldenSize{{120, 40}, {80, 24}, {50, 20}} {
 		m.Width, m.Height = sz.w, sz.h
@@ -160,7 +161,7 @@ func TestNewAgent_LaunchKeepsPageUntilAnswer(t *testing.T) {
 	m, _ = naKey(m, key("esc"))
 	require.Equal(t, FocusBoard, m.Focus)
 	require.NotNil(t, m.newAgentDraft)
-	require.Equal(t, "fix the bug", m.newAgentDraft.Task.String())
+	require.Equal(t, "fix the bug", m.newAgentDraft.Task)
 }
 
 func TestNewAgent_LaunchErrorKeepsDraft(t *testing.T) {
@@ -173,14 +174,14 @@ func TestNewAgent_LaunchErrorKeepsDraft(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := naOpen(t, naModel(t))
 			m.Width, m.Height = 80, 24
-			m = naPaste(m, nLines(12))
-			m, _ = naLaunch(t, m, " fix it")
-			task := m.NewAgent.Task.String()
+			m = naCtxPaste(m, nLines(12))
+			m, _ = naLaunch(t, m, "fix it")
+			task := m.NewAgent.Task
 			m = naUpdate(m, fail(m))
 			require.Equal(t, FocusNewAgent, m.Focus, "a failure never closes the page")
 			st := m.NewAgent
 			require.False(t, st.Launching)
-			require.Equal(t, task, st.Task.String())
+			require.Equal(t, task, st.Task)
 			require.Len(t, st.Items, 1)
 			require.Equal(t, "✗ launch failed: daemon is not running (rex daemon start). Your draft is kept.", st.Err)
 			require.Empty(t, m.Err, "not a board error too")
@@ -208,7 +209,7 @@ func TestNewAgent_LaunchErrorKeepsDraft(t *testing.T) {
 		require.NotNil(t, m.newAgentDraft)
 		require.False(t, m.newAgentDraft.Launching)
 		m = naOpen(t, m)
-		require.Equal(t, "fix it", m.NewAgent.Task.String())
+		require.Equal(t, "fix it", m.NewAgent.Task)
 	})
 
 	t.Run("a stale answer is ignored", func(t *testing.T) {
@@ -263,7 +264,7 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		require.NoError(t, os.Remove(link))
 		require.NoError(t, os.Symlink(outside, link))
 
-		m = naType(m, "read the notes")
+		m.NewAgent.Task += "read the notes"
 		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 		require.Nil(t, cmd, "nothing is sent")
 		require.False(t, m.NewAgent.Launching)
@@ -308,7 +309,7 @@ func TestNewAgent_PTYPasteCap(t *testing.T) {
 	m.lastSpawn = &quickChoice{Tool: "ollama"}
 	m = naOpen(t, m)
 	require.Equal(t, "ollama", m.NewAgent.choice().Tool)
-	m = naPaste(m, strings.Repeat("0123456789abcde\n", 17<<10/16))
+	m = naCtxPaste(m, strings.Repeat("0123456789abcde\n", 17<<10/16))
 	require.Len(t, m.NewAgent.Items, 1)
 
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
@@ -326,9 +327,9 @@ func TestNewAgent_PTYPasteCap(t *testing.T) {
 
 func TestNewAgent_PromptCapInKB(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, strings.Repeat("x", 32<<10-1))
+	m = naCtxPaste(m, strings.Repeat("x", 32<<10-1))
 	m = naPaste(m, strings.Repeat("y", 32<<10-1))
-	m.NewAgent.Task.Insert(strings.Repeat("t", 34<<10))
+	m.NewAgent.Task += strings.Repeat("t", 34<<10)
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.Nil(t, cmd)
 	lines := strings.Split(m.NewAgent.Err, "\n")
@@ -345,8 +346,8 @@ func TestNewAgent_RequestCarriesSummary(t *testing.T) {
 	st := m.NewAgent
 	require.NoError(t, addPath(st, "a.go", false))
 	require.NoError(t, addPath(st, "pkg/", false))
-	m = naPaste(m, nLines(12))
-	m = naType(m, " fix")
+	m = naCtxPaste(m, nLines(12))
+	m.NewAgent.Task = "fix"
 	req, err := m.NewAgent.request(spawnCWD(m), nil)
 	require.NoError(t, err)
 	require.Equal(t, []protocol.ContextRef{
@@ -450,14 +451,13 @@ func TestNewAgent_PlainPasteRefusesNewlines(t *testing.T) {
 	require.Equal(t, "ollama", m.NewAgent.choice().Tool)
 
 	// A one-line task with no context launches.
-	m = naType(m, "explain the build")
+	m.NewAgent.Task += "explain the build"
 	_, req, ok := naReq(t, m)
 	require.True(t, ok)
 	require.Equal(t, "explain the build", req.InitialPrompt)
 
 	// A second line is refused before anything launches.
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-	m = naType(m, "then fix it")
+	m.NewAgent.Task += "\nthen fix it"
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.Nil(t, cmd)
 	require.False(t, m.NewAgent.Launching)
@@ -467,9 +467,8 @@ func TestNewAgent_PlainPasteRefusesNewlines(t *testing.T) {
 	require.Contains(t, m.NewAgent.Err, "another agent")
 
 	// Context makes the prompt multi-line too.
-	m.NewAgent.Task.Clear()
-	m = naType(m, "explain ")
-	m = naPaste(m, nLines(9))
+	m.NewAgent.Task = "explain"
+	m = naCtxPaste(m, nLines(9))
 	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.Nil(t, cmd)
 	require.Contains(t, m.NewAgent.Err, "takes the prompt as typed lines")
@@ -539,7 +538,7 @@ func TestNewAgent_DraftFromAnotherFolder(t *testing.T) {
 	require.NotContains(t, ansi.Strip(m.View()), "~/dev/proj")
 	require.NoError(t, addPath(st, "b.go", false))
 	m.NewAgent.Err = ""
-	m = naType(m, "read b")
+	m.NewAgent.Task += "read b"
 	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.NotNil(t, cmd, m.NewAgent.Err)
 	require.True(t, m.NewAgent.Launching)

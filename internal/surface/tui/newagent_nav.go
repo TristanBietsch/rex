@@ -86,7 +86,7 @@ func naGo(m Model, s naStep) {
 	if s != naStepAgent && st.Step == naStepAgent {
 		st.Notice = "" // leaving the agent step, by any route, ends the open-time notice
 	}
-	st.Step, st.Complete, st.Filtering, st.gPending = s, nil, false, false
+	st.Step, st.Filtering, st.gPending = s, false, false
 	naEnterStep(m, st)
 	playNav(m)
 }
@@ -161,34 +161,19 @@ func naBack(m Model) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naTaskKey is a key on the task step, which always types: enter goes to
-// the next step, ctrl+j and alt+enter add a line.
+// naTaskKey is a key on the task step. The task is written in the editor
+// (B3); until it is wired, the step takes no typing: esc goes back, enter
+// goes on, and every other key is dropped (ruling R3).
 func naTaskKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
-	st := m.NewAgent
-	if st.Complete != nil {
-		if m, cmd, ok := naCompleteKey(m, k); ok {
-			return m, cmd
-		}
-	}
 	switch k.Type {
 	case tea.KeyEsc:
 		return naEsc(m)
-	case tea.KeyCtrlO:
-		return openImport(m), nil
 	case tea.KeyEnter:
 		if !k.Alt {
 			return naAdvance(m)
 		}
-	case tea.KeyRunes:
-		if isRune(k, '?') && st.Task.Empty() {
-			return openNewAgentHelp(m), nil
-		}
 	}
-	m, cmd := newAgentEditKey(m, k)
-	if m.NewAgent != nil {
-		naSyncComplete(m.NewAgent, k)
-	}
-	return m, cmd
+	return m, nil
 }
 
 // naStepKey is a key on any step but the task: the keys every step shares,

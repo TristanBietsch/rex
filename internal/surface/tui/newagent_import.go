@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -25,11 +24,9 @@ import (
 // ls-files in a repo, else a plain walk; 10,000 entries or 300 ms) off the
 // UI goroutine; closing the page cancels it. ctrl+o opens the import
 // picker over that index: type to fuzzy-match, space marks, enter adds the
-// marked rows (or the cursor row), → opens a folder and ← goes up. @ at a
-// word start in the task editor opens a six-row completion list under the
-// editor: enter or tab puts @path in the task and adds the item, esc
-// closes the list and keeps the typed text. Every path goes through
-// spawnctx.ValidatePath when it is added; a denylisted one waits for y.
+// marked rows (or the cursor row), → opens a folder and ← goes up. Every
+// path goes through spawnctx.ValidatePath when it is added; a denylisted
+// one waits for y.
 
 // The walk's caps and the preview's (spec limits table).
 const (
@@ -39,12 +36,8 @@ const (
 	naPreviewMax   = 200
 )
 
-// naCompleteRows is the @ completion list's height; naImportLimit caps the
-// picker's matches.
-const (
-	naCompleteRows = 6
-	naImportLimit  = 200
-)
+// naImportLimit caps the picker's matches.
+const naImportLimit = 200
 
 // walkWorkspace lists the workspace; tests swap it.
 var walkWorkspace = spawnctx.WalkCounted
@@ -185,12 +178,9 @@ type naImport struct {
 	added  bool
 }
 
-// naPending is a denylisted path waiting for y. For an @ completion, Row,
-// From and To are the typed "@text" that becomes "@path" once confirmed;
-// Row is -1 from the picker.
+// naPending is a denylisted path waiting for y.
 type naPending struct {
-	Rel           string
-	Row, From, To int
+	Rel string
 }
 
 // openImport is ctrl+o: the picker, afresh, over the step it was opened
@@ -199,7 +189,7 @@ func openImport(m Model) Model {
 	st := m.NewAgent
 	st.Import = &naImport{}
 	st.Screen = naImportScreen
-	st.Complete, st.gPending = nil, false
+	st.gPending = false
 	st.rowsKey = ""
 	playNav(m)
 	return m
@@ -332,7 +322,7 @@ func naImportAdd(st *NewAgentState, row string) {
 	for _, rel := range targets {
 		switch err := addPath(st, rel, false); {
 		case errors.Is(err, errNeedConfirm):
-			st.Pending = append(st.Pending, naPending{Rel: rel, Row: -1})
+			st.Pending = append(st.Pending, naPending{Rel: rel})
 		case err != nil:
 			if !strings.HasPrefix(st.Err, "✗") {
 				st.Err = naFail(err) // the first error shows
@@ -345,17 +335,16 @@ func naImportAdd(st *NewAgentState, row string) {
 }
 
 // naImportSettle closes the picker for the context step's list once nothing
-// waits for a confirm and something was added: from the task the page goes
-// to the context step, from the context step it stays there.
+// waits for a confirm and something was added.
 func naImportSettle(st *NewAgentState) {
 	if st.Screen == naImportScreen && st.Import != nil && len(st.Pending) == 0 && st.Import.added {
 		closeImport(st)
-		st.Step, st.Complete = naStepContext, nil
+		st.Step = naStepContext
 	}
 }
 
-// naPendingKey answers the first denylisted path waiting: y adds it (and,
-// from @, puts @path in the task); any other key skips it.
+// naPendingKey answers the first denylisted path waiting: y adds it; any
+// other key skips it.
 func naPendingKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	p := st.Pending[0]
@@ -363,109 +352,12 @@ func naPendingKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if isRune(k, 'y') {
 		if err := addPath(st, p.Rel, true); err != nil {
 			st.Err = naFail(err)
-		} else {
-			if p.Row >= 0 {
-				st.Task.ReplaceSpan(p.Row, p.From, p.To, "@"+p.Rel)
-			}
-			if st.Import != nil {
-				st.Import.added = true
-			}
+		} else if st.Import != nil {
+			st.Import.added = true
 		}
 	}
 	naImportSettle(st)
 	return m, nil
-}
-
-// naComplete is the open @ completion: the "@" is at rune Col of task line
-// Row; Cur is the list cursor.
-type naComplete struct {
-	Row, Col, Cur int
-}
-
-// completeQuery is the text typed after the "@", ok false once the
-// completion no longer applies: the cursor left the line or went before
-// the "@", the "@" is gone, or a space ended the word.
-func (st *NewAgentState) completeQuery() (string, bool) {
-	cp, c := st.Complete, &st.Task
-	if cp == nil || c.Row != cp.Row || cp.Row >= len(c.Lines) {
-		return "", false
-	}
-	line := c.Lines[cp.Row]
-	if cp.Col >= len(line) || line[cp.Col] != '@' || c.Col <= cp.Col || c.Col > len(line) {
-		return "", false
-	}
-	q := string(line[cp.Col+1 : c.Col])
-	if strings.ContainsFunc(q, unicode.IsSpace) {
-		return "", false
-	}
-	return q, true
-}
-
-// completeRows is the completion list for q: nothing while the walk runs.
-func (st *NewAgentState) completeRows(q string) []string {
-	if st.Indexing {
-		return nil
-	}
-	return spawnctx.Match(st.Index, q, naCompleteRows)
-}
-
-// naSyncComplete follows a task editor key: an "@" typed at a word start
-// opens the completion; once the typed text no longer fits, it closes.
-func naSyncComplete(st *NewAgentState, k tea.KeyMsg) {
-	c := &st.Task
-	if st.Complete == nil {
-		if !isRune(k, '@') || c.Row >= len(c.Lines) {
-			return
-		}
-		line, at := c.Lines[c.Row], c.Col-1
-		if at >= 0 && at < len(line) && line[at] == '@' && (at == 0 || unicode.IsSpace(line[at-1])) {
-			st.Complete = &naComplete{Row: c.Row, Col: at}
-		}
-		return
-	}
-	if _, ok := st.completeQuery(); !ok {
-		st.Complete = nil
-		return
-	}
-	st.Complete.Cur = 0
-}
-
-// naCompleteKey is a key while the completion is open; ok false leaves it
-// to the editor.
-func naCompleteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd, bool) {
-	st := m.NewAgent
-	cp := st.Complete
-	q, ok := st.completeQuery()
-	if !ok {
-		st.Complete = nil
-		return m, nil, false
-	}
-	rows := st.completeRows(q)
-	switch {
-	case k.Type == tea.KeyEsc:
-		st.Complete = nil
-	case k.Type == tea.KeyUp || k.Type == tea.KeyCtrlP:
-		cp.Cur = max(cp.Cur-1, 0)
-	case k.Type == tea.KeyDown || k.Type == tea.KeyCtrlN:
-		cp.Cur = min(cp.Cur+1, max(len(rows)-1, 0))
-	case (k.Type == tea.KeyEnter && !k.Alt) || k.Type == tea.KeyTab:
-		st.Complete = nil
-		if len(rows) == 0 {
-			break // nothing to take: the list closes, nothing launches
-		}
-		rel, c := rows[min(cp.Cur, len(rows)-1)], &st.Task
-		switch err := addPath(st, rel, false); {
-		case errors.Is(err, errNeedConfirm):
-			st.Pending = append(st.Pending, naPending{Rel: rel, Row: cp.Row, From: cp.Col, To: c.Col})
-		case err != nil:
-			st.Err = naFail(err)
-		default:
-			c.ReplaceSpan(cp.Row, cp.Col, c.Col, "@"+rel)
-		}
-	default:
-		return m, nil, false
-	}
-	return m, nil, true
 }
 
 // naLoadPreview reads what the preview of the item under the cursor shows:
@@ -685,29 +577,4 @@ func naImportHints(st *NewAgentState, narrow bool) [][2]string {
 // naPendingHints is the footer while a denylisted path waits for y.
 func naPendingHints() [][2]string {
 	return [][2]string{{"y", "add anyway"}, {"any other key", "skip"}}
-}
-
-// naCompleteLines is the @ completion list under the task editor, fw wide:
-// up to naCompleteRows matches, the loading state, or "no match"; nil when
-// it is closed.
-func naCompleteLines(m Model, st *NewAgentState, fw int) []string {
-	if st.Complete == nil || st.Step != naStepTask {
-		return nil
-	}
-	q, ok := st.completeQuery()
-	if !ok {
-		return nil
-	}
-	if st.Indexing {
-		return []string{"  " + naIndexingLine(m, st)}
-	}
-	rows := st.completeRows(q)
-	if len(rows) == 0 {
-		return []string{"  " + styleMuted.Render(ansi.Truncate("no match: esc keeps @"+protocol.FlattenDisplayText(q), max(fw-2, 1), "…"))}
-	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = naPathRow(st, r, i == st.Complete.Cur, false, false, fw)
-	}
-	return out
 }

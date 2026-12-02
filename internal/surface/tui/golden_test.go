@@ -655,7 +655,7 @@ func goldenNewAgentStep(t *testing.T, sz goldenSize, step naStep, installed ...s
 func goldenNewAgentFilled(t *testing.T, sz goldenSize, step naStep) Model {
 	t.Helper()
 	m, _ := goldenNewAgentStep(t, sz, naStepTask, "claude", "codex")
-	m = typeText(m, "the auth test is flaky on CI, see the paste. fix it and add a regression test. ")
+	m.NewAgent.Task = "the auth test is flaky on CI, see the paste. fix it and add a regression test."
 	m.NewAgent.SkillSel = map[string]bool{"go-testing": true}
 	m.NewAgent.Items = []spawnctx.Item{
 		{Kind: spawnctx.File, Name: "internal/auth/auth_test.go", Bytes: 4300},
@@ -668,6 +668,7 @@ func goldenNewAgentFilled(t *testing.T, sz goldenSize, step naStep) Model {
 	for i := range 34 {
 		log += fmt.Sprintf("    trace %02d: example.com/app/internal/auth.check\n", i+1)
 	}
+	naGo(m, naStepContext) // a paste becomes an item on the context step
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(log), Paste: true})
 	m.NewAgent.Trust, m.NewAgent.TrustFor = trustSession, spawnCWD(m)
 	naGo(m, step)

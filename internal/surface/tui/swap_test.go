@@ -254,7 +254,7 @@ func TestHandleReattach(t *testing.T) {
 func TestSwapDropsNewAgentDraftWithNotice(t *testing.T) {
 	m := swapBoard()
 	draft := &NewAgentState{}
-	draft.Task.Insert("secret task text")
+	draft.Task += "secret task text"
 	m.newAgentDraft = draft
 	m.newBuild = true
 	m.lastInput = time.Now().Add(-time.Hour)

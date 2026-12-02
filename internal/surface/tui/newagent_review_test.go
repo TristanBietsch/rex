@@ -147,7 +147,7 @@ func TestNewAgent_NoticeEndsWhenLeavingTheAgentStep(t *testing.T) {
 func TestNewAgent_RexNewLineDetails(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	st := m.NewAgent
-	st.Task.Insert("-rf the tests")
+	st.Task += "-rf the tests"
 	line := naRexNewLine(st, "/w/my proj", 300)
 	require.Contains(t, line, `-cwd '/w/my proj'`)
 	require.True(t, strings.HasSuffix(line, `'-rf the tests'`), line)
@@ -160,8 +160,8 @@ func TestNewAgent_RexNewLineDetails(t *testing.T) {
 
 	// The comment is kept whole when the title is cut.
 	st.Items = nil
-	st.Task.Clear()
-	st.Task.Insert(strings.Repeat("word ", 40))
+	st.Task = ""
+	st.Task += strings.Repeat("word ", 40)
 	st.Trust = trustAlways
 	cut := naRexNewLine(st, "/w", 80)
 	require.LessOrEqual(t, ansi.StringWidth(cut), 80)
@@ -198,15 +198,15 @@ func TestNewAgent_RefusalTextWraps(t *testing.T) {
 // :new! drops the kept draft and opens a fresh page; :new restores it.
 func TestCommand_NewBangClearsTheDraft(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "keep me")
+	m.NewAgent.Task = "keep me"
 	m, _ = naKey(m, key("esc"))
 	require.NotNil(t, m.newAgentDraft)
 
 	kept, _ := executeCommand(m, "new")
-	require.Equal(t, "keep me", kept.NewAgent.Task.String())
+	require.Equal(t, "keep me", kept.NewAgent.Task)
 
 	fresh, _ := executeCommand(m, "new!")
 	require.Equal(t, FocusNewAgent, fresh.Focus)
-	require.True(t, fresh.NewAgent.Task.Empty())
+	require.True(t, fresh.NewAgent.Task == "")
 	require.Nil(t, fresh.newAgentDraft)
 }

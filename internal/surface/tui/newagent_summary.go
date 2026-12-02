@@ -24,7 +24,7 @@ const naSumSubMax = 6
 // Assembling runs only when the page changed since the last time (Rev).
 func naPromptSize(st *NewAgentState) (int, error) {
 	if !st.sumOK || st.sumRev != st.Rev {
-		prompt, err := spawnctx.Assemble(strings.TrimSpace(st.Task.String()), st.Items, spawnctx.DefaultCaps)
+		prompt, err := spawnctx.Assemble(strings.TrimSpace(st.Task), st.Items, spawnctx.DefaultCaps)
 		st.sumRev, st.sumOK, st.sumBytes, st.sumErr = st.Rev, true, len(prompt), err
 	}
 	return st.sumBytes, st.sumErr
@@ -94,7 +94,7 @@ func naRexNewLine(st *NewAgentState, cwd string, w int) string {
 	}
 	head := strings.Join(parts, " ")
 	room := max(w-ansi.StringWidth(tail), 1) // the comment is reserved first
-	if title := taskTitle(st.Task.String()); title != "" {
+	if title := taskTitle(st.Task); title != "" {
 		title = protocol.FlattenDisplayText(title)
 		q := naShellQuote(title)
 		for ansi.StringWidth(head)+1+ansi.StringWidth(q) > room && title != "" {
@@ -132,7 +132,7 @@ func naSumKey(key string, cur bool) string {
 // naSumTaskCell is the task row's value (its first line, cut to room) and
 // the line count under it.
 func naSumTaskCell(st *NewAgentState, room int) (string, []string) {
-	task := strings.TrimSpace(st.Task.String())
+	task := strings.TrimSpace(st.Task)
 	if task == "" {
 		return styleDim.Render("empty"), nil
 	}
@@ -203,7 +203,7 @@ func naSummaryRows(m Model, st *NewAgentState, w int, sub bool) (lines []string,
 	label, value := naPromptCell(st)
 	lines = append(lines, naSumRow("  ", padRightStyled(label, naKeyW), value)...)
 	w0 := st.selection()
-	slug := deriveAgentSlug(w0.selectedTool().ID, w0.selectedModel().ID, taskTitle(st.Task.String()), existingSlugs(m))
+	slug := deriveAgentSlug(w0.selectedTool().ID, w0.selectedModel().ID, taskTitle(st.Task), existingSlugs(m))
 	lines = append(lines, naSumRow("  ", styleDim.Render(padRight("slug", naKeyW)), styleSlug.Render(protocol.FlattenDisplayText(slug)))...)
 	return lines, curLine
 }

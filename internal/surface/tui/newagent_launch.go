@@ -112,7 +112,7 @@ func launchNewAgent(m Model) (Model, tea.Cmd) {
 	st.Launching = true
 	st.launchGen = launchGens.Add(1)
 	// The progress shows under the current line, wherever the launch came from.
-	st.Screen, st.Filtering, st.Renaming, st.Complete, st.Import = naSteps, false, false, nil, nil
+	st.Screen, st.Filtering, st.Renaming, st.Import = naSteps, false, false, nil
 	return m, naLaunchCmd(m.Client, req, st.launchGen)
 }
 
@@ -299,7 +299,7 @@ func naSeedWizard(m Model) Model {
 	if d == nil || m.Wizard == nil {
 		return m
 	}
-	m.Wizard.TaskText = strings.Join(strings.Fields(d.Task.String()), " ")
+	m.Wizard.TaskText = strings.Join(strings.Fields(d.Task), " ")
 	if n := len(d.Items); n > 0 {
 		what := strconv.Itoa(n) + " context items were dropped"
 		if n == 1 {

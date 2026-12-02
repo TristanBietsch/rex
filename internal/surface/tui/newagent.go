@@ -91,7 +91,8 @@ type NewAgentState struct {
 	SkillsOn bool
 	SkillSel map[string]bool
 	SkillCur int
-	Task     Composer
+	// Task is the task text, written in the editor on the task step.
+	Task string
 	// Notice is the open-time notice (a remembered agent that is gone).
 	Notice string
 	// Trust is the folder-trust choice (P2, wizard_trust.go), TrustCur the
@@ -108,9 +109,8 @@ type NewAgentState struct {
 	Filtering  bool
 	Remembered quickChoice
 	// Items is the context (newagent_context.go), in prompt order; ItemIdx
-	// is the list cursor (len(Items) is the next row) and PasteSeq the last paste number given, so a
-	// removed paste's number is never reused while its placeholder may
-	// still be in the task.
+	// is the list cursor (len(Items) is the next row) and PasteSeq the last
+	// paste number given, so a removed paste's number is never reused.
 	Items    []spawnctx.Item
 	ItemIdx  int
 	PasteSeq int
@@ -146,11 +146,10 @@ type NewAgentState struct {
 	indexCount  *atomic.Int64
 	indexGen    int64
 	indexCancel context.CancelFunc
-	// Import is the open picker's state, Complete the open @ completion,
-	// Pending the denylisted paths waiting for y (D9).
-	Import   *naImport
-	Complete *naComplete
-	Pending  []naPending
+	// Import is the open picker's state, Pending the denylisted paths
+	// waiting for y (D9).
+	Import  *naImport
+	Pending []naPending
 	// rowsKey and rowsCache keep the picker's rows until the query, the
 	// folder or the index changes; sizes the rows' file sizes.
 	rowsKey   string
@@ -219,7 +218,7 @@ func taskTitle(task string) string {
 // nothing launches.
 func (st *NewAgentState) request(cwd string, existing []string) (protocol.NewSession, error) {
 	w := st.selection()
-	task := strings.TrimSpace(st.Task.String())
+	task := strings.TrimSpace(st.Task)
 	if err := st.naCheckLaunch(cwd); err != nil {
 		return protocol.NewSession{}, naInContext(err)
 	}
@@ -483,67 +482,24 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return naStepKey(m, k)
 }
 
-// naPasteKey is a bracketed paste: on the task it inserts; anywhere else it
-// jumps to the task (no longer returning to the review) and inserts. It
-// never advances a step.
+// naPasteErr is the error a bracketed paste gets on a step that takes none.
+const naPasteErr = "✗ paste in the task or on the context step"
+
+// naPasteKey is a bracketed paste. On the context step it becomes the next
+// paste item; on the task step it belongs to the editor; on any other step
+// it changes nothing and says where a paste goes. It never changes the
+// step.
 func naPasteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
-	if st.Step != naStepTask {
-		st.ReturnToReview = false
-		naGo(m, naStepTask)
-	}
-	st.Complete = nil
-	if err := addPaste(st, string(k.Runes)); err != nil {
-		st.Err = naFail(err)
-	}
-	return m, nil
-}
-
-// newAgentEditKey is a key in the task editor.
-func newAgentEditKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
-	st := m.NewAgent
-	c := &st.Task
-	switch k.Type {
-	case tea.KeyEnter:
-		if k.Alt {
-			c.Newline()
+	switch st.Step {
+	case naStepContext:
+		if err := addPaste(st, string(k.Runes)); err != nil {
+			st.Err = naFail(err)
 		}
-	case tea.KeyCtrlJ:
-		c.Newline()
-	case tea.KeyBackspace:
-		if k.Alt {
-			c.DeleteWord()
-		} else {
-			c.Backspace()
-		}
-	case tea.KeyCtrlW:
-		c.DeleteWord()
-	case tea.KeyCtrlE:
-		return m, editInEditor(-1, c.String())
-	case tea.KeyCtrlU:
-		if c.Row < len(c.Lines) && len(c.Lines[c.Row]) == 0 {
-			c.Clear() // an empty line: the task text goes, not the context
-			return m, nil
-		}
-		c.ClearLine()
-	case tea.KeyLeft:
-		c.Move(0, -1)
-	case tea.KeyRight:
-		c.Move(0, 1)
-	case tea.KeyUp:
-		c.Move(-1, 0)
-	case tea.KeyDown:
-		c.Move(1, 0)
-	case tea.KeyHome:
-		c.Home()
-	case tea.KeyEnd:
-		c.End()
-	case tea.KeySpace:
-		c.Insert(" ")
-	case tea.KeyRunes:
-		if !k.Alt {
-			c.Insert(string(k.Runes))
-		}
+	case naStepTask:
+		// The editor takes the paste (B3); until then it is dropped (R3).
+	default:
+		st.Err = naPasteErr
 	}
 	return m, nil
 }

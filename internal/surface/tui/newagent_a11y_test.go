@@ -111,10 +111,9 @@ func TestNewAgent_HelpGroup(t *testing.T) {
 	}
 
 	m := naOpen(t, naModel(t))
-	m = naType(m, "why")
 	m, _ = naKey(m, key("?"))
-	require.Equal(t, FocusNewAgent, m.Focus, "in a typed task ? is a letter")
-	require.Equal(t, "why?", m.NewAgent.Task.String())
+	require.Equal(t, FocusNewAgent, m.Focus, "on the task step ? belongs to the editor")
+	require.Nil(t, m.Help)
 
 	m, _ = naKey(m, key("enter")) // context
 	m, _ = naKey(m, key("?"))
@@ -135,7 +134,7 @@ func TestNewAgent_HelpGroup(t *testing.T) {
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyEsc})
 	require.Equal(t, FocusNewAgent, m.Focus, "esc goes back to the page")
 	require.NotNil(t, m.NewAgent)
-	require.Equal(t, "why?", m.NewAgent.Task.String(), "the draft is untouched")
+	require.Empty(t, m.NewAgent.Task, "the draft is untouched")
 	require.Equal(t, naStepContext, m.NewAgent.Step)
 
 	m = openHelp(closeNewAgent(m, true))

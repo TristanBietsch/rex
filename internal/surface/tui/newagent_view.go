@@ -10,8 +10,9 @@ import (
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
-// naPlaceholder is the empty task editor's hint.
-const naPlaceholder = "describe the task. @ adds a file, paste adds context"
+// naPlaceholder is the empty task box's line until the editor is drawn in
+// it (C3).
+const naPlaceholder = "no task yet"
 
 // naKeyW is the transcript's key column: "context" and two spaces.
 const naKeyW = 9
@@ -180,7 +181,7 @@ func naSkillsValue(st *NewAgentState) string {
 
 // naTaskValue is the task's first line and how many more it has.
 func naTaskValue(st *NewAgentState) string {
-	task := strings.TrimSpace(st.Task.String())
+	task := strings.TrimSpace(st.Task)
 	if task == "" {
 		return styleDim.Render("empty")
 	}
@@ -393,32 +394,27 @@ func naStepBody(m Model, st *NewAgentState, fw, lw, rows, ind int) []string {
 	return nil
 }
 
-// naTaskBody is the task editor box fw wide, rows high with the @ list
-// under it (at most what is left after a one-row box), as L1 says: the box
-// takes every row the completion does not.
-func naTaskBody(m Model, st *NewAgentState, fw, rows int) []string {
-	comp := naCompleteLines(m, st, fw)
-	if keep := max(rows-3, 0); len(comp) > keep { // two box edges and one text row
-		comp = comp[:keep]
-	}
-	text := max(rows-2-len(comp), 1)
-	return append(naEditorBox(m, st, fw, text), comp...)
+// naTaskBody is the task box fw wide and rows high (two edges and at least
+// one text row).
+func naTaskBody(_ Model, st *NewAgentState, fw, rows int) []string {
+	return naEditorBox(st, fw, max(rows-2, 1))
 }
 
-// naEditorBox is the task editor in a box w wide with rows text rows: the
-// placeholder while empty, the focus border and the cursor always (the task
-// step types).
-func naEditorBox(m Model, st *NewAgentState, w, rows int) []string {
+// naEditorBox is the task in a box w wide with rows text rows: its first
+// rows lines, each cut to fit, or the placeholder while it is empty. It is
+// the plain-text stand-in until the editor is drawn in the box (C3).
+func naEditorBox(st *NewAgentState, w, rows int) []string {
 	w = max(w, 5)
 	inner := w - 4
-	cur := cursorBlock(m)
-	text := st.Task.View(inner, rows, true, cur)
-	if st.Task.Empty() {
-		hint := styleMuted.Render(ansi.Truncate(naPlaceholder, inner, "…"))
-		if rows > 1 {
-			text[1] = hint
-		} else {
-			text[0] = ansi.Truncate(cur+hint, inner, "…")
+	text := make([]string, rows)
+	if strings.TrimSpace(st.Task) == "" {
+		text[0] = styleMuted.Render(ansi.Truncate(naPlaceholder, inner, "…"))
+	} else {
+		for i, l := range strings.SplitN(st.Task, "\n", rows+1) {
+			if i == rows {
+				break
+			}
+			text[i] = ansi.Truncate(protocol.FlattenDisplayText(l), inner, "…")
 		}
 	}
 	border := styleBorderFocus
