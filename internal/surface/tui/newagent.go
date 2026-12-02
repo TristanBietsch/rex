@@ -77,7 +77,7 @@ type NewAgentState struct {
 	gPending bool
 	// The lists' windows (nav.go): the agents, models, skills, context
 	// items and review rows.
-	itemsView, agentsView, modelsView, skillsView, sumView listView
+	itemsView, agentsView, modelsView, skillsView, trustView, sumView listView
 	// Tools are the agents offered (pickerTools) and Missing the ones left
 	// out because they are not installed. ToolIdx indexes Tools, ModelIdx
 	// the tool's models and EffortIdx the model's effort options.

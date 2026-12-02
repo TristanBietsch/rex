@@ -170,7 +170,7 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	m = naType(m, "x")
 	require.Empty(t, m.NewAgent.Items)
 	m.NewAgent.Indexing = false // the walk is in: the empty state, not the loading row
-	require.Contains(t, ansi.Strip(m.View()), "nothing added yet")
+	require.Contains(t, ansi.Strip(m.View()), "+ add files and folders")
 
 	// The next paste keeps numbering on.
 	m = naPaste(m, nLines(9))
@@ -183,11 +183,8 @@ func TestContextList_ViewAndSummary(t *testing.T) {
 	m = naCtxPaste(m, "--- FAIL: TestLogin (0.31s)\n"+nLines(37))
 	m.Width, m.Height = 80, 24
 	out := ansi.Strip(m.View())
-	require.Contains(t, out, "1 item · ", "the total sits on the current line")
 	require.Contains(t, out, "paste  paste 1")
-	require.Contains(t, out, `"--- FAIL`)
-	require.Contains(t, out, "38 lines")
-	require.Contains(t, out, "next ›")
+	require.Contains(t, out, "+ add files and folders")
 
 	m = naAt(m, naStepReview)
 	out = ansi.Strip(m.View())
@@ -429,16 +426,6 @@ func TestRename_RefusesTakenName(t *testing.T) {
 	require.True(t, strings.HasPrefix(st.Err, "✗ "), st.Err)
 	require.Equal(t, "paste 2", st.Items[1].Name)
 	require.True(t, st.Renaming, "a refused name stays in the editor")
-}
-
-func TestContextList_OneLinePasteRowSingular(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m = naCtxPaste(m, strings.Repeat("y", 1025))
-	require.Len(t, m.NewAgent.Items, 1)
-	m.Width, m.Height = 80, 24
-	out := ansi.Strip(m.View())
-	require.Contains(t, out, "1 line ")
-	require.NotContains(t, out, "1 lines")
 }
 
 // A bracketed paste on the context step becomes the next paste item,

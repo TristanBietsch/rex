@@ -43,9 +43,14 @@ func spawnTrustWizard(t *testing.T) (m Model, home, proj, sub string) {
 	return m, home, proj, sub
 }
 
-// trustText is the page's trust step body as plain text.
+// trustText is the page's trust step (question and rows) as plain text,
+// whatever step the page is on.
 func trustText(m Model) string {
-	return ansi.Strip(strings.Join(naTrustBody(m, m.NewAgent, 78, 40), "\n"))
+	st := m.NewAgent
+	back := st.Step
+	st.Step = naStepTrust
+	defer func() { st.Step = back }()
+	return ansi.Strip(strings.Join(naListPage(m, st, 120, 35), "\n"))
 }
 
 // naChooseTrust picks mode on the trust step as space does, then comes back
@@ -108,24 +113,18 @@ func TestNewAgentTrust_AlwaysAppendsAndTrusts(t *testing.T) {
 }
 
 func TestNewAgentTrust_LineShowsExactPaths(t *testing.T) {
-	m, _, proj, sub := spawnTrustWizard(t)
+	m, _, _, _ := spawnTrustWizard(t)
 	out := trustText(m)
-	require.Contains(t, out, "ask: the agent will ask")
-	require.Contains(t, out, "this session only")
-	require.Contains(t, out, "always: saves ~/dev/proj to auto_trust_dirs")
-	flat := strings.Join(strings.Fields(out), "")
-	// The folders are shown slashed (wrapPath breaks them at "/").
-	require.Contains(t, flat, filepath.ToSlash(sub), "this session trusts the folder it starts in")
-	require.Contains(t, flat, filepath.ToSlash(proj), "always trusts the repo folder")
-	require.NotContains(t, out, "trusted (auto_trust_dirs)")
+	require.Contains(t, out, "Trust ~/dev/proj/pkg?", "this session trusts the folder it starts in")
+	require.Contains(t, out, "Ask me")
+	require.Contains(t, out, "Trust for this session")
+	require.Contains(t, out, "Always trust ~/dev/proj", "always trusts the repo folder")
+	require.NotContains(t, out, "auto_trust_dirs")
 }
 
 func TestNewAgentTrust_CoveredFolderShowsTrusted(t *testing.T) {
 	m, _, proj, _ := spawnTrustWizard(t)
 	require.NoError(t, m.Store.Set("auto_trust_dirs", proj))
-	out := trustText(m)
-	require.Contains(t, out, "trusted (auto_trust_dirs)")
-	require.NotContains(t, out, "always:")
 	require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose: the step is skipped")
 
 	_, req, ok := launchReq(t, m)
@@ -136,8 +135,6 @@ func TestNewAgentTrust_CoveredFolderShowsTrusted(t *testing.T) {
 func TestNewAgentTrust_HomeFolderCannotBeTrusted(t *testing.T) {
 	m, home, _, _ := spawnTrustWizard(t)
 	t.Chdir(home)
-	out := trustText(m)
-	require.Contains(t, out, "home folder: start rex in a project folder to trust it")
 	require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose: the step is skipped")
 
 	// A choice left from another folder trusts nothing and saves nothing.
@@ -222,19 +219,15 @@ func TestCommandTrust_StripsControlCharacters(t *testing.T) {
 // line offers (and "always" saves) the workspace's repo folder, not the folder
 // the TUI was started in.
 func TestNewAgentTrust_WorkspaceBoardTrustsWorkspaceRoot(t *testing.T) {
-	m, home, proj, _ := spawnTrustWizard(t)
+	m, home, _, _ := spawnTrustWizard(t)
 	ws := filepath.Join(home, "dev", "other")
 	require.NoError(t, os.MkdirAll(filepath.Join(ws, ".git"), 0o700))
 	require.NoError(t, m.Store.Set("workspaces", true))
 	m.WS = &WorkspaceScope{ID: "w1", Name: "other", Root: ws}
 
-	var flat strings.Builder // long paths wrap; join the pieces back up
-	for _, l := range naTrustBody(m, m.NewAgent, 78, 40) {
-		flat.WriteString(strings.TrimSpace(l))
-	}
-	lines := flat.String()
-	require.Contains(t, lines, filepath.ToSlash(ws))
-	require.NotContains(t, lines, filepath.ToSlash(proj))
+	out := trustText(m)
+	require.Contains(t, out, "Trust ~/dev/other?")
+	require.NotContains(t, out, "~/dev/proj")
 
 	m = naChooseTrust(t, m, trustAlways)
 	require.Empty(t, m.Err)

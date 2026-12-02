@@ -74,14 +74,13 @@ func TestNewAgent_TrustChoicesMatchWizard(t *testing.T) {
 		m.Width, m.Height = 120, 40
 		m = naAt(m, naStepTrust)
 		out := ansi.Strip(m.View())
-		flat := strings.Join(strings.Fields(out), "")
-		require.Contains(t, out, "ask: the agent will ask")
-		require.Contains(t, out, "this session only")
-		require.Contains(t, out, "always: saves ~/dev/proj to auto_trust_dirs")
-		require.Contains(t, flat, filepath.ToSlash(spawnCWD(m)), "the session's folder, exact (slashed to wrap)")
+		require.Contains(t, out, "Trust ~/dev/proj?", "the session's folder, in the question")
+		for _, row := range []string{"Ask me", "Trust for this session", "Always trust this folder"} {
+			require.Contains(t, out, row)
+		}
 		m, _ = naKey(m, key("j"))
 		m, _ = naKey(m, key(" "))
-		require.Contains(t, ansi.Strip(m.View()), "(•) this session only", "the chosen row is marked")
+		require.Contains(t, ansi.Strip(m.View()), "●  Trust for this session", "the chosen row is marked")
 		for _, sz := range []goldenSize{{120, 40}, {80, 24}, {60, 20}, {59, 20}, {50, 20}, {40, 12}} {
 			m.Width, m.Height = sz.w, sz.h
 			lines := strings.Split(m.View(), "\n")
@@ -371,8 +370,8 @@ func TestNewAgent_ContextLoadingRow(t *testing.T) {
 
 	m.NewAgent.Indexing = false
 	out = naView(m)
-	require.Contains(t, out, "nothing added yet")
-	require.Contains(t, out, "ctrl+o  import files and folders")
+	require.Contains(t, out, "+ add files and folders")
+	require.Contains(t, out, "ctrl+o add")
 	require.NotContains(t, out, "indexing workspace")
 }
 

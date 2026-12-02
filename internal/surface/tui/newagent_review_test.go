@@ -53,8 +53,8 @@ func TestNewAgent_StaleTrustChoiceIsDropped(t *testing.T) {
 	_ = m
 }
 
-// On a short screen the trust rows window on the cursor: the cursor's radio,
-// label and folder stay together and visible.
+// On a short screen the trust rows window on the cursor: the cursor's row
+// stays visible, under the question.
 func TestNewAgent_TrustStepWindowsOnTheCursor(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.Width, m.Height = 40, 12
@@ -63,16 +63,8 @@ func TestNewAgent_TrustStepWindowsOnTheCursor(t *testing.T) {
 	out := naView(m)
 	lines := strings.Split(out, "\n")
 	require.Len(t, lines, 12)
-	require.Contains(t, out, "▸ ( ) always: saves")
-	require.Contains(t, out, "› trust")
-	i := -1
-	for n, l := range lines {
-		if strings.Contains(l, "▸ ( ) always") {
-			i = n
-		}
-	}
-	require.Greater(t, i, 0)
-	require.NotEmpty(t, strings.TrimSpace(lines[i+1]), "the folder follows its radio")
+	require.Contains(t, out, "▸ ○  Always trust this folder")
+	require.Contains(t, out, "Trust ~/dev/proj?")
 	m, _ = naKey(m, key(" "))
 	require.Equal(t, trustAlways, m.NewAgent.Trust)
 }
@@ -178,21 +170,9 @@ func TestNewAgent_NarrowHintsKeepEscAndHelp(t *testing.T) {
 			keys = append(keys, h[0])
 		}
 		require.Contains(t, keys, "esc", "step %d", step)
-		require.Contains(t, keys, "?", "step %d", step)
+		require.NotContains(t, keys, "?", "step %d: ? is in help, not the footer", step)
 		require.LessOrEqual(t, len(keys), 4)
 	}
-}
-
-func TestNewAgent_RefusalTextWraps(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	home, err := os.UserHomeDir()
-	require.NoError(t, err)
-	t.Chdir(home)
-	m = naAt(m, naStepTrust)
-	for _, l := range naTrustBody(m, m.NewAgent, 24, 10) {
-		require.LessOrEqual(t, ansi.StringWidth(l), 24, ansi.Strip(l))
-	}
-	require.Contains(t, strings.Join(strings.Fields(ansi.Strip(strings.Join(naTrustBody(m, m.NewAgent, 24, 10), " "))), " "), "home folder: start rex in a project folder to trust it")
 }
 
 // :new! drops the kept draft and opens a fresh page; :new restores it.

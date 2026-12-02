@@ -73,11 +73,11 @@ func cursorModels(t *testing.T) []protocol.ToolInfo {
 
 func TestAgentStep_EnterAndEsc(t *testing.T) {
 	m := naAgentOpen(t, naModel(t))
-	require.Contains(t, naView(m), "› agent")
+	require.Contains(t, naView(m), "Which agent?")
 	m, cmd := naKey(m, key("enter"))
 	require.Nil(t, cmd, "enter never launches")
 	require.Equal(t, naStepModel, m.NewAgent.Step, "enter confirms the agent and goes to the model")
-	require.Contains(t, naView(m), "› model")
+	require.Contains(t, naView(m), "Which model?")
 
 	// The page opened on the task; on an earlier step esc goes back one step
 	// (R21 K1, decided 2026-11-19), and on the first step it closes the page.
@@ -103,7 +103,7 @@ func TestAgentStep_ListsMissingDimmedUnselectable(t *testing.T) {
 	require.Equal(t, "cursor", m.NewAgent.choice().Tool, "j stops on the last installed agent")
 	v := naView(m)
 	require.Contains(t, v, "not installed")
-	require.Contains(t, v, "· "+st.Missing[0].Tool.Name[:4])
+	require.Contains(t, v, "not installed: "+st.Missing[0].Tool.Name[:4])
 
 	for range 5 {
 		m, _ = naKey(m, key("k"))
@@ -223,7 +223,7 @@ func TestEffortStep_EffortBracketed(t *testing.T) {
 	m := naModelOpen(t, naModel(t))
 	m, _ = naKey(m, key("enter"))
 	require.Equal(t, naStepEffort, m.NewAgent.Step)
-	require.Contains(t, naView(m), "["+m.NewAgent.choice().Effort+"]")
+	require.Contains(t, naView(m), "How hard should it think?")
 	for range 6 {
 		m, _ = naKey(m, key("h"))
 	}
@@ -234,8 +234,8 @@ func TestEffortStep_EffortBracketed(t *testing.T) {
 	m, _ = naKey(m, key("h"))
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyRight})
 	v := naView(m)
-	require.Contains(t, v, "[high]")
-	require.Contains(t, v, "effort  low  medium  [high]  xhigh  max")
+	require.Contains(t, v, "●")
+	require.Regexp(t, `low +medium +high +xhigh +max`, v, "every level is named under the slider")
 
 	// A model with no effort skips the step and its done line drops it.
 	m = naModel(t)
@@ -260,10 +260,10 @@ func TestSkillsStep_OnlyWithSkillArgs(t *testing.T) {
 	m, _ = naKey(m, key("enter")) // effort
 	m, _ = naKey(m, key("enter")) // skills
 	require.Equal(t, naStepSkills, m.NewAgent.Step)
-	require.Contains(t, naView(m), "› skills")
+	require.Contains(t, naView(m), "Load any skills?")
 	m, _ = naKey(m, key(" "))
 	require.Equal(t, []string{"go-testing"}, m.NewAgent.selection().chosenSkills())
-	require.Contains(t, naView(m), "[x] go-testing")
+	require.Contains(t, naView(m), "●  go-testing")
 	m, _ = naKey(m, key("j"))
 	m, _ = naKey(m, key(" "))
 	m, _ = naKey(m, key(" "))

@@ -252,15 +252,16 @@ func TestNewAgent_TrustSpacePicksAndStays(t *testing.T) {
 	require.Equal(t, trustAlways, m.NewAgent.Trust)
 }
 
-// Outside the home folder nothing can be saved: the always row is dimmed with
-// its reason and the cursor skips it.
+// Outside the home folder nothing can be saved: the folder offers no
+// "always" row, and j stops on this session.
 func TestNewAgent_TrustAlwaysOutsideHome(t *testing.T) {
 	m := naModel(t)
 	t.Chdir(t.TempDir())
 	m = naOpen(t, m)
 	m = naAt(m, naStepTrust)
 	out := naView(m)
-	require.Contains(t, out, "always: only folders inside your home can be saved")
+	require.Contains(t, out, "Trust for this session")
+	require.NotContains(t, out, "Always trust")
 	m, _ = naKey(m, key("j"))
 	m, _ = naKey(m, key("j"))
 	m, _ = naKey(m, key("j"))
@@ -269,16 +270,13 @@ func TestNewAgent_TrustAlwaysOutsideHome(t *testing.T) {
 	require.Equal(t, trustSession, m.NewAgent.Trust)
 }
 
-func TestNewAgent_ContextNextRow(t *testing.T) {
+func TestNewAgent_ContextAddRow(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m = naCtxPaste(m, nLines(9))
 	m, _ = naKey(m, key("j"))
-	require.Equal(t, 1, m.NewAgent.ItemIdx, "the last row is next ›")
-	require.Contains(t, naView(m), "▸ next ›")
-	m, _ = naKey(m, key("enter"))
-	require.Equal(t, naStepTrust, m.NewAgent.Step, "enter on next goes to the next step")
-
-	m = naAt(m, naStepContext)
+	require.Equal(t, 1, m.NewAgent.ItemIdx, "the last row is the add row")
+	require.Contains(t, naView(m), "▸ ")
+	require.Contains(t, naView(m), "+ add files and folders")
 	m, _ = naKey(m, key("k"))
 	m, _ = naKey(m, key("p"))
 	require.Equal(t, naPreview, m.NewAgent.Screen, "p on an item previews")
@@ -428,8 +426,9 @@ func TestNewAgent_ViewFitsEverySize(t *testing.T) {
 			for i, l := range lines {
 				require.LessOrEqual(t, ansi.StringWidth(l), sz.w, "step %d %dx%d line %d: %q", step, sz.w, sz.h, i, ansi.Strip(l))
 			}
-			if sz.h >= 12 {
-				require.Contains(t, ansi.Strip(m.View()), "› "+naStepNames[step], "step %d %dx%d: the current line always shows", step, sz.w, sz.h)
+			if sz.h >= 12 && step != naStepTask && step != naStepReview { // task: C3, review: C4
+				q := ansi.Truncate(naQuestion(m, m.NewAgent), naListWidth(sz.w), "…")
+				require.Contains(t, ansi.Strip(m.View()), q, "step %d %dx%d: the question always shows", step, sz.w, sz.h)
 			}
 		}
 	}

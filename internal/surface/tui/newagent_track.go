@@ -4,6 +4,9 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
 // naTrackRows is the progress bar's height: the step names, then the bar.
@@ -80,4 +83,66 @@ func naTrack(m Model, st *NewAgentState, w int) []string {
 	bar := strings.Repeat(" ", x0) + styleAccent.Render(strings.Repeat("━", done)) +
 		styleBorderFg.Render(strings.Repeat("─", rest)) + strings.Repeat(" ", max(w-x0-done-rest, 0))
 	return []string{names.String(), bar}
+}
+
+// naListWidth is the list column's width on a w-column page (cw in the
+// spec's Layout), centered.
+func naListWidth(w int) int { return max(min(64, w-12), 1) }
+
+// naSlider is the effort step's slider, three lines lw (the list column)
+// wide: one ○ per level joined by ━, the current level ●, the line accent
+// up to it and the border color after it; a blank line; the level names
+// centered under their dots, the current one accent and bold. Names that
+// would run into the one before are left out.
+func naSlider(st *NewAgentState, lw int) []string {
+	blank := strings.Repeat(" ", max(lw, 0))
+	opts := st.selection().effortOptions()
+	n := len(opts)
+	if n == 0 {
+		return []string{blank, blank, blank}
+	}
+	c := min(max(st.EffortIdx, 0), n-1)
+	step := max((lw-8)/max(n-1, 1), 2)
+	var dots, names strings.Builder
+	used, nameEnd := 0, 0
+	for i, o := range opts {
+		x := 4 + i*step
+		if x >= lw {
+			break
+		}
+		dot, style := "○", styleMuted
+		switch {
+		case i == c:
+			dot, style = "●", styleAccent.Bold(true)
+		case i < c:
+			style = styleAccent.Bold(true)
+		}
+		dots.WriteString(strings.Repeat(" ", x-used) + style.Render(dot))
+		used = x + 1
+		if seg := min(step-1, lw-used); i < n-1 && seg > 0 {
+			line := styleBorderFg
+			if i < c {
+				line = styleAccent
+			}
+			dots.WriteString(line.Render(strings.Repeat("━", seg)))
+			used += seg
+		}
+		name := protocol.FlattenDisplayText(o)
+		nw := ansi.StringWidth(name)
+		need := 0 // a space after the name before it
+		if nameEnd > 0 {
+			need = 1
+		}
+		if nx := x - nw/2; nx >= nameEnd+need && nx+nw <= lw {
+			ns := styleDim
+			if i == c {
+				ns = styleAccent.Bold(true)
+			}
+			names.WriteString(strings.Repeat(" ", nx-nameEnd) + ns.Render(name))
+			nameEnd = nx + nw
+		}
+	}
+	dots.WriteString(strings.Repeat(" ", max(lw-used, 0)))
+	names.WriteString(strings.Repeat(" ", max(lw-nameEnd, 0)))
+	return []string{dots.String(), blank, names.String()}
 }

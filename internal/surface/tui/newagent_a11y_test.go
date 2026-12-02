@@ -202,7 +202,7 @@ func TestNewAgent_AgentLoadingRow(t *testing.T) {
 func TestNewAgent_EffortHintOnTheEffortStep(t *testing.T) {
 	hasHL := func(m Model) bool {
 		for _, h := range naHints(m, m.NewAgent, false) {
-			if h[0] == "h/l" {
+			if h[0] == "←→" {
 				return true
 			}
 		}

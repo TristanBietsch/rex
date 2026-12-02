@@ -372,8 +372,10 @@ func naContextKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st.ItemIdx = min(max(st.ItemIdx, 0), n)
 	onItem := st.ItemIdx < n
 	switch {
+	case k.Type == tea.KeyEnter && !onItem && n > 0:
+		return openImport(m), nil // the "+ add files and folders" row
 	case k.Type == tea.KeyEnter:
-		return naAdvance(m)
+		return naAdvance(m) // an item, or an empty list
 	case onItem && isRune(k, 'p'):
 		st.Screen, st.PrevScroll = naPreview, 0
 		naLoadPreview(st)
