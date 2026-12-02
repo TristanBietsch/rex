@@ -36,12 +36,13 @@ type naEditorSpec struct {
 var naEditorOverride []string
 
 // naVimScript is one Ex line for vim 9 (an older vim has no ModeChanged
-// event, skips it and keeps its own status line). It turns off vim's
+// event, and Neovim installed as vim has no echoraw: both skip it and keep
+// their own status line). It turns off vim's
 // showmode, ruler and status line and, on every mode change and cursor
 // move, writes "ESC ] 7502 ; mode=<mode()> : pos=<line>,<col> BEL" to the
 // terminal with echoraw. execute keeps endif out of the autocmd, which
 // would take the rest of the line as its command.
-const naVimScript = `if exists('##ModeChanged') | set noshowmode noruler laststatus=0 | execute 'autocmd ModeChanged,CursorMoved,CursorMovedI * call echoraw(printf("\e]7502;mode=%s:pos=%d,%d\x07", mode(), line("."), col(".")))' | endif`
+const naVimScript = `if exists('##ModeChanged') && exists('*echoraw') | set noshowmode noruler laststatus=0 | execute 'autocmd ModeChanged,CursorMoved,CursorMovedI * call echoraw(printf("\e]7502;mode=%s:pos=%d,%d\x07", mode(), line("."), col(".")))' | endif`
 
 // naVimArgs follow vim: open on the last line in insert mode at its end,
 // wrap at word boundaries, no "~" rows past the text, the mode report, and

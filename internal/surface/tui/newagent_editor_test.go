@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,10 +41,11 @@ func TestNAEditorFor(t *testing.T) {
 }
 
 // The script is one Ex line that only acts on a vim with ModeChanged and
-// reports through echoraw.
+// echoraw (Neovim has the event but not the function), and reports through
+// echoraw.
 func TestNAVimScript(t *testing.T) {
 	require.NotContains(t, naVimScript, "\n")
-	require.True(t, strings.HasPrefix(naVimScript, "if exists('##ModeChanged') |"), naVimScript)
+	require.True(t, strings.HasPrefix(naVimScript, "if exists('##ModeChanged') && exists('*echoraw') |"), naVimScript)
 	require.True(t, strings.HasSuffix(naVimScript, "| endif"), naVimScript)
 	for _, want := range []string{
 		"set noshowmode noruler laststatus=0",
@@ -53,6 +56,37 @@ func TestNAVimScript(t *testing.T) {
 		require.Contains(t, naVimScript, want)
 	}
 	require.NotContains(t, naVimScript, "nvim")
+}
+
+// The production argv, run headless: vim installs the mode report and
+// turns off showmode; Neovim (installed as vim on some systems) gets
+// neither, so it raises no E117 and keeps its own status line. Each editor
+// is skipped when it is not on PATH.
+func TestNAEditorVimHeadless(t *testing.T) {
+	for _, tc := range []struct {
+		bin   []string
+		check string
+	}{
+		{[]string{"vim", "-Nu", "NONE", "-i", "NONE", "-es"},
+			`execute exists("#ModeChanged#*") && !&showmode ? "qa!" : "cq!"`},
+		{[]string{"nvim", "--headless", "-u", "NONE", "-i", "NONE"},
+			`execute exists("#ModeChanged#*") || !&showmode ? "cq!" : "qa!"`},
+	} {
+		t.Run(tc.bin[0], func(t *testing.T) {
+			if _, err := exec.LookPath(tc.bin[0]); err != nil {
+				t.Skip(tc.bin[0] + " is not on PATH")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			args := append(slices.Clone(tc.bin[1:]), naVimArgs...)
+			task := t.TempDir() + "/task.md"
+			require.NoError(t, os.WriteFile(task, []byte("fix the bug\n"), 0o600))
+			args = append(args, "-c", "doautocmd ModeChanged", "-c", tc.check, task)
+			out, err := exec.CommandContext(ctx, tc.bin[0], args...).CombinedOutput()
+			require.NoError(t, err, string(out))
+			require.NotContains(t, string(out), "E117")
+		})
+	}
 }
 
 func TestNAOSCScan(t *testing.T) {
