@@ -172,14 +172,28 @@ func TestNewAgent_SummaryLaunchesAndRemembers(t *testing.T) {
 func TestNewAgent_CtrlSLaunchesFromAnyStep(t *testing.T) {
 	for step := range naStepCount {
 		m := naOpen(t, naModel(t))
-		if naSkipped(m, m.NewAgent, step) {
-			continue
+		if step == naStepTask || naSkipped(m, m.NewAgent, step) {
+			continue // the task step never launches on ctrl+s
 		}
 		m = naAt(m, step)
 		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 		require.NotNil(t, cmd, "step %d", step)
 		require.True(t, m.NewAgent.Launching, "step %d", step)
 	}
+}
+
+// With no editor running (here vim is not on PATH) ctrl+s on the task step
+// still does not launch: the help says it never does there.
+func TestNewAgent_CtrlSOnTaskWithoutEditorDoesNotLaunch(t *testing.T) {
+	m := naOpen(t, naModel(t))
+	st := m.NewAgent
+	require.Equal(t, naStepTask, st.Step)
+	require.Nil(t, st.Editor)
+	st.EditErr = "✗ editor: vim is not on PATH; install vim to write the task"
+	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	require.Nil(t, cmd, "no NewSession request")
+	require.False(t, m.NewAgent.Launching)
+	require.Equal(t, naStepTask, m.NewAgent.Step)
 }
 
 func TestNewAgent_EscLadder(t *testing.T) {
@@ -389,7 +403,7 @@ func TestNewAgent_WheelMovesTheStepList(t *testing.T) {
 func TestNewAgent_LaunchFailureRouting(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.NewAgent.Items = []spawnctx.Item{{Kind: spawnctx.File, Name: "gone.go", Bytes: 3}}
-	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd := naCtrlS(m)
 	require.Nil(t, cmd)
 	require.Equal(t, naStepContext, m.NewAgent.Step, "a path error goes to the context step")
 	require.Contains(t, m.NewAgent.Err, "gone.go does not exist (any more). Go to context, x removes it.")

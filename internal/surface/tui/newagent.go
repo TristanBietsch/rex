@@ -24,10 +24,10 @@ import (
 // context, trust, review. A step with nothing to decide is skipped both
 // ways (naSkipped). Finished steps stack above as `✓ key  value` lines, the
 // current one is a `› key  question` line with its body under it. enter
-// moves on; on the review it launches (ctrl+s launches from anywhere).
-// esc goes back one step (naBack); on the step the page opened on, or the
-// first step, it closes the page, keeping the draft in memory for the next
-// n (D4); nothing of it is written to disk.
+// moves on; on the review it launches (ctrl+s launches from any step but
+// the task). esc goes back one step (naBack); on the step the page opened
+// on, or the first step, it closes the page, keeping the draft in memory for
+// the next n (D4); nothing of it is written to disk.
 
 // naStep is a step of the flow, in order.
 type naStep int
@@ -437,7 +437,7 @@ func naResetItemsRoot(st *NewAgentState) {
 
 // updateNewAgentKey routes a key on the page. A paste only ever inserts (or
 // jumps to the task to insert); enter never launches except on the review's
-// launch row; ctrl+s launches from anywhere.
+// launch row; ctrl+s launches from any step but the task.
 func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	if st == nil {
@@ -474,7 +474,8 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		return naFilterKey(m, k), nil
 	case k.Paste:
 		return naPasteKey(m, k)
-	case k.Type == tea.KeyCtrlS:
+	case k.Type == tea.KeyCtrlS && st.Step != naStepTask:
+		// Never from the task step, editor running or not (keys.go help).
 		return launchNewAgent(m)
 	}
 	if st.Step == naStepTask {

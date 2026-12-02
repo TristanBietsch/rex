@@ -22,12 +22,21 @@ func naUpdate(m Model, msg tea.Msg) Model {
 	return next.(Model)
 }
 
+// naCtrlS presses ctrl+s. ctrl+s never launches from the task step, so from
+// there it goes to the review first.
+func naCtrlS(m Model) (Model, tea.Cmd) {
+	if m.NewAgent.Step == naStepTask {
+		m = naAt(m, naStepReview)
+	}
+	return naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+}
+
 // naLaunch adds task to the task and presses ctrl+s; the page must start
 // launching.
 func naLaunch(t *testing.T, m Model, task string) (Model, tea.Cmd) {
 	t.Helper()
 	m.NewAgent.Task += task
-	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd := naCtrlS(m)
 	require.NotNil(t, cmd, "ctrl+s launches")
 	require.NotNil(t, m.NewAgent, "the page stays open until the daemon answers")
 	require.True(t, m.NewAgent.Launching)
@@ -118,7 +127,7 @@ func TestNewAgent_TrustChoicesMatchWizard(t *testing.T) {
 		m = naChooseTrust(t, m, trustAlways)
 		m.Store = nil
 		m.NewAgent.Task += "task"
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd, "nothing is sent")
 		require.Equal(t, naStepReview, m.NewAgent.Step, "a trust failure lands on the review")
 		require.Equal(t, FocusNewAgent, m.Focus)
@@ -264,7 +273,7 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		require.NoError(t, os.Symlink(outside, link))
 
 		m.NewAgent.Task += "read the notes"
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd, "nothing is sent")
 		require.False(t, m.NewAgent.Launching)
 		require.Contains(t, m.NewAgent.Err, "✗ notes.txt links to ")
@@ -277,7 +286,7 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		m = naIndexed(t, m)
 		require.NoError(t, addPath(m.NewAgent, "a.go", false))
 		require.NoError(t, os.Remove(filepath.Join(root, "a.go")))
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd)
 		require.Contains(t, m.NewAgent.Err, "✗ a.go does not exist (any more).")
 	})
@@ -295,7 +304,7 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(other, "a.go"), []byte("package b\n"), 0o600))
 		t.Chdir(other)
 		m = naOpen(t, m)
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd, "the same name in another folder is another file")
 		require.Contains(t, m.NewAgent.Err, "✗ a.go was added in ~/dev/proj; new agents now start in ~/dev/other.")
 		require.Len(t, m.NewAgent.Items, 1, "the draft is kept")
@@ -457,7 +466,7 @@ func TestNewAgent_PlainPasteRefusesNewlines(t *testing.T) {
 
 	// A second line is refused before anything launches.
 	m.NewAgent.Task += "\nthen fix it"
-	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd := naCtrlS(m)
 	require.Nil(t, cmd)
 	require.False(t, m.NewAgent.Launching)
 	require.True(t, strings.HasPrefix(m.NewAgent.Err, "✗ "), m.NewAgent.Err)
@@ -468,13 +477,13 @@ func TestNewAgent_PlainPasteRefusesNewlines(t *testing.T) {
 	// Context makes the prompt multi-line too.
 	m.NewAgent.Task = "explain"
 	m = naCtxPaste(m, nLines(9))
-	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd = naCtrlS(m)
 	require.Nil(t, cmd)
 	require.Contains(t, m.NewAgent.Err, "takes the prompt as typed lines")
 
 	// The same draft launches with an agent that takes argv or a bracketed paste.
 	m.NewAgent.choose(quickChoice{Tool: "claude"})
-	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd = naCtrlS(m)
 	require.NotNil(t, cmd)
 	require.True(t, m.NewAgent.Launching)
 }

@@ -22,8 +22,8 @@ import (
 //     navigator (nav.go); on the effort step they and h/l, ←/→ move along
 //     the levels.
 //
-// ctrl+s launches from anywhere; ctrl+o opens the import picker on the task
-// and context steps.
+// ctrl+s launches from any step but the task; ctrl+o opens the import
+// picker on the task and context steps.
 
 // naSkipped reports whether step s does not apply: the model step for an
 // agent with no models, the effort step for a model with no effort options,
