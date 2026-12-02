@@ -110,18 +110,18 @@ Question: `What should it do?`, two columns in from the progress bar's left edge
 
 The bottom border carries vim's mode on the left (` INSERT ` accent bold, ` NORMAL `, ` VISUAL `, ` REPLACE ` dim bold) and the cursor's `line,col` on the right (muted). It stays empty until the editor reports a mode.
 
-**The editor.** `$EDITOR`, else `vim`, else `vi`, as `editorCmd` looks it up today. On Windows the fallback is `vim` if it is on `PATH`, else the step shows an error, since `notepad` has no terminal UI. The command is split on white space and run directly, never through a shell, as `editorCmd` does today.
+**The editor.** Always `vim` from `PATH`, whatever `$EDITOR` says. Neovim and other editors are not supported in the box. Without `vim` on `PATH`, the step shows `✗ editor: vim is not on PATH; install vim to write the task`. The command runs directly, never through a shell.
 
-The box needs an editor that runs in the terminal. When the base name of `$EDITOR` is a known GUI editor (`code`, `cursor`, `windsurf`, `subl`, `zed`, `mate`, `gedit`, `open`), the box uses `vim`, else `vi`. An editor that exits within a second, without writing the file and without drawing anything, gets the error `✗ editor: it quit at once; set EDITOR to a terminal editor` (see the exit table's last row).
+An editor run that exits within a second, without writing the file and without drawing anything, gets the error `✗ editor: it quit at once` (see the exit table's last row).
 
-When the command's base name is `vim` or `nvim`, rex adds:
+rex starts vim with:
 
 - `+` and `+startinsert!`: open on the last line, in insert mode, at its end.
 - `-c 'setlocal linebreak'`: wrap at word boundaries (fixes N1).
 - `-c 'set fillchars+=eob:\ '`: no `~` rows past the end of the text.
-- One `-c` script that runs only when the editor has the `ModeChanged` event (vim 9, Neovim 0.10). It turns off vim's own `showmode`, `ruler` and status line and installs autocommands (`ModeChanged`, `CursorMoved`, `CursorMovedI`) that write the mode and `line,col` to the terminal as a private OSC sequence. rex reads the sequence from the PTY output and draws it in the border. An editor without `ModeChanged` keeps its own status line, and the border stays empty.
+- One `-c` script that runs only when vim has the `ModeChanged` event (vim 9). It turns off vim's own `showmode`, `ruler` and status line and installs autocommands (`ModeChanged`, `CursorMoved`, `CursorMovedI`) that write the mode and `line,col` to the terminal as a private OSC sequence with `echoraw()`. rex reads the sequence from the PTY output and draws it in the border. An older vim without `ModeChanged` keeps its own status line, and the border stays empty.
 
-The user's vimrc still loads, so their settings and mappings work. Other editors (nano, helix, emacs `-nw`) run with the file only and no flags; the border stays empty and the footer says `save and quit to continue`.
+The user's vimrc still loads, so their settings and mappings work.
 
 **The file.** `task.md` in a fresh 0700 temp folder, written 0600 with the current task (reuse `writePrivate`, `readCapped` and `naEditorMax`, 1 MiB). The folder is removed when the editor run ends, on every path.
 
@@ -140,7 +140,7 @@ A paste on this step is plain text in the editor. It does not become a paste ite
 | 0 | yes (`:wq`, `:x` or `ZZ` after a change, `:w` then `:q`) | The task becomes the file's text (sanitized, trailing newlines dropped, binary refused as today) and the flow goes on |
 | 0 | no (`:q`, `:q!`, `ZQ`, and `ZZ` or `:x` on unchanged text) | The task stays as it was and the flow goes back |
 | non-zero | either (`:cq`) | The task stays as it was and the flow goes back |
-| killed by a signal, failed to start, or quit at once (above) | either | The task stays as it was, the step stays, and the box shows the error (`✗ editor: …`); `enter` starts the editor again and `esc` goes back |
+| killed by a signal, failed to start (no `vim`), or quit at once (above) | either | The task stays as it was, the step stays, and the box shows the error (`✗ editor: …`); `enter` starts the editor again and `esc` goes back |
 
 `ZZ` on unchanged text goes back, because vim does not write the file. The footer names `:wq`, which always writes.
 
@@ -233,7 +233,7 @@ Removed: digit jumps (K1), `tab` and `shift+tab`, `ctrl+g`, `ctrl+t`, `ctrl+a`, 
 
 ## Left to the builder
 
-- The OSC number (pick one rex does not use; 7501 is taken by the status OSC) and the exact vim and Neovim scripts.
+- The OSC number (pick one rex does not use; 7501 is taken by the status OSC) and the exact vim script.
 - Where the OSC is read: the vt10x fork or a scan of the PTY output.
 - The package the console type moves to.
 
@@ -255,4 +255,4 @@ Settled after a builder review, from today's code:
 9. The model list is today's `MergeModels` list, catalog models included.
 10. The trust question names `SessionDir`; the "always" row names `AlwaysDir` when the two differ.
 11. `e` still edits a paste item with the whole terminal. Only the task gets the box.
-12. The editor is `$EDITOR`, as today, and a known GUI editor falls back to `vim` in the box.
+12. The box always runs `vim`; `$EDITOR` and Neovim are not used there (the user's call, replacing an earlier `$EDITOR` lookup).
