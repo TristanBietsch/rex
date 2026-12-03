@@ -112,11 +112,11 @@ const sgrReset = termenv.CSI + termenv.ResetSeq + "m"
 //
 // C1 control and bidi control runes are drawn as spaces.
 //
-// The row is always exactly len(cells) terminal columns. vt10x gives every
-// rune one cell, but a terminal draws a wide (CJK, emoji) rune over two
-// columns: a blank cell after a wide rune is taken as its right half (apps
-// that place text by column leave it empty) and skipped, a rune that would
-// cross the right edge ends the row, and the row is padded to width.
+// The row is always exactly len(cells) terminal columns. vt10x stores a
+// wide (CJK, emoji) rune in two cells, the second a dummy (AttrWideDummy)
+// that is skipped: the terminal draws the rune over both columns. A rune
+// that would cross the right edge ends the row, and the row is padded to
+// width.
 // Without this a row came out wider than the popup, which then re-centered
 // and threw mouse hit-testing off.
 func (p *glyphPainter) row(cells []vt10x.Glyph, cursorX int) string {
@@ -129,6 +129,9 @@ func (p *glyphPainter) row(cells []vt10x.Glyph, cursorX int) string {
 	simple := true // every rune drawn is one column wide
 	for x := 0; x < cols; x++ {
 		g := cells[x]
+		if g.Mode&vt10x.AttrWideDummy != 0 {
+			continue // the wide rune before it covers this column
+		}
 		r := g.Char
 		if r == 0 || isUnsafeRune(r) {
 			// C1 and bidi controls would act on the user's terminal if
@@ -159,9 +162,6 @@ func (p *glyphPainter) row(cells []vt10x.Glyph, cursorX int) string {
 		}
 		out.WriteRune(r)
 		width += w
-		if w == 2 && x+1 < len(cells) && x+1 != cursorX && isBlankGlyph(cells[x+1]) {
-			x++
-		}
 	}
 	if open {
 		out.WriteString(sgrReset)
@@ -194,12 +194,6 @@ func runeCols(r rune) int {
 		return 1
 	}
 	return ansi.StringWidth(string(r))
-}
-
-// isBlankGlyph reports whether g draws nothing: an empty or space cell with
-// no background and no reverse video.
-func isBlankGlyph(g vt10x.Glyph) bool {
-	return (g.Char == 0 || g.Char == ' ') && g.BG == vt10x.DefaultBG && g.Mode&vt10x.AttrReverse == 0
 }
 
 // attachRowCache is one popup row's last rendered output and the cells and

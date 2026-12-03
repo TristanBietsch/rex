@@ -76,6 +76,7 @@ type TerminalInfo struct {
 	w          io.Writer
 	cols, rows int
 	scrollback func(line []Glyph)
+	runeWidth  func(rune) int
 }
 
 func WithWriter(w io.Writer) TerminalOption {
@@ -102,6 +103,17 @@ func WithSize(cols, rows int) TerminalOption {
 func WithScrollback(fn func(line []Glyph)) TerminalOption {
 	return func(info *TerminalInfo) {
 		info.scrollback = fn
+	}
+}
+
+// WithRuneWidth sets how many columns a rune takes. A rune fn gives 2 takes
+// two cells (AttrWide, then AttrWideDummy) and advances the cursor by two,
+// as on a real terminal; any other width takes one cell. Without it every
+// rune takes one cell. Pass the width the renderer uses, so both agree.
+// (rex fork addition.)
+func WithRuneWidth(fn func(rune) int) TerminalOption {
+	return func(info *TerminalInfo) {
+		info.runeWidth = fn
 	}
 }
 

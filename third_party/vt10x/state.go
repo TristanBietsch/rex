@@ -18,6 +18,8 @@ const (
 	attrItalic
 	attrBlink
 	attrWrap
+	attrWide
+	attrWideDummy
 )
 
 // Glyph.Mode bits for the attributes a renderer draws (rex fork). A cell
@@ -37,6 +39,14 @@ const (
 	AttrBlink = attrBlink
 	AttrGfx   = attrGfx
 	AttrWrap  = attrWrap
+)
+
+// With WithRuneWidth, a rune two columns wide takes two cells, as in st:
+// AttrWide marks the cell that holds it and AttrWideDummy the cell after,
+// which holds no rune (Char 0) and must not be drawn. (rex fork.)
+const (
+	AttrWide      = attrWide
+	AttrWideDummy = attrWideDummy
 )
 
 const (
@@ -144,6 +154,7 @@ type State struct {
 	title         string
 	colorOverride map[Color]Color
 	scrollback    func(line []Glyph) // see WithScrollback
+	runeWidth     func(rune) int     // see WithRuneWidth; nil = one cell per rune
 	partial       []byte             // incomplete UTF-8 rune awaiting its next Write
 }
 
@@ -362,6 +373,14 @@ func (t *State) setChar(c rune, attr *Glyph, x, y int) {
 	}
 	t.changed |= ChangedScreen
 	t.dirty[y] = true
+	// Overwriting half of a wide rune blanks the other half (st's tsetchar).
+	if g := t.lines[y][x]; g.Mode&attrWide != 0 && x+1 < t.cols {
+		t.lines[y][x+1].Char = ' '
+		t.lines[y][x+1].Mode &^= attrWideDummy
+	} else if g.Mode&attrWideDummy != 0 && x > 0 {
+		t.lines[y][x-1].Char = ' '
+		t.lines[y][x-1].Mode &^= attrWide
+	}
 	t.lines[y][x] = *attr
 	t.lines[y][x].Char = c
 	//if t.options.BrightBold && attr.Mode&attrBold != 0 && attr.FG < 8 {
@@ -439,6 +458,8 @@ func (t *State) resize(cols, rows int) bool {
 	for i := 0; i < minrows; i++ {
 		copy(t.lines[i], lines[i])
 		copy(t.altLines[i], altLines[i])
+		repairWide(t.lines[i]) // a narrower screen can cut a pair
+		repairWide(t.altLines[i])
 	}
 	copy(t.tabs, tabs)
 	if cols > t.cols {
@@ -482,6 +503,22 @@ func (t *State) clear(x0, y0, x1, y1 int) {
 		for x := x0; x <= x1; x++ {
 			t.lines[y][x] = t.cur.Attr
 			t.lines[y][x].Char = ' '
+		}
+		repairWide(t.lines[y])
+	}
+}
+
+// repairWide blanks the half left of a wide rune whose other half was
+// erased, shifted away or cut off, as a terminal erases the whole rune.
+// (rex fork.)
+func repairWide(l line) {
+	for x := 0; x < len(l); x++ {
+		switch {
+		case l[x].Mode&attrWide != 0 && x+1 < len(l) && l[x+1].Mode&attrWideDummy != 0:
+			x++ // a whole pair
+		case l[x].Mode&(attrWide|attrWideDummy) != 0:
+			l[x].Char = ' '
+			l[x].Mode &^= attrWide | attrWideDummy
 		}
 	}
 }
@@ -897,6 +934,9 @@ func (t *State) String() string {
 	for y := 0; y < t.rows; y++ {
 		for x := 0; x < t.cols; x++ {
 			attr := t.Cell(x, y)
+			if attr.Mode&attrWideDummy != 0 {
+				continue // drawn by the wide rune before it
+			}
 			view = append(view, attr.Char)
 		}
 		view = append(view, '\n')

@@ -11,7 +11,7 @@ import (
 
 func paintedRow(t *testing.T, p *glyphPainter, input string, cols, cursorX int) string {
 	t.Helper()
-	term := vt10x.New(vt10x.WithSize(cols, 1))
+	term := vt10x.New(vt10x.WithSize(cols, 1), vt10x.WithRuneWidth(runeCols))
 	if _, err := term.Write([]byte(input)); err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +118,8 @@ func TestLiveRowCache(t *testing.T) {
 	}
 }
 
-// vt10x gives every rune one cell, but a terminal draws CJK and emoji over
-// two columns: a painted row must still be exactly cols columns wide, or the
+// A terminal draws CJK and emoji over two columns, and vt10x stores them in
+// two cells: a painted row must still be exactly cols columns wide, or the
 // popup re-centers and mouse hit-testing lands on the wrong cells.
 func TestGlyphPainterWideRunesFitCols(t *testing.T) {
 	p := newGlyphPainter(termenv.TrueColor)
@@ -127,7 +127,8 @@ func TestGlyphPainterWideRunesFitCols(t *testing.T) {
 		{"written in sequence", "你好世界abc", "你好世界abc"},
 		{"placed by column", "你\x1b[1;3H好\x1b[1;5Hx", "你好x"},
 		{"wider than the row", strings.Repeat("日", 20), strings.Repeat("日", 10)},
-		{"straddles the edge", "a" + strings.Repeat("日", 10), "a" + strings.Repeat("日", 9)},
+		{"wraps at the edge", "a" + strings.Repeat("日", 10), "日"},
+		{"space after a wide rune", "😀 x", "😀 x"},
 		{"emoji with selector", "❤️ ok", "❤️ ok"},
 		{"narrow only", "abc", "abc"},
 	}
@@ -144,11 +145,11 @@ func TestGlyphPainterWideRunesFitCols(t *testing.T) {
 	}
 }
 
-// The cursor cell right after a wide rune is blank but is never taken as
-// the rune's right half: the cursor stays visible.
+// The cursor after a wide rune sits two columns on, past the rune's dummy
+// cell, and stays visible.
 func TestGlyphPainterCursorAfterWideRune(t *testing.T) {
 	p := newGlyphPainter(termenv.TrueColor)
-	row := paintedRow(t, p, "你", 6, 1)
+	row := paintedRow(t, p, "你", 6, 2)
 	if !strings.Contains(row, "\x1b[7m ") {
 		t.Fatalf("cursor cell not drawn: %q", row)
 	}

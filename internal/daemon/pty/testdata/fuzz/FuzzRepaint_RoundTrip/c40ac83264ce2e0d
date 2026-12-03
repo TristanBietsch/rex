@@ -1,0 +1,4 @@
+go test fuzz v1
+[]byte("\xb9\xb9x")
+byte('\x02')
+byte('\x05')

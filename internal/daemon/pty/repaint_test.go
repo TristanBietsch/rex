@@ -18,7 +18,7 @@ const reproducedModes = vt10x.ModeWrap | vt10x.ModeInsert | vt10x.ModeAppKeypad 
 
 func newScreen(t *testing.T, cols, rows int, feed ...string) vt10x.Terminal {
 	t.Helper()
-	term := vt10x.New(vt10x.WithSize(cols, rows))
+	term := vt10x.New(vt10x.WithSize(cols, rows), vt10x.WithRuneWidth(runeWidth)) // as the supervisor's
 	for _, s := range feed {
 		_, err := term.Write([]byte(s))
 		require.NoError(t, err)
@@ -98,7 +98,7 @@ func requireSameScreen(t *testing.T, want, got vt10x.Terminal, msgAndArgs ...any
 	}
 	wc, gcur := cursorOf(want.Cursor(), cols, rows), cursorOf(got.Cursor(), cols, rows)
 	wc.Visible, gcur.Visible = want.CursorVisible(), got.CursorVisible()
-	if pendingWideWrap(want) {
+	if pendingWrapLost(want) {
 		wc.State &^= vt10x.CursorWrapNext // not re-created (see Repaint)
 	}
 	require.Equal(t, wc, gcur, append([]any{"cursor"}, msgAndArgs...)...)
@@ -144,11 +144,11 @@ var probes = []string{
 // swaps in the unrepainted alternate buffer (see requireSameScreen).
 const leaveAlt = "\x1b[?1049l"
 
-// pendingWideWrap reports a pending wrap after a wide rune in the last
-// column, which Repaint drops. The caller holds v's lock.
-func pendingWideWrap(v vt10x.View) bool {
+// pendingWrapLost reports a pending wrap Repaint drops (wrapLost). The
+// caller holds v's lock.
+func pendingWrapLost(v vt10x.View) bool {
 	c := v.Cursor()
-	return c.State&vt10x.CursorWrapNext != 0 && isWide(v.Cell(c.X, c.Y).Char)
+	return c.State&vt10x.CursorWrapNext != 0 && wrapLost(v, c, v.Cell(c.X, c.Y))
 }
 
 func onAlt(v vt10x.Terminal) bool {
@@ -162,7 +162,7 @@ func requireRoundTrip(t *testing.T, src vt10x.Terminal, label string) {
 	dst, b := repaintOf(t, src)
 	requireSameScreen(t, src, dst, label, fmt.Sprintf("repaint %q", b))
 	src.Lock()
-	diverges := pendingWideWrap(src)
+	diverges := pendingWrapLost(src)
 	src.Unlock()
 	if diverges {
 		return // the next rune wraps on one side only
@@ -330,7 +330,7 @@ func TestRepaint_RandomScreens(t *testing.T) {
 	rng := rand.New(rand.NewSource(1)) //nolint:gosec // G404: test input, not security.
 	for i := 0; i < 400; i++ {
 		cols, rows := 4+rng.Intn(14), 2+rng.Intn(7)
-		src := vt10x.New(vt10x.WithSize(cols, rows))
+		src := newScreen(t, cols, rows)
 		var log strings.Builder
 		for j := 0; j < 10+rng.Intn(60); j++ {
 			if rng.Intn(40) == 0 {
@@ -355,7 +355,7 @@ func FuzzRepaint_RoundTrip(f *testing.F) {
 	f.Add([]byte{60, 1, 77, 2, 40, 5, 70}, uint8(8), uint8(3))
 	f.Fuzz(func(t *testing.T, words []byte, cols, rows uint8) {
 		c, r := 2+int(cols%30), 1+int(rows%12)
-		src := vt10x.New(vt10x.WithSize(c, r))
+		src := newScreen(t, c, r)
 		for _, w := range words {
 			_, _ = src.Write([]byte(repaintVocabulary[int(w)%len(repaintVocabulary)]))
 		}
@@ -377,14 +377,14 @@ func TestRepaint_CarriesPartialRune(t *testing.T) {
 	require.Equal(t, "ab─cd", strings.TrimRight(strings.Split(dst.String(), "\n")[0], " "))
 }
 
-// A pending wrap after a wide rune is dropped rather than rewritten: on a
-// real terminal the rewrite would wrap the rune (and could scroll).
-func TestRepaint_WideRuneInLastColumnNotRewritten(t *testing.T) {
-	src := newScreen(t, 4, 2, "\x1b[2;4H日")
+// A wide rune that ends in the last column leaves a wrap pending, and the
+// repaint rewrites it there so the next rune wraps on both sides.
+func TestRepaint_WideRuneInLastColumnRewritten(t *testing.T) {
+	src := newScreen(t, 4, 2, "\x1b[2;3H日")
 	src.Lock()
 	b := Repaint(src)
 	src.Unlock()
-	tail := string(b[bytes.LastIndex(b, []byte("\x1b[2;4H")):])
-	require.NotContains(t, tail, "日", "repaint %q", b)
+	tail := string(b[bytes.LastIndex(b, []byte("\x1b[2;3H")):])
+	require.Contains(t, tail, "日", "repaint %q", b)
 	requireRoundTrip(t, src, "wide pending wrap")
 }

@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Launch button, and no longer shows the slug, the `rex new …` line or the
   prompt size. See [docs/tui.md](docs/tui.md#new-agent-page).
 
+### Fixed
+
+- **Wide characters (CJK, emoji) take two columns in the attach window and
+  the task box.** Text after one used to shift a column left (`😀 x` showed
+  as `😀x`) and the cursor sat a column off. The screen a reattached client
+  gets redrawn and `rex export` frames line up the same way.
+
 ## [2.2.0] - 2026-11-30
 
 ### Added

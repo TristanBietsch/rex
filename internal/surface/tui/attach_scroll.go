@@ -109,7 +109,7 @@ func attachScrollbackLimit(m Model) int {
 // newAttachTerm builds the popup's emulator with scrollback capture wired to
 // st (disabled when limit is 0).
 func newAttachTerm(st *AttachState, cols, rows, limit int) vt10x.Terminal {
-	opts := []vt10x.TerminalOption{vt10x.WithSize(cols, rows)}
+	opts := []vt10x.TerminalOption{vt10x.WithSize(cols, rows), vt10x.WithRuneWidth(runeCols)}
 	if limit > 0 {
 		st.sb = newAttachScrollback(st.SessionID, limit)
 		opts = append(opts, vt10x.WithScrollback(st.onScrollback))
