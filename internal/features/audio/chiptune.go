@@ -10,8 +10,9 @@ func chiptuneCatalog() map[string][]burst {
 			{tones: []tone{{659, 40, 28}}},
 			{tones: []tone{{784, 50, 35}, {1568, 28, 16}}},
 		},
-		// Coin pickup: rising perfect fourth.
+		// Create: 8-bit noise-channel swoosh into the coin-pickup fourth.
 		EventCreate: {
+			{air: []whoosh{{from: 800, to: 4000, durMs: 100, attackMs: 70, decayMs: 20, hold: 6}}},
 			{tones: []tone{{523, 16, 10}}},
 			{tones: []tone{{698, 24, 16}, {1397, 14, 8}}},
 		},

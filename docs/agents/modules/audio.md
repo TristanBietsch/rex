@@ -25,7 +25,7 @@ Soundsets: `SoundsetFactorio`, `SoundsetEvangelion`, `SoundsetBell`, `SoundsetCh
 ## Internal structure
 
 - `audio.go` — `Player`; `device` seam (`otoDevice` in production, a fake in tests via `newPlayer`); playback goroutine.
-- `synth.go` — tone generation.
+- `synth.go` — tone generation, plus `whoosh` (band-passed noise with a gliding center, fixed seed); every set's `EventCreate` opens with one, after Fantastical's event-added swoosh.
 - `factorio.go`, `evangelion.go`, `bell.go`, `chiptune.go` — event→burst catalogs.
 - `audio_test.go`
 

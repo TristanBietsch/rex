@@ -9,10 +9,12 @@ func factorioCatalog() map[string][]burst {
 			{tones: []tone{{440, 60, 30}}},
 			{tones: []tone{{880, 100, 60}, {1760, 40, 20}}},
 		},
+		// Create: pneumatic-tube "fwoomp-clunk" — a low whoosh rises up the
+		// pipe and lands on a latch tick over a low thunk.
 		EventCreate: {
-			{tones: []tone{{220, 30, 20}}},
-			{tones: []tone{{440, 40, 25}}},
-			{tones: []tone{{660, 50, 30}}},
+			{air: []whoosh{{from: 300, to: 1600, durMs: 150, attackMs: 110, decayMs: 30}}},
+			{tones: []tone{{1200, 12, 7}}},
+			{tones: []tone{{165, 60, 40}, {330, 30, 18}}},
 		},
 		EventDone: {
 			{tones: []tone{{880, 80, 70}, {1760, 40, 20}}},
