@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -234,7 +235,9 @@ func TestNAEditorRun(t *testing.T) {
 			require.Equal(t, int64(7), e.Gen)
 			info, err := os.Stat(e.dir)
 			require.NoError(t, err)
-			require.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+			if runtime.GOOS != "windows" { // Windows has no Unix mode bits: a folder reads as 0777
+				require.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+			}
 
 			var onDraw func()
 			if c.mode == "hang" {
@@ -299,6 +302,9 @@ func TestNAEditorFinishWhileRunning(t *testing.T) {
 // An editor that closed its terminal but runs on leaves the pump in Wait,
 // holding reap: Kill still ends it, through os.Process.
 func TestNAEditorKillDuringWait(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("ConPTY keeps the terminal open until the editor exits, so the pump never reaches Wait early")
+	}
 	naFakeEditor(t, "detach")
 	e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 1)
 	require.NoError(t, err)
