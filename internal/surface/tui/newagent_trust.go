@@ -5,15 +5,17 @@ import (
 )
 
 // The new-agent page's trust step (P2, R21): a radio list of what to do
-// about the folder the agent starts in. Each choice that trusts something
-// names the exact resolved folder under it. space picks the cursor's
-// choice, enter picks it and goes on; a launch writes auto_trust_dirs only
-// for an explicitly chosen "always". The step is skipped when there is
-// nothing to choose (naSkipped): the folder is covered, or refused.
+// about the folder the agent starts in. The question names that folder;
+// the "always" row names the folder it saves when that is a parent, and
+// with the cursor on it a line under the list says so. space picks the
+// cursor's choice, enter picks it and goes on; a launch writes
+// auto_trust_dirs only for an explicitly chosen "always". The step is
+// skipped when there is nothing to choose (naSkipped): the folder is
+// covered, or refused.
 
-// naShowDir is how the trust step and the summary's rex new line name a
-// folder: as it is. Tests swap it to keep a temp folder (a different path
-// on each OS) out of a golden file.
+// naShowDir is how the page names a folder (naDirName): as it is. Tests
+// swap it to keep a temp folder (a different path on each OS) out of a
+// golden file.
 var naShowDir = func(dir string) string { return dir }
 
 // naTrustChoices is the offer for the folder and the choices the step

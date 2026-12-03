@@ -22,8 +22,8 @@ import (
 // The new-agent page (R16, R21): n and :new open one full-screen page that
 // walks eight steps, one per screen: agent, model, effort, skills, task,
 // context, trust, review. A step with nothing to decide is skipped both
-// ways (naSkipped). Finished steps stack above as `✓ key  value` lines, the
-// current one is a `› key  question` line with its body under it. enter
+// ways (naSkipped). A progress bar names the steps; the current one is a
+// `› key  question` line with its body under it. enter
 // moves on; on the review it launches (ctrl+s launches from any step but
 // the task). esc goes back one step (naBack); on the step the page opened
 // on, or the first step, it closes the page, keeping the draft in memory for

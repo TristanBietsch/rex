@@ -54,7 +54,7 @@ The header and footer stay as they are (`pageHeader` and `pageFooter` in `page.g
 
 **Progress bar.** It starts on the first row under the header rule. Its span is `rw = min(width - 8, 96)` columns, centered, cut into eight equal columns, one per step. Row 1 has each step's name, centered in its column. Row 2 is a bar under all eight columns: `━` in the accent color up to and including the current step, `─` in the border color after it. The current step's name is accent and bold, earlier names are dim, later and skipped names are muted.
 
-When a column is narrower than the longest name plus one (under about 72 columns of span), row 1 shows only the current step's name, centered over its column. The bar row is drawn in full at every width. (My call.)
+When a column is narrower than the longest name plus one (`context`, so 8 columns: a page under 72 columns wide, whose span is under 64), row 1 shows only the current step's name, centered over its column. The bar row is drawn in full at every width. (My call.)
 
 **Spacing.** Three blank rows under the bar on terminals 30 rows or taller, one below that. The same rule gives two blank rows (or one) between the question and its choices.
 
@@ -184,7 +184,7 @@ One row per step: the step's name in muted, then its value from column 12 of the
 - context: `3 items · 6.3 KB`, or `none`
 - trust: `ask`, `this session`, `always` or `trusted`
 
-`enter` on a row opens that step, and leaving it in either direction returns here. The cursor opens on Launch.
+`enter` on a row opens that step, and leaving it in either direction returns here. One exception: picking another agent resets the model and effort, so `enter` on the agent step goes through the model, effort and skills steps that apply before it returns here. The cursor opens on Launch.
 
 **Launch.** A 22-column button centered under the rows: a box with `▶  Launch` on terminals 30 rows or taller, a single row below that. With the cursor on it, it fills with the accent color. While the daemon answers it reads `⠋  starting…`. On success the page closes to the board, as today. A failure shows under the button in the error color, wrapped to at most two lines so the cause is never cut off (N2).
 

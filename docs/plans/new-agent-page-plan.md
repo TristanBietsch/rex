@@ -33,7 +33,7 @@
 - **A terminal too small for the box** (40x12, 40x8): no panic and no PTY of 0 rows; below 3 inner rows the box shows `terminal too small` and the editor is not started. Pinned by `TestNATaskTinyTerminal` (Task B3).
 - **The written text is refused** (binary, or over 1 MiB): the task stays as it was, the step stays and shows the error, `enter` restarts the editor. Pinned by `TestNATaskRefusedText` (Task B3).
 - **A paste on a step that takes none** (agent, model, effort, skills, trust, review): nothing is lost silently; the page says `✗ paste in the task or on the context step`. Pinned by `TestNAPasteElsewhereSaysWhere` (Task B2).
-- **A resize while editing**, including a shrink below the minimum: the PTY gets the new inner size, or the editor is killed (its written text kept) when the box no longer fits. Pinned by `TestNATaskResize` (Task B3).
+- **A resize while editing**, including a shrink below the minimum: the PTY gets the new inner size. When the box no longer fits, the step shows `terminal too small` and the editor keeps running, hidden, at its last size with everything typed; only `ctrl+]` reaches it until the terminal grows and the box comes back. Pinned by `TestNATaskResize` (Task B3).
 
 ---
 
@@ -116,7 +116,7 @@ Gate for Part A: `GOFLAGS=-count=1 make check`.
 
 **Files:** Modify `newagent.go` (`Task string`), `newagent_context.go`, `newagent_import.go` (remove `naComplete` and the `@` path), `newagent_launch.go`, `newagent_view.go` (compile fixes only); Delete `composer.go`, `composer_test.go`; Test `newagent_context_test.go`, `newagent_test.go`.
 
-**Interfaces:** Produces `NewAgentState.Task string`. `request` and `naCheckLaunch` read it as the task text. The draft (`newAgentDraft`) keeps it as is.
+**Interfaces:** Produces `NewAgentState.Task string`. `request` reads it as the task text (trimmed; its first line is the title). `naCheckLaunch` does not read it: it checks only the context items. The draft (`newAgentDraft`) keeps it as is.
 
 - [ ] **Step 1: Write the failing tests:** `TestNAPasteOnContextAddsItem` (a bracketed paste on context adds a `spawnctx.Paste` item, the task unchanged); `TestNAPasteElsewhereSaysWhere` (a paste on agent, model, effort, skills, trust and review leaves the task and the items unchanged and sets `st.Err` to `✗ paste in the task or on the context step`); `TestNARequestUsesTaskString` (a 3-line `Task` reaches `protocol.NewSession` with the title from its first line).
 - [ ] **Step 2: Run** them. Expected: FAIL.
@@ -138,7 +138,7 @@ Gate for Part A: `GOFLAGS=-count=1 make check`.
   - `TestNATaskCtrlBracket`: `ctrl+]` with mode `hang` kills the editor; the outcome is back, the task keeps the last written text.
   - `TestNATaskRefusedText`: mode `binary` → the step stays, `EditErr` is the binary error, `enter` starts a new editor, `esc` goes back.
   - `TestNATaskTinyTerminal`: at 40x8 the editor is not started and nothing panics; at 40x12 it starts with at least 3 rows.
-  - `TestNATaskResize`: a resize sends the new inner size to the console; a shrink below 3 inner rows kills it and keeps written text.
+  - `TestNATaskResize`: a resize sends the new inner size to the console; a shrink below 3 inner rows keeps it running at its last size, hidden; only `ctrl+]` reaches it, and the text typed before the shrink and after the terminal grows reaches the task.
   - `TestNATaskCloseWhileEditing` and `TestNATaskQuitRexKillsEditor`: closing the page or quitting rex kills the editor, removes its folder and keeps written text in the draft.
 - [ ] **Step 2: Run** `go test ./internal/surface/tui -run TestNATask`. Expected: FAIL.
 - [ ] **Step 3: Implement.** On the task step every key goes to `st.Editor.Write(keyToBytes(k))` except `ctrl+]`. `naEditorExitMsg` with a stale `Gen` is dropped. Outcome Next → `naAdvance`; Back → `naBack`; Failed → stay with `EditErr`. Mouse reporting off while the editor runs (`syncMouse`). `ctrl+s` does not launch from this step.

@@ -13,17 +13,17 @@ import (
 //
 //   - enter picks the cursor's row and goes to the next step that applies;
 //     on the task it never launches (the review is the launch point);
-//   - esc closes the innermost thing (the @ list, a filter, the picker, the
-//     preview) first, then goes back (naBack): to the review after a jump
-//     from it, closing the page on the step it opened on, else one step
-//     back (also before the opened step), and on the first step it closes
-//     the page;
+//   - esc closes the innermost thing (the import picker, a rename, the
+//     preview, the model filter) first, then goes back (naBack): to the
+//     review after a jump from it, closing the page on the step it opened
+//     on, else one step back (also before the opened step), and on the
+//     first step it closes the page;
 //   - j/k, gg/G, ctrl+d/ctrl+u move the step's list with the shared
 //     navigator (nav.go); on the effort step they and h/l, ←/→ move along
 //     the levels.
 //
 // ctrl+s launches from any step but the task; ctrl+o opens the import
-// picker on the task and context steps.
+// picker on the context step.
 
 // naSkipped reports whether step s does not apply: the model step for an
 // agent with no models, the effort step for a model with no effort options,
