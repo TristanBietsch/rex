@@ -180,6 +180,7 @@ func naOutcome(x naEditExit, before, after naStamp) naEditOutcome {
 		return naEditBack
 	case naWritten(before, after):
 		return naEditNext
+	// shortcut: on Windows ConPTY writes its own setup bytes, so Drew is always true and an editor that quits at once reads as Back, upgrade by not counting ConPTY's opening output as a draw.
 	case x.Elapsed < naQuickExit && !x.Drew:
 		return naEditFailed
 	}

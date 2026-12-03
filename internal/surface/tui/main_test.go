@@ -142,7 +142,8 @@ func fakeKeys(draw func(), write func([]byte) int) int {
 		n, err := os.Stdin.Read(buf)
 		for _, b := range buf[:n] {
 			if b == 0x04 { // ctrl+d ends the input
-				cols, rows, _ := term.GetSize(fd)
+				// stdout: on Windows only a console output handle has a size.
+				cols, rows, _ := term.GetSize(int(os.Stdout.Fd())) //nolint:gosec // G115: a file descriptor fits in an int
 				return write(fmt.Appendf(nil, "%dx%d %q", cols, rows, got))
 			}
 			got = append(got, b)
