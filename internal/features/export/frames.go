@@ -93,7 +93,8 @@ func extract(r io.Reader, cols, rows int, cuts []int64, limit int) (*extractor, 
 		return nil, fmt.Errorf("export: max frames %d: must not be negative", limit)
 	}
 	e := &extractor{cuts: slices.Sorted(slices.Values(cuts)), max: limit}
-	e.screen = vt10x.New(vt10x.WithSize(cols, rows), vt10x.WithScrollback(e.scrolled))
+	e.screen = vt10x.New(vt10x.WithSize(cols, rows), vt10x.WithScrollback(e.scrolled),
+		vt10x.WithRuneWidth(func(r rune) int { return ansi.StringWidth(string(r)) }))
 
 	buf := make([]byte, readChunk)
 	var carry []byte
@@ -140,6 +141,9 @@ type extractor struct {
 func (e *extractor) scrolled(line []vt10x.Glyph) {
 	var b strings.Builder
 	for _, g := range line {
+		if g.Mode&vt10x.AttrWideDummy != 0 {
+			continue // the wide rune before it covers this column
+		}
 		if g.Char == 0 {
 			b.WriteByte(' ')
 			continue

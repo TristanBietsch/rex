@@ -273,7 +273,7 @@ func startNAEditor(spec naEditorSpec, task string, cols, rows int, gen int64) (*
 	}
 	argv = append(slices.Clip(argv), path)
 	e := &naEditor{
-		Gen: gen, Term: vt10x.New(vt10x.WithSize(cols, rows)),
+		Gen: gen, Term: vt10x.New(vt10x.WithSize(cols, rows), vt10x.WithRuneWidth(runeCols)),
 		dir: dir, path: path, before: before,
 		out: make(chan struct{}, 1), exit: make(chan naEditExit, 1),
 		done: make(chan struct{}), pumped: make(chan struct{}),

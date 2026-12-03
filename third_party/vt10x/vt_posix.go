@@ -16,6 +16,7 @@ type terminal struct {
 func newTerminal(info TerminalInfo) *terminal {
 	t := &terminal{newState(info.w)}
 	t.scrollback = info.scrollback
+	t.runeWidth = info.runeWidth
 	t.init(info.cols, info.rows)
 	return t
 }

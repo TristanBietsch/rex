@@ -233,7 +233,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 	// (Claude Code especially) repaint only changed cells with cursor jumps, so
 	// readable text (last_line, summarizer input) must come from an emulated
 	// screen, not from escape-stripped bytes.
-	screen := vt10x.New(vt10x.WithSize(int(cols), int(rows)))
+	screen := vt10x.New(vt10x.WithSize(int(cols), int(rows)), vt10x.WithRuneWidth(runeWidth))
 	if s.cfg.Adopt != nil && len(s.cfg.Adopt.Screen) > 0 {
 		_, _ = screen.Write(s.cfg.Adopt.Screen) // the previous image's screen
 	}

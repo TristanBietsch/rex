@@ -19,10 +19,24 @@ func (t *State) parse(c rune) {
 // printRune writes c at the cursor (wrapping first when a wrap is pending)
 // and advances it. c is the rune as received: the line-drawing charset is
 // applied by setChar, so REP, which repeats the received rune, maps it again.
+// A wide rune (WithRuneWidth) takes its cell and a dummy cell after it, and
+// moves to the next line first when only one column is left (st's tputc).
 func (t *State) printRune(c rune) {
 	if t.mode&ModeWrap != 0 && t.cur.State&cursorWrapNext != 0 {
 		t.lines[t.cur.Y][t.cur.X].Mode |= attrWrap
 		t.newline(true)
+	}
+	width := 1
+	if t.runeWidth != nil && t.cur.Attr.Mode&attrGfx == 0 && t.runeWidth(c) == 2 {
+		width = 2
+	}
+	if t.cur.X+width > t.cols {
+		if t.mode&ModeWrap != 0 {
+			t.lines[t.cur.Y][t.cur.X].Mode |= attrWrap
+			t.newline(true)
+		} else {
+			t.moveTo(t.cols-width, t.cur.Y)
+		}
 	}
 
 	if t.mode&ModeInsert != 0 && t.cur.X+1 < t.cols {
@@ -31,8 +45,13 @@ func (t *State) printRune(c rune) {
 	}
 
 	t.setChar(c, &t.cur.Attr, t.cur.X, t.cur.Y)
-	if t.cur.X+1 < t.cols {
-		t.moveTo(t.cur.X+1, t.cur.Y)
+	if width == 2 && t.cur.X+1 < t.cols {
+		t.setChar(0, &t.cur.Attr, t.cur.X+1, t.cur.Y)
+		t.lines[t.cur.Y][t.cur.X].Mode |= attrWide
+		t.lines[t.cur.Y][t.cur.X+1].Mode |= attrWideDummy
+	}
+	if t.cur.X+width < t.cols {
+		t.moveTo(t.cur.X+width, t.cur.Y)
 	} else {
 		t.cur.State |= cursorWrapNext
 	}

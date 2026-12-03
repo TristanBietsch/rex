@@ -24,9 +24,9 @@ import (
 //
 // It never scrolls or clears the whole screen: each row is drawn in place
 // (CUP, cells, EL) with autowrap off, so a client's scrollback does not take
-// the repaint as history. Rows are drawn cell by cell, as vt10x stores them
-// (one cell per rune, wide runes included); on a real terminal a wide rune
-// pushes the rest of its row right, as in the attach popup.
+// the repaint as history. Rows are drawn cell by cell, as vt10x stores them;
+// the dummy cell after a wide rune is skipped, since the terminal draws the
+// rune over both columns.
 //
 // Colors are re-created as vt10x stores them, which is not always as the
 // child sent them: it keeps rgb(0,0,b) for b < 256 as palette color b, and
@@ -34,8 +34,8 @@ import (
 //
 // Not reproduced: tab stops, the window title, palette changes (cells carry
 // the colors they resolve to), keyboard-lock, local-echo and 8-bit-meta
-// modes, the wrap marks vt10x keeps on wrapped lines, a pending wrap after a
-// wide rune in the last column, and an escape sequence the child's last
+// modes, the wrap marks vt10x keeps on wrapped lines, a pending wrap whose
+// cell changed since (wrapLost), and an escape sequence the child's last
 // write left unfinished.
 //
 // The caller must hold v's lock.
@@ -110,7 +110,9 @@ func (r *repainter) rows(cols, rows int, cell func(x, y int) vt10x.Glyph) {
 			last--
 		}
 		for x := 0; x <= last; x++ {
-			r.glyph(cell(x, y), false)
+			if g := cell(x, y); g.Mode&vt10x.AttrWideDummy == 0 {
+				r.glyph(g, false)
+			}
 		}
 		// EL after a write to the last column would erase that cell, so
 		// only rows that end in blanks get one.
@@ -331,17 +333,25 @@ func (r *repainter) cursor(v vt10x.View, rows int) {
 		y -= top
 	}
 	r.cup(y+1, c.X+1)
-	if g := v.Cell(c.X, c.Y); c.State&vt10x.CursorWrapNext != 0 && !isWide(g.Char) {
-		// Only a write to the last column leaves a wrap pending: rewrite
-		// the cell that is already there. Not a wide rune: a real terminal
-		// would move it to the next row (and might scroll); the pending
-		// wrap is lost instead.
+	if g := v.Cell(c.X, c.Y); c.State&vt10x.CursorWrapNext != 0 && !wrapLost(v, c, g) {
+		// Only a write that ends in the last column leaves a wrap pending
+		// (a wide rune starts one column before it): rewrite that cell.
 		r.glyph(g, true)
 	}
 	r.setPen(cursorPen(c))
 }
 
-// isWide reports whether a terminal draws c two columns wide.
-func isWide(c rune) bool {
-	return ansi.StringWidth(string(printable(c))) > 1
+// wrapLost reports whether a pending wrap at cursor c, on cell g, cannot be
+// re-created: only rewriting g leaves one, and only when the write ends in
+// the last column. Erases and scrolls since the wrap can leave another cell
+// there (a narrow one short of the edge, or a wide rune's dummy).
+func wrapLost(v vt10x.View, c vt10x.Cursor, g vt10x.Glyph) bool {
+	cols, _ := v.Size()
+	if g.Mode&vt10x.AttrWide != 0 {
+		return c.X != cols-2
+	}
+	return c.X != cols-1 || g.Mode&vt10x.AttrWideDummy != 0
 }
+
+// runeWidth is how many columns a terminal draws r over, for the screen.
+func runeWidth(r rune) int { return ansi.StringWidth(string(r)) }
