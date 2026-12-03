@@ -229,6 +229,9 @@ func TestNAEditorRun(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.mode, func(t *testing.T) {
+			if runtime.GOOS == "windows" && (c.mode == "hang" || c.mode == "instant") {
+				t.Skip("Windows: a kill exits with a plain code (see naExitOf) and ConPTY draws on its own (see naOutcome), so neither reads as failed")
+			}
 			naFakeEditor(t, c.mode)
 			e, cmd, err := startNAEditor(naEditorSpec{Argv: []string{"vim"}}, "old task", 80, 24, 7)
 			require.NoError(t, err)
