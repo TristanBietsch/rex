@@ -6,6 +6,7 @@
 //	~/.config/rex/                 ConfigDir: files the user edits
 //	    config.yaml                ConfigFile: settings (rex setup, rex config, TUI)
 //	    tools.yaml                 ToolsFile: tool registry overlay
+//	    tools.update.yaml          UpdateOverlayFile: rex-owned overlay the update agent writes, under tools.yaml
 //	    init.lua                   LuaInitFile: optional Lua hooks
 //	    config.lua                 LuaConfigFile: optional settings in Lua (lua_config)
 //	    lua/<name>.lua             LuaModuleDir: modules config.lua may require
@@ -28,6 +29,8 @@
 //	    cli-errors.log             CLIErrorLog: failed rex commands (+ .1 backup)
 //	    tui-state.json             TUIStateFile: board selection kept across :bg
 //	    models-cache.json          ModelsCacheFile: detected model ids per tool (model_autodetect)
+//	    update-state.json          UpdateStateFile: update agent's last check and result
+//	    update/                    UpdateStagingDir: where the update agent stages a candidate overlay
 //	    sound-claims/              SoundClaimsDir: one sound per event across boards (0700)
 //	~/.cache/rex/                  CacheDir
 //	    rex.sock                   Socket, when $XDG_RUNTIME_DIR is unset
@@ -81,6 +84,9 @@ const (
 	daemonLogName      = "daemon.log"
 	tuiStateFileName   = "tui-state.json"
 	modelsCacheName    = "models-cache.json"
+	updateOverlayName  = "tools.update.yaml"
+	updateStateName    = "update-state.json"
+	updateStagingName  = "update"
 	soundClaimsName    = "sound-claims"
 	socketName         = "rex.sock"
 )
@@ -122,7 +128,13 @@ type Layout struct {
 	ModelsCacheFile string
 	// SoundClaimsDir is ~/.local/state/rex/sound-claims.
 	SoundClaimsDir string
-	CacheDir       string // ~/.cache/rex
+	// UpdateOverlayFile is ~/.config/rex/tools.update.yaml.
+	UpdateOverlayFile string
+	// UpdateStateFile is ~/.local/state/rex/update-state.json.
+	UpdateStateFile string
+	// UpdateStagingDir is ~/.local/state/rex/update.
+	UpdateStagingDir string
+	CacheDir         string // ~/.cache/rex
 }
 
 // ForHome returns the layout under home. It is pure: it neither reads the
@@ -159,6 +171,9 @@ func ForHome(home string) Layout {
 		TUIStateFile:       filepath.Join(logs, tuiStateFileName),
 		ModelsCacheFile:    filepath.Join(logs, modelsCacheName),
 		SoundClaimsDir:     filepath.Join(logs, soundClaimsName),
+		UpdateOverlayFile:  filepath.Join(config, updateOverlayName),
+		UpdateStateFile:    filepath.Join(logs, updateStateName),
+		UpdateStagingDir:   filepath.Join(logs, updateStagingName),
 		CacheDir:           filepath.Join(home, ".cache", appDir),
 	}
 }
@@ -335,6 +350,24 @@ func TUIStateFile() (string, error) { return field(func(l Layout) string { retur
 // only costs one detection run).
 func ModelsCacheFile() (string, error) {
 	return field(func(l Layout) string { return l.ModelsCacheFile })
+}
+
+// UpdateOverlayFile returns ~/.config/rex/tools.update.yaml, the rex-owned
+// registry overlay the update agent writes (merged under tools.yaml).
+func UpdateOverlayFile() (string, error) {
+	return field(func(l Layout) string { return l.UpdateOverlayFile })
+}
+
+// UpdateStateFile returns ~/.local/state/rex/update-state.json, the update
+// agent's record of its last check.
+func UpdateStateFile() (string, error) {
+	return field(func(l Layout) string { return l.UpdateStateFile })
+}
+
+// UpdateStagingDir returns ~/.local/state/rex/update, where the update agent
+// stages a candidate overlay before it is installed.
+func UpdateStagingDir() (string, error) {
+	return field(func(l Layout) string { return l.UpdateStagingDir })
 }
 
 // SoundClaimsDir returns ~/.local/state/rex/sound-claims, where boards claim
