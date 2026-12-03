@@ -10,10 +10,7 @@ import (
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
-// naPlaceholder is the empty task editor's hint.
-const naPlaceholder = "describe the task. @ adds a file, paste adds context"
-
-// naKeyW is the transcript's key column: "summary" and two spaces.
+// naKeyW is the transcript's key column: "context" and two spaces.
 const naKeyW = 9
 
 // naIndentFor is the body's left indent: 6 columns, 4 under pageNarrowW.
@@ -27,22 +24,22 @@ func naIndentFor(w int) int {
 }
 
 // renderNewAgent is the new-agent page for a w x h layout area: the header
-// with the step count, the transcript and the current step's body, the
-// footer's keys. One layout at every width. Exactly h lines, none wider
-// than w.
+// (no step count; "starting…" while launching), the progress bar and the
+// current step's body, the footer's keys. One layout at every width.
+// Exactly h lines, none wider than w.
 func renderNewAgent(m Model, w, h int) string {
 	st := m.NewAgent
 	middle := styleDim.Render(protocol.FlattenDisplayText(tildePath(spawnCWD(m))))
 	if st == nil {
 		return composePage(naHeader("NEW AGENT", middle, "", w), nil, pageFooter(m, nil, w, helpBarOn(m)), w, h)
 	}
-	right := "step " + strconv.Itoa(int(st.Step)+1) + "/" + strconv.Itoa(int(naStepCount))
+	right := ""
 	if st.Launching {
-		right = "starting…"
+		right = styleDim.Render("starting…")
 	}
-	head := naHeader("NEW AGENT", middle, styleDim.Render(right), w)
+	head := naHeader("NEW AGENT", middle, right, w)
 	body := naBodyLines(m, st, w, pageBodyHeight(h))
-	foot := pageFooter(m, naHints(m, st, pageNarrow(w)), w, helpBarOn(m))
+	foot := pageFooter(m, fitHints(naHints(m, st, pageNarrow(w)), max(w-2, 1)), w, helpBarOn(m))
 	return composePage(head, body, foot, w, h)
 }
 
@@ -65,26 +62,25 @@ func naHeader(title, middle, right string, w int) []string {
 
 // naEscWord is what esc does on the current step, for the footer, in
 // naEsc's order.
-func naEscWord(st *NewAgentState) string {
+func naEscWord(m Model, st *NewAgentState) string {
 	switch {
 	case st.Step == naStepModel && st.Filter != "":
 		return "clear"
-	case st.ReturnToSummary:
-		return "summary"
+	case st.ReturnToReview:
+		return "back to review"
 	case st.Step == st.Opened:
 		return "close"
 	}
-	if _, ok := naStepFrom(st, st.Step, -1); !ok {
+	if _, ok := naStepFrom(m, st, st.Step, -1); !ok {
 		return "close"
 	}
 	return "back"
 }
 
 // naHints is the footer for the screen and step: the keys of what has the
-// keyboard now, then the step's own and the navigation ones.
+// keyboard now, then the step's own, then esc (the mockup's order).
 func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
-	esc := [2]string{"esc", naEscWord(st)}
-	help := [2]string{"?", "help"}
+	esc := [2]string{"esc", naEscWord(m, st)}
 	switch {
 	case st.Launching:
 		return [][2]string{{"esc", "close (keeps the draft)"}}
@@ -99,142 +95,69 @@ func naHints(m Model, st *NewAgentState, narrow bool) [][2]string {
 	case st.Filtering:
 		return [][2]string{{"type", "filter"}, {"↑/↓", "model"}, {"enter", "keep"}, {"esc", "clear"}}
 	}
+	move := [2]string{"j/k", "move"}
 	var hints [][2]string
 	switch st.Step {
-	case naStepAgent:
-		if st.OnMissing {
-			hints = [][2]string{{"enter", "onboarding"}, {"k", "agents"}}
-		} else {
-			hints = [][2]string{{"j/k", "agent"}, {"enter", "next"}}
-		}
+	case naStepAgent, naStepTrust:
+		hints = [][2]string{move, {"enter", "choose"}}
 	case naStepModel:
-		hints = [][2]string{{"j/k", "model"}, {"/", "filter"}}
-		if len(st.selection().effortOptions()) > 0 {
-			hints = append(hints, [2]string{"h/l", "effort"})
+		hints = [][2]string{move}
+		if len(st.filteredIdx()) > naListRows(m, st) {
+			hints = append(hints, [2]string{"/", "filter"})
 		}
-		hints = append(hints, [2]string{"enter", "next"})
+		hints = append(hints, [2]string{"enter", "choose"})
+	case naStepEffort:
+		hints = [][2]string{{"←→", "choose"}, {"enter", "continue"}}
 	case naStepSkills:
-		hints = [][2]string{{"space", "toggle"}, {"enter", "next"}}
+		hints = [][2]string{move, {"space", "toggle"}, {"enter", "continue"}}
 	case naStepTask:
-		if narrow {
-			return [][2]string{{"enter", "next"}, {"ctrl+j", "newline"}, esc}
-		}
-		return [][2]string{{"enter", "next"}, {"ctrl+j", "newline"}, {"@", "file"}, {"ctrl+o", "import"}, {"tab", "next"}, esc}
+		return naTaskHints(st, esc)
 	case naStepContext:
 		if len(st.Items) > 0 {
-			hints = [][2]string{{"enter", "preview"}, {"tab", "next"}, {"x", "remove"}, {"ctrl+o", "import"}}
-		} else {
-			hints = [][2]string{{"enter", "next"}, {"ctrl+o", "import"}}
+			hints = [][2]string{move, {"x", "remove"}}
 		}
-	case naStepTrust:
-		hints = [][2]string{{"j/k", "move"}, {"space", "pick"}, {"enter", "next"}}
-	case naStepSummary:
-		hints = [][2]string{{"enter", "launch"}, {"j/k", "row"}, {"e", "edit row"}}
+		hints = append(hints, [2]string{"ctrl+o", "add"}, [2]string{"enter", "continue"})
+	case naStepReview:
+		hints = [][2]string{move, {"enter", "change or launch"}}
 	case naStepCount:
 	}
-	if narrow {
-		// Esc and ? come before the step's extras, so the cut never drops them.
-		return append([][2]string{hints[0], esc, help}, hints[1:]...)[:min(len(hints)+2, 4)]
-	}
-	return append(hints, esc, help)
+	return append(hints, esc)
 }
 
-// naMarkDone styles a transcript line's mark: ✓ done, – skipped.
-func naMarkDone(skipped bool) string {
-	if skipped {
-		return styleMuted.Render("–")
+// naTaskHints is the task step's footer. While the editor runs it names
+// the vim commands that leave the step (naTaskModeHints); after an editor
+// error enter starts it again; with no room for the box enter goes on.
+func naTaskHints(st *NewAgentState, esc [2]string) [][2]string {
+	switch {
+	case st.Editor != nil:
+		return naTaskModeHints(st.Editor.Report(), st.Opened == naStepTask)
+	case st.EditErr != "":
+		return [][2]string{{"enter", "start vim again"}, esc}
 	}
-	return styleBootReady.Render("✓")
+	return [][2]string{{"enter", "continue"}, esc}
 }
 
-// naAgentValue is the chosen agent: brand glyph and name, or the spinner
-// words while the daemon's tool list is on its way.
-func naAgentValue(m Model, st *NewAgentState) string {
-	if naToolsLoading(m) {
-		return styleArrow.Render(naSpinner(m)) + styleDim.Render(" checking which agents are installed…")
+// naTaskModeHints is the footer for the editor's mode r: insert (and
+// replace, and no report yet), command line, or normal (and visual).
+// opened is whether the page opened on the task step: :q! then closes it.
+func naTaskModeHints(r naEditReport, opened bool) [][2]string {
+	quit := [2]string{":q!", "back without saving"}
+	if opened {
+		quit[1] = "close"
 	}
-	t := st.selection().selectedTool()
-	glyph := ""
-	if t.Icon != "" {
-		glyph = brandStyle(t.Color).Render(protocol.FlattenDisplayText(t.Icon)) + " "
+	switch r.Mode {
+	case "c":
+		return [][2]string{{"enter", "run"}, {"esc", "cancel"}}
+	case "", "i", "R":
+		return [][2]string{{"esc", "stop typing"}, {":wq", "save and continue"}, quit}
 	}
-	return glyph + stylePrimary.Render(protocol.FlattenDisplayText(t.Name))
-}
-
-// naModelValue is the chosen model and, when it has one, its effort.
-func naModelValue(st *NewAgentState) string {
-	w := st.selection()
-	out := styleSlug.Render(protocol.FlattenDisplayText(w.selectedModel().ID))
-	if e := w.currentEffort(); e != "" {
-		out += styleMuted.Render(" · ") + styleDim.Render("effort ") + styleSlug.Render(protocol.FlattenDisplayText(e))
-	}
-	return out
-}
-
-// naSkillsValue is the chosen skills, comma separated, or "none".
-func naSkillsValue(st *NewAgentState) string {
-	names := st.selection().chosenSkills()
-	if len(names) == 0 {
-		return styleDim.Render("none")
-	}
-	flat := make([]string, len(names))
-	for i, n := range names {
-		flat[i] = protocol.FlattenDisplayText(n)
-	}
-	return styleSlug.Render(strings.Join(flat, ", "))
-}
-
-// naTaskValue is the task's first line and how many more it has.
-func naTaskValue(st *NewAgentState) string {
-	task := strings.TrimSpace(st.Task.String())
-	if task == "" {
-		return styleDim.Render("empty")
-	}
-	out := stylePrimary.Render(protocol.FlattenDisplayText(taskTitle(task)))
-	if n := strings.Count(task, "\n"); n > 0 {
-		out += styleDim.Render(" (+" + naLines(n) + ")")
-	}
-	return out
-}
-
-// naContextValue is the context's count and size, or "none".
-func naContextValue(st *NewAgentState) string {
-	if len(st.Items) == 0 {
-		return styleDim.Render("none")
-	}
-	return stylePrimary.Render(naItemsTotal(st.Items))
-}
-
-// naDoneLine is a finished step as a transcript line: "✓ key  value", or
-// a dim "– key  not available" for a step that did not apply.
-func naDoneLine(m Model, st *NewAgentState, s naStep) string {
-	key := padRight(naStepNames[s], naKeyW)
-	if naSkipped(st, s) {
-		return "  " + naMarkDone(true) + " " + styleDim.Render(key+"not available")
-	}
-	var val string
-	switch s {
-	case naStepAgent:
-		val = naAgentValue(m, st)
-	case naStepModel:
-		val = naModelValue(st)
-	case naStepSkills:
-		val = naSkillsValue(st)
-	case naStepTask:
-		val = naTaskValue(st)
-	case naStepContext:
-		val = naContextValue(st)
-	case naStepTrust:
-		val = stylePrimary.Render(naTrustDone(m, st))
-	case naStepSummary, naStepCount:
-	}
-	return "  " + naMarkDone(false) + " " + styleDim.Render(key) + val
+	return [][2]string{{"i", "type"}, {":wq", "save and continue"}, quit}
 }
 
 // naStepAsk is the current step's question.
 var naStepAsk = [naStepCount]string{
-	"pick an agent", "pick a model and effort", "pick any (optional)", "what should it do?",
-	"add files or paste (optional)", "trust this folder?", "review, then launch",
+	"pick an agent", "pick a model", "how hard should it think?", "pick any (optional)",
+	"what should it do?", "add files or paste (optional)", "trust this folder?", "review, then launch",
 }
 
 // naCurrentLine is the current step's "› key  question" line; on the
@@ -267,19 +190,23 @@ func naNotice(st *NewAgentState) []string {
 }
 
 // naUnder is what sits right under the current line: the notices, the
-// launch's progress and the page's errors (the summary shows its errors
+// launch's progress and the page's errors (the review shows its errors
 // under the launch row instead), every line indented to the body and at most
 // limit of them: notices give way first, then the errors are cut short with
 // …, so the launch's progress and the first error always show.
 func naUnder(m Model, st *NewAgentState, w, limit int) []string {
 	ind := naIndentFor(w)
-	fw := max(w-ind-pageRightMargin, 1)
+	return indentLines(naUnderLines(m, st, max(w-ind-pageRightMargin, 1), limit), ind)
+}
+
+// naUnderLines is naUnder's lines fw wide, not indented.
+func naUnderLines(m Model, st *NewAgentState, fw, limit int) []string {
 	notices := naNotice(st)
 	var launching, errs []string
 	if st.Launching {
 		launching = []string{naStartingLine(m)}
 	}
-	if st.Step != naStepSummary || st.Screen != naSteps {
+	if st.Step != naStepReview || st.Screen != naSteps {
 		errs = naErrLines(st, fw)
 	}
 	for len(notices)+len(launching)+len(errs) > limit && len(notices) > 0 {
@@ -290,43 +217,19 @@ func naUnder(m Model, st *NewAgentState, w, limit int) []string {
 		errs = errs[:room]
 		errs[room-1] = ansi.Truncate(errs[room-1], max(fw-1, 1), "") + "…"
 	}
-	under := append(append(notices, launching...), errs...)
-	return indentLines(under, ind)
+	return append(append(notices, launching...), errs...)
 }
 
-// naTranscript is the finished steps as lines. A step the page is past
-// shows; the ones not reached yet do not. The summary replaces the
-// transcript with its own review, so it has none.
-func naTranscript(m Model, st *NewAgentState) []string {
-	if st.Step == naStepSummary && st.Screen == naSteps {
-		return nil
-	}
-	var out []string
-	for s := range st.Step {
-		out = append(out, naDoneLine(m, st, s))
-	}
-	return out
-}
-
-// naTop is everything above the body: the transcript, the current line and
-// what sits under it. On a screen too short for all of it the oldest
-// transcript lines give way, so the current line always shows.
+// naTop is everything above the body: the current line and what sits under
+// it.
 func naTop(m Model, st *NewAgentState, w, bh int) []string {
 	need := 1 // body rows kept under the top: one, four for the trust step
 	if st.Step == naStepTrust && st.Screen == naSteps {
 		need = 4
 	}
 	limit := max(bh-2-need, 0) // the current line and a blank sit with the body
-	if st.Step == naStepSummary && st.Screen == naSteps {
-		limit = naSummaryUnderLimit(st, w, bh)
-	}
 	under := naUnder(m, st, w, limit)
-	tr := naTranscript(m, st)
-	if keep := max(bh-2-need-len(under), 0); len(tr) > keep {
-		tr = tr[len(tr)-keep:]
-	}
-	top := make([]string, 0, len(tr)+1+len(under))
-	top = append(top, tr...)
+	top := make([]string, 0, 1+len(under))
 	top = append(top, naCurrentLine(st, w))
 	top = append(top, under...)
 	for i, l := range top {
@@ -335,124 +238,76 @@ func naTop(m Model, st *NewAgentState, w, bh int) []string {
 	return top
 }
 
-// naBodyRows is the rows the body has under the top lines and a blank, on
-// the page as drawn at the model's size.
+// naBodyRows is the rows the body has under the progress bar, the top lines
+// and a blank, on the page as drawn at the model's size.
 func naBodyRows(m Model, st *NewAgentState) int {
 	w, h := helpSize(m)
 	bh := pageBodyHeight(h)
+	bh -= naHeadRows(bh)
 	return max(bh-len(naTop(m, st, w, bh))-1, 1)
 }
 
-// naBodyLines is the page body for a w wide, bh tall area: the top, a blank
-// and the step's body (or the picker's, or the preview's) in the rows
-// left. The summary is its own layout.
+// naMinStepRows is the fewest rows a step keeps under the progress bar.
+const naMinStepRows = 3
+
+// naHeadRows is the rows over the step in a body bh rows tall: the progress
+// bar and the blank rows under it (naGapBar). On a short page the blank
+// rows go first, then the bar, so the step keeps naMinStepRows rows
+// (ruling C1-2).
+func naHeadRows(bh int) int {
+	gap := naGapBar(bh + pageChromeRows)
+	switch {
+	case bh-naTrackRows-gap >= naMinStepRows:
+		return naTrackRows + gap
+	case bh-naTrackRows >= naMinStepRows:
+		return naTrackRows
+	}
+	return 0
+}
+
+// naBodyLines is the page body for a w wide, bh tall area: the progress
+// bar, the blank rows under it, then the step.
 func naBodyLines(m Model, st *NewAgentState, w, bh int) []string {
-	if st.Step == naStepSummary && st.Screen == naSteps {
-		return naSummaryLines(m, st, w, bh)
+	if st.Screen == naSteps && st.Step == naStepTask {
+		return naTaskPage(m, st, w, bh)
+	}
+	var head []string
+	if n := naHeadRows(bh); n > 0 {
+		head = append(naTrack(m, st, w), make([]string, n-naTrackRows)...)
+	}
+	return append(head, naStepLines(m, st, w, max(bh-len(head), 1))...)
+}
+
+// naStepLines is the step under the progress bar in a w wide, bh tall area.
+// The list steps are naListPage and the review is its own layout; the
+// picker and the preview are the top, a blank and their body in the rows
+// left. The task step is naTaskPage (naBodyLines).
+func naStepLines(m Model, st *NewAgentState, w, bh int) []string {
+	switch {
+	case st.Screen == naPreview && st.ItemIdx >= len(st.Items):
+		return naListPage(m, st, w, bh) // nothing to preview
+	case st.Screen != naSteps:
+	case st.Step == naStepReview:
+		return naReviewLines(m, st, w, bh)
+	case st.Step != naStepTask:
+		return naListPage(m, st, w, bh)
 	}
 	top := naTop(m, st, w, bh)
 	rows := max(bh-len(top)-1, 1)
 	ind := naIndentFor(w)
 	lw := max(w-(ind-2)-pageRightMargin, 1) // a list's width: its cursor column starts 2 in
-	fw := max(w-ind-pageRightMargin, 1)
 	lines := make([]string, 0, bh)
 	lines = append(lines, top...)
 	lines = append(lines, "")
-	switch {
-	case st.Screen == naImportScreen:
+	if st.Screen == naImportScreen {
 		lines = append(lines, indentLines(naImportBody(m, st, lw, rows), ind-2)...)
-	case st.Screen == naPreview && st.ItemIdx < len(st.Items):
+	} else {
 		lines = append(lines, indentLines(naPreviewBody(m, st, lw, rows), ind-2)...)
-	default:
-		lines = append(lines, naStepBody(m, st, fw, lw, rows, ind)...)
 	}
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, w, "…")
 	}
 	return lines
-}
-
-// naStepBody is the current step's body: fw wide for text and boxes, lw for
-// lists (their cursor column sits ind-2 in), at most rows rows, every line
-// indented.
-func naStepBody(m Model, st *NewAgentState, fw, lw, rows, ind int) []string {
-	list := func(lines []string) []string { return indentLines(lines, ind-2) }
-	switch st.Step {
-	case naStepAgent:
-		return list(naAgentBody(m, st, lw, rows))
-	case naStepModel:
-		return list(naModelBody(m, st, lw, rows))
-	case naStepSkills:
-		return list(naSkillLines(st, rows))
-	case naStepTask:
-		return indentLines(naTaskBody(m, st, fw, rows), ind)
-	case naStepContext:
-		return list(naContextBody(m, st, lw, rows))
-	case naStepTrust:
-		return list(naTrustBody(m, st, lw, rows))
-	case naStepSummary, naStepCount:
-	}
-	return nil
-}
-
-// naTaskBody is the task editor box fw wide, rows high with the @ list
-// under it (at most what is left after a one-row box), as L1 says: the box
-// takes every row the completion does not.
-func naTaskBody(m Model, st *NewAgentState, fw, rows int) []string {
-	comp := naCompleteLines(m, st, fw)
-	if keep := max(rows-3, 0); len(comp) > keep { // two box edges and one text row
-		comp = comp[:keep]
-	}
-	text := max(rows-2-len(comp), 1)
-	return append(naEditorBox(m, st, fw, text), comp...)
-}
-
-// naEditorBox is the task editor in a box w wide with rows text rows: the
-// placeholder while empty, the focus border and the cursor always (the task
-// step types).
-func naEditorBox(m Model, st *NewAgentState, w, rows int) []string {
-	w = max(w, 5)
-	inner := w - 4
-	cur := cursorBlock(m)
-	text := st.Task.View(inner, rows, true, cur)
-	if st.Task.Empty() {
-		hint := styleMuted.Render(ansi.Truncate(naPlaceholder, inner, "…"))
-		if rows > 1 {
-			text[1] = hint
-		} else {
-			text[0] = ansi.Truncate(cur+hint, inner, "…")
-		}
-	}
-	border := styleBorderFocus
-	out := []string{border.Render("┌" + strings.Repeat("─", w-2) + "┐")}
-	for _, l := range text {
-		out = append(out, border.Render("│ ")+padLine(l, inner)+border.Render(" │"))
-	}
-	return append(out, border.Render("└"+strings.Repeat("─", w-2)+"┘"))
-}
-
-// naContextBody is the context step's list lw wide in at most rows rows:
-// the items (windowed on the cursor) and a "next ›" row last, or the empty
-// state naming the three ways to add context.
-func naContextBody(m Model, st *NewAgentState, lw, rows int) []string {
-	if len(st.Items) == 0 {
-		out := []string{}
-		if st.Indexing {
-			out = append(out, "  "+naLoadingRow(m, st, lw-2), "")
-		}
-		return append(out,
-			"  "+styleMuted.Render("nothing added yet"),
-			"  "+styleKey.Render("ctrl+o")+styleDim.Render("  import files and folders"),
-			"  "+styleKey.Render("@")+styleDim.Render("       in the task: add a file"),
-			"  "+styleKey.Render("paste")+styleDim.Render("   in the task: add text"),
-		)
-	}
-	items := make([]string, 0, len(st.Items)+1)
-	for i := range st.Items {
-		items = append(items, naItemRow(m, st, i, lw, true))
-	}
-	next := naMarkCol(st.ItemIdx >= len(st.Items)) + stylePrimary.Render("next ›")
-	return st.itemsView.window("items", append(items, next), st.ItemIdx, max(rows, 1), "  ")
 }
 
 // naItemsTotal is "N items · X KB": the count and the summed sizes.
@@ -468,60 +323,9 @@ func naItemsTotal(items []spawnctx.Item) string {
 	return strconv.Itoa(len(items)) + word + naBytes(n)
 }
 
-// naItemRow is one context row (mockup B): the cursor, the kind as a word,
-// the name, a paste's first line quoted, and its size flush right.
-func naItemRow(m Model, st *NewAgentState, i, fw int, focused bool) string {
-	it := st.Items[i]
-	cur := focused && i == st.ItemIdx
-	left := "  "
-	label := protocol.FlattenDisplayText(it.Name)
-	if it.Kind == spawnctx.Dir && !strings.HasSuffix(label, "/") {
-		label += "/"
-	}
-	name := stylePrimary.Render(label)
-	if cur {
-		left = selectCursor()
-		name = selectedStyle(stylePrimary).Bold(true).Render(label)
-	}
-	if cur && st.Renaming {
-		name = naRenameField(m, st)
-	}
-	left += styleMuted.Render(padRight(it.Kind.String(), 6)) + " " + name
-	var meta string
-	switch it.Kind {
-	case spawnctx.Paste:
-		meta = naLines(spawnctx.Lines(it.Text)) + " " + naBytes(it.Bytes)
-	case spawnctx.File:
-		meta = naBytes(it.Bytes)
-	case spawnctx.Dir:
-		meta = strconv.Itoa(it.Files) + " files"
-	case spawnctx.URL:
-	}
-	metaW := ansi.StringWidth(meta)
-	if it.Kind == spawnctx.Paste && (!cur || !st.Renaming) {
-		if room := fw - ansi.StringWidth(left) - metaW - 6; room >= 6 {
-			left += "  " + styleDim.Render(`"`+ansi.Truncate(naFirstLine(it.Text), room, "…")+`"`)
-		}
-	}
-	if gap := fw - ansi.StringWidth(left) - metaW; meta != "" && gap >= 2 {
-		left += strings.Repeat(" ", gap) + styleDim.Render(meta)
-	}
-	return left
-}
-
 // padRight pads s with spaces to n cells.
 func padRight(s string, n int) string {
 	return s + strings.Repeat(" ", max(0, n-ansi.StringWidth(s)))
-}
-
-// naFirstLine is a paste's first non-blank line, flattened for a row.
-func naFirstLine(text string) string {
-	for line := range strings.SplitSeq(text, "\n") {
-		if strings.TrimSpace(line) != "" {
-			return protocol.FlattenDisplayText(strings.TrimSpace(strings.ReplaceAll(line, "\t", " ")))
-		}
-	}
-	return ""
 }
 
 // naRenameField is the name being typed: bracketed, with the cursor.
@@ -573,7 +377,7 @@ func naWrap(s string, w int) []string {
 	return out
 }
 
-// naPromptCap is the prompt limit the summary measures against: the
+// naPromptCap is the prompt limit the review measures against: the
 // daemon's 96 KB, or 16 KB for an agent that takes its prompt as a PTY
 // paste.
 func naPromptCap(st *NewAgentState) int {

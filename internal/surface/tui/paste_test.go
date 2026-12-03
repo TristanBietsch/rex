@@ -50,11 +50,13 @@ func TestPaste_PromptKeepsLineBreaksDrawsOneRow(t *testing.T) {
 	require.Equal(t, ansi.Strip(renderHelpLine(m, 80)), lines[len(lines)-1], "help line pinned to the bottom")
 }
 
-// The page's task keeps line breaks for the agent and draws no escape.
-func TestPaste_NewAgentTaskKeepsLineBreaks(t *testing.T) {
-	m := naOpen(t, naModel(t))
+// A paste item on the page keeps line breaks for the agent and draws no
+// escape.
+func TestPaste_NewAgentItemKeepsLineBreaks(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepContext)
 	m, _ = updateKey(m, pasteKey(hostilePaste))
-	require.Equal(t, "one\ntwo\tthreered", m.NewAgent.Task.String())
+	require.Len(t, m.NewAgent.Items, 1)
+	require.Equal(t, "one\ntwo\tthreered", m.NewAgent.Items[0].Text)
 	require.NotContains(t, m.View(), "\x1b[2J")
 }
 

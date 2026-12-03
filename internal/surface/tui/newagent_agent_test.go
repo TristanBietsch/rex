@@ -15,11 +15,10 @@ import (
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
-// naAgentOpen opens the page and goes to its agent step with ctrl+g.
+// naAgentOpen opens the page and goes to its agent step, as a jump would.
 func naAgentOpen(t *testing.T, m Model) Model {
 	t.Helper()
-	m = naOpen(t, m)
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlG})
+	m = naAt(naOpen(t, m), naStepAgent)
 	require.Equal(t, naStepAgent, m.NewAgent.Step)
 	return m
 }
@@ -72,13 +71,13 @@ func cursorModels(t *testing.T) []protocol.ToolInfo {
 	return infos
 }
 
-func TestAgentStep_CtrlGEnterAndEsc(t *testing.T) {
+func TestAgentStep_EnterAndEsc(t *testing.T) {
 	m := naAgentOpen(t, naModel(t))
-	require.Contains(t, naView(m), "› agent")
+	require.Contains(t, naView(m), "Which agent?")
 	m, cmd := naKey(m, key("enter"))
 	require.Nil(t, cmd, "enter never launches")
 	require.Equal(t, naStepModel, m.NewAgent.Step, "enter confirms the agent and goes to the model")
-	require.Contains(t, naView(m), "✓ agent")
+	require.Contains(t, naView(m), "Which model?")
 
 	// The page opened on the task; on an earlier step esc goes back one step
 	// (R21 K1, decided 2026-11-19), and on the first step it closes the page.
@@ -101,41 +100,23 @@ func TestAgentStep_ListsMissingDimmedUnselectable(t *testing.T) {
 		m, _ = naKey(m, key("j"))
 		require.True(t, installed[m.NewAgent.choice().Tool], "j never lands on a missing agent")
 	}
-	require.True(t, m.NewAgent.OnMissing, "j stops on the not installed header")
+	require.Equal(t, "cursor", m.NewAgent.choice().Tool, "j stops on the last installed agent")
 	v := naView(m)
 	require.Contains(t, v, "not installed")
-	require.Contains(t, v, "· "+st.Missing[0].Tool.Name[:4])
+	require.Contains(t, v, "not installed: "+st.Missing[0].Tool.Name[:4])
 
 	for range 5 {
 		m, _ = naKey(m, key("k"))
 	}
-	require.False(t, m.NewAgent.OnMissing)
 	require.Equal(t, "claude", m.NewAgent.choice().Tool)
 
-	// enter on the header opens Settings → Onboarding, the draft kept.
-	for range 5 {
-		m, _ = naKey(m, key("j"))
-	}
-	require.True(t, m.NewAgent.OnMissing)
+	// enter confirms the cursor's agent: the not installed group is never picked.
+	m, _ = naKey(m, key("G"))
 	m, _ = naKey(m, key("enter"))
-	require.Equal(t, FocusSettings, m.Focus)
-	require.NotNil(t, m.Settings)
-	require.True(t, strings.HasPrefix(m.Settings.CursorID, onboardPrefix), m.Settings.CursorID)
-	require.NotNil(t, m.newAgentDraft, "the draft survives the detour")
-}
-
-func TestAgentStep_TabLeavesTheMissingHeader(t *testing.T) {
-	m := naModel(t)
-	m.DaemonTools = daemonTools(t, "claude", "cursor")
-	m = naAgentOpen(t, m)
-	for range 5 {
-		m, _ = naKey(m, key("j"))
-	}
-	require.True(t, m.NewAgent.OnMissing)
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab})
-	require.False(t, m.NewAgent.OnMissing)
-	require.Equal(t, naStepModel, m.NewAgent.Step)
+	require.Equal(t, FocusNewAgent, m.Focus)
 	require.Nil(t, m.Settings)
+	require.Equal(t, naStepModel, m.NewAgent.Step)
+	require.Equal(t, "cursor", m.NewAgent.choice().Tool)
 }
 
 func TestModelStep_CtrlSLaunchesWhileFiltering(t *testing.T) {
@@ -186,19 +167,63 @@ func TestModelStep_FilterKeepsCursorByID(t *testing.T) {
 	require.False(t, m.NewAgent.Filtering, "enter keeps the filter, stops typing")
 	require.Equal(t, naStepModel, m.NewAgent.Step, "the first enter does not leave the step")
 
-	require.Equal(t, "clear", naEscWord(m.NewAgent), "the footer says what esc does with a kept filter")
+	require.Equal(t, "clear", naEscWord(m, m.NewAgent), "the footer says what esc does with a kept filter")
 	m, _ = naKey(m, key("esc"))
 	require.Equal(t, "", m.NewAgent.Filter, "esc clears the kept filter first")
 	require.Equal(t, naStepModel, m.NewAgent.Step)
 	require.Equal(t, "sonnet-4.6-thinking", m.NewAgent.choice().Model)
-	require.Equal(t, "back", naEscWord(m.NewAgent))
+	require.Equal(t, "back", naEscWord(m, m.NewAgent))
 	m, _ = naKey(m, key("esc"))
 	require.Equal(t, FocusNewAgent, m.Focus, "then one step back, even before the step the page opened on")
 	require.Equal(t, naStepAgent, m.NewAgent.Step)
-	require.Equal(t, "close", naEscWord(m.NewAgent), "nothing before the agent step")
+	require.Equal(t, "close", naEscWord(m, m.NewAgent), "nothing before the agent step")
 	m, _ = naKey(m, key("esc"))
 	require.Equal(t, FocusBoard, m.Focus, "on the first step esc closes the page")
 	require.NotNil(t, m.newAgentDraft, "the draft is kept")
+}
+
+// naModelAt opens the cursor agent's model step with the cursor moved down
+// n models.
+func naModelAt(t *testing.T, n int) Model {
+	t.Helper()
+	m := naModel(t)
+	m.DaemonTools = cursorModels(t)
+	m = naAgentOpen(t, m)
+	m = naPickTool(t, m, "cursor")
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, naStepModel, m.NewAgent.Step)
+	for range n {
+		m, _ = naKey(m, key("j"))
+	}
+	return m
+}
+
+func TestModelStep_EnterWithNoMatchesStays(t *testing.T) {
+	m := naModelAt(t, 30)
+	require.Equal(t, "model-030", m.NewAgent.choice().Model)
+	m, _ = naKey(m, key("/"))
+	m = naType(m, "zzz")
+	m, _ = naKey(m, key("enter"))
+	require.False(t, m.NewAgent.Filtering)
+	require.Contains(t, naView(m), "no model matches “zzz”")
+
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, naStepModel, m.NewAgent.Step, "enter never confirms a model the filter hides")
+	require.Equal(t, "model-030", m.NewAgent.choice().Model)
+}
+
+func TestModelStep_EnterPicksHighlightedMatch(t *testing.T) {
+	m := naModelAt(t, 30)
+	m, _ = naKey(m, key("/"))
+	m = naType(m, "son")
+	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyDown})
+	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("j"))
+	require.Equal(t, "claude-4.5-sonnet", m.NewAgent.choice().Model, "j moves through the matches only")
+
+	m, _ = naKey(m, key("enter"))
+	require.NotEqual(t, naStepModel, m.NewAgent.Step, "enter goes on")
+	require.Equal(t, "claude-4.5-sonnet", m.NewAgent.choice().Model, "with the highlighted match")
 }
 
 func TestModelStep_EscClearsTypedFilterThenGoesBack(t *testing.T) {
@@ -238,29 +263,31 @@ func TestModelStep_FilterMatchesName(t *testing.T) {
 	require.Equal(t, "opus 4[31m", m.NewAgent.Filter)
 }
 
-func TestModelStep_EffortBracketed(t *testing.T) {
+func TestEffortStep_EffortBracketed(t *testing.T) {
 	m := naModelOpen(t, naModel(t))
-	require.Contains(t, naView(m), "["+m.NewAgent.choice().Effort+"]")
+	m, _ = naKey(m, key("enter"))
+	require.Equal(t, naStepEffort, m.NewAgent.Step)
+	require.Contains(t, naView(m), "How hard should it think?")
 	for range 6 {
-		m, _ = naKey(m, key("-"))
+		m, _ = naKey(m, key("h"))
 	}
-	require.Equal(t, "low", m.NewAgent.choice().Effort, "- stops at the first option")
-	m, _ = naKey(m, key("+"))
+	require.Equal(t, "low", m.NewAgent.choice().Effort, "h stops at the first option")
+	m, _ = naKey(m, key("l"))
 	m, _ = naKey(m, key("l"))
 	require.Equal(t, "high", m.NewAgent.choice().Effort)
 	m, _ = naKey(m, key("h"))
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyRight})
 	v := naView(m)
-	require.Contains(t, v, "[high]")
-	require.Contains(t, v, "effort  low  medium  [high]  xhigh  max")
+	require.Contains(t, v, "●")
+	require.Regexp(t, `low +medium +high +xhigh +max`, v, "every level is named under the slider")
 
-	// A model with no effort has no effort row and its done line drops it.
+	// A model with no effort skips the step and its done line drops it.
 	m = naModel(t)
 	m.DaemonTools = cursorModels(t)
 	m = naPickTool(t, naAgentOpen(t, m), "cursor")
 	m, _ = naKey(m, key("enter"))
 	require.NotContains(t, naView(m), "[", "no effort row, so nothing is bracketed")
-	m, _ = naKey(m, key("enter")) // skills do not apply: the task
+	m, _ = naKey(m, key("enter")) // effort and skills do not apply: the task
 	require.Equal(t, naStepTask, m.NewAgent.Step)
 	require.NotContains(t, naView(m), "· effort")
 }
@@ -274,37 +301,36 @@ func TestSkillsStep_OnlyWithSkillArgs(t *testing.T) {
 	m = naModelOpen(t, m)
 	m = naPickToolOnAgentStep(t, m, "claude")
 	m, _ = naKey(m, key("enter")) // model
+	m, _ = naKey(m, key("enter")) // effort
 	m, _ = naKey(m, key("enter")) // skills
 	require.Equal(t, naStepSkills, m.NewAgent.Step)
-	require.Contains(t, naView(m), "› skills")
+	require.Contains(t, naView(m), "Load any skills?")
 	m, _ = naKey(m, key(" "))
 	require.Equal(t, []string{"go-testing"}, m.NewAgent.selection().chosenSkills())
-	require.Contains(t, naView(m), "[x] go-testing")
+	require.Contains(t, naView(m), "●  go-testing")
 	m, _ = naKey(m, key("j"))
 	m, _ = naKey(m, key(" "))
 	m, _ = naKey(m, key(" "))
 	require.Equal(t, []string{"go-testing"}, m.NewAgent.selection().chosenSkills(), "space toggles the row under the cursor")
 	m, _ = naKey(m, key("enter"))
 	require.Equal(t, naStepTask, m.NewAgent.Step)
-	require.Contains(t, naView(m), "✓ skills   go-testing")
 
 	// Cursor declares no skill_args: the step is skipped both ways.
-	m, _ = naKey(m, key("ctrl+g"))
-	m = naPickTool(t, m, "cursor")
+	m = naPickToolOnAgentStep(t, m, "cursor")
 	m, _ = naKey(m, key("enter")) // model
 	m, _ = naKey(m, key("enter"))
 	require.Equal(t, naStepTask, m.NewAgent.Step, "enter skips the skills step")
 	require.Nil(t, m.NewAgent.selection().chosenSkills())
-	require.Contains(t, naView(m), "– skills   not available")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyShiftTab})
-	require.Equal(t, naStepModel, m.NewAgent.Step, "shift+tab skips it too")
+	require.True(t, naSkipped(m, m.NewAgent, naStepSkills))
+	prev, ok := naStepFrom(m, m.NewAgent, naStepTask, -1)
+	require.True(t, ok)
+	require.Equal(t, naStepModel, prev, "going back skips it too")
 }
 
 // naPickToolOnAgentStep goes to the agent step and picks tool id there.
 func naPickToolOnAgentStep(t *testing.T, m Model, id string) Model {
 	t.Helper()
-	m, _ = naKey(m, key("ctrl+g"))
-	return naPickTool(t, m, id)
+	return naPickTool(t, naAt(m, naStepAgent), id)
 }
 
 // filepathHome is the test's HOME (naModel set it).
@@ -322,9 +348,12 @@ func TestAgentStep_RefreshPickersKeepsSelection(t *testing.T) {
 	m = naPickTool(t, m, "codex")
 	m, _ = naKey(m, key("enter"))
 	m, _ = naKey(m, key("j"))
+	m, _ = naKey(m, key("enter")) // effort
 	m, _ = naKey(m, key("l"))
+	m, _ = naKey(m, key("esc")) // back on the model step
 	want := m.NewAgent.choice()
 	require.Equal(t, "codex", want.Tool)
+	require.Equal(t, "high", want.Effort)
 
 	send := func(m Model, infos []protocol.ToolInfo) Model {
 		data, err := json.Marshal(protocol.ToolsChanged{Tools: infos})
@@ -364,8 +393,9 @@ func TestSkillsStep_RefreshMovesOffASkippedStep(t *testing.T) {
 	writeHomeSkill(t, filepathHome(t), "go-testing", "tests")
 	m.DaemonTools = daemonTools(t, "claude", "cursor")
 	m = naAgentOpen(t, m)
-	m, _ = naKey(m, key("enter"))
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("enter")) // model
+	m, _ = naKey(m, key("enter")) // effort
+	m, _ = naKey(m, key("enter")) // skills
 	require.Equal(t, naStepSkills, m.NewAgent.Step)
 	data, err := json.Marshal(protocol.ToolsChanged{Tools: daemonTools(t, "cursor")})
 	require.NoError(t, err)

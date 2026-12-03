@@ -63,7 +63,8 @@ func TestNewAgent_OffersExtraAgentsWhenInstalled(t *testing.T) {
 	}
 }
 
-func TestNewAgent_ModelStepMarksDetectedModels(t *testing.T) {
+// Model rows carry no notes: a detected model reads like any other.
+func TestNewAgent_ModelStepHasNoDetectedNote(t *testing.T) {
 	m := pickerModel(t, "claude", "qwen")
 	m, _ = executeCommand(m, "new")
 	m = naAt(m, naStepAgent)
@@ -72,9 +73,8 @@ func TestNewAgent_ModelStepMarksDetectedModels(t *testing.T) {
 	m = sendKey(m, key("enter"))
 	require.Equal(t, naStepModel, m.NewAgent.Step)
 	out := ansi.Strip(m.View())
-	require.Regexp(t, `qwen3-coder-plus\s+detected`, out)
-	require.Regexp(t, `qwen3-max\s+detected`, out)
-	require.NotRegexp(t, `Default model\s+detected`, out, "a built-in model is not marked")
+	require.Contains(t, out, "qwen3-coder-plus")
+	require.NotContains(t, out, "detected")
 }
 
 // An open page picks up ToolsChanged without losing its place.
@@ -153,7 +153,7 @@ func TestNewAgent_ToolsChangedDropsTheEffortRow(t *testing.T) {
 	m, _ = executeCommand(m, "new")
 	m = naAt(m, naStepModel)
 	require.Equal(t, "claude", m.NewAgent.selection().selectedTool().ID)
-	require.Regexp(t, `effort  +low`, ansi.Strip(m.View()))
+	require.Greater(t, len(m.NewAgent.selection().effortOptions()), 1, "the model has efforts before the change")
 
 	infos := daemonTools(t, "claude", "qwen")
 	for i := range infos {
@@ -170,5 +170,5 @@ func TestNewAgent_ToolsChangedDropsTheEffortRow(t *testing.T) {
 		m = sendKey(m, key("k"))
 	})
 	require.Empty(t, m.NewAgent.selection().currentEffort())
-	require.NotRegexp(t, `effort  +\S`, ansi.Strip(m.View()))
+	require.NotRegexp(t, `effort  +(low|medium|high|xhigh|max)\b`, ansi.Strip(m.View()))
 }

@@ -17,19 +17,12 @@ import (
 	"github.com/tristanbietsch/rex/internal/features/spawnctx"
 )
 
-// The new-agent page's context (R16 mockups B and E): a bracketed paste of
-// more than naChipLines lines or naChipBytes bytes becomes a "paste N" item
-// with a one-line "[paste N · L lines]" placeholder in the task (D5). The
-// Context section lists the items; j/k move, enter previews, x removes, r
-// renames. e (or ctrl+e) in a paste's preview, and ctrl+e in the task
-// editor, edit the text in $EDITOR through a private temp file that is
-// removed when the editor exits (D6). Nothing else ever writes the draft.
-
-// The big-paste threshold (D5): more than this many lines or bytes.
-const (
-	naChipLines = 8
-	naChipBytes = 1 << 10
-)
+// The new-agent page's context (R16 mockups B and E): a bracketed paste on
+// the context step becomes the next "paste N" item. The context step lists
+// the items; j/k move, p previews, x removes, r renames. e on a
+// paste item or in its preview edits the text in $EDITOR through a private
+// temp file that is removed when the editor exits (D6). Nothing else ever
+// writes the draft.
 
 // naRenameMax caps a name being typed, in runes.
 const naRenameMax = 64
@@ -74,12 +67,6 @@ func naFail(err error) string {
 	return msg
 }
 
-// pastePlaceholder is the paste's one line in the task. L counts the
-// sanitized text as the prompt's lines attribute does (spawnctx.Lines).
-func pastePlaceholder(it spawnctx.Item) string {
-	return "[" + it.Name + " · " + naLines(spawnctx.Lines(it.Text)) + "]"
-}
-
 // pasteBytes is the paste text of items, leaving out index skip.
 func pasteBytes(items []spawnctx.Item, skip int) int {
 	n := 0
@@ -112,19 +99,15 @@ func checkPaste(items []spawnctx.Item, i int, name, text string) (string, int, e
 	return clean, size, nil
 }
 
-// addPaste takes a bracketed paste: sanitized, it goes into the task at the
-// cursor, or, over naChipLines lines or naChipBytes bytes, becomes the next
-// "paste N" item with its placeholder in the task. A binary paste or one
-// over a cap changes nothing and is an error.
+// addPaste takes a bracketed paste on the context step: sanitized, it
+// becomes the next "paste N" item, whatever its size. A blank paste is
+// dropped; a binary paste or one over a cap changes nothing and is an
+// error.
 func addPaste(s *NewAgentState, text string) error {
 	if spawnctx.IsBinary(text) {
 		return naErr{msg: "the paste looks like binary data, not text: it was not added"}
 	}
 	clean := spawnctx.Sanitize(text)
-	if spawnctx.Lines(clean) <= naChipLines && len(clean) <= naChipBytes {
-		s.Task.Insert(clean)
-		return nil
-	}
 	if strings.TrimSpace(clean) == "" {
 		return nil // nothing to keep
 	}
@@ -143,12 +126,11 @@ func addPaste(s *NewAgentState, text string) error {
 	s.PasteSeq = seq
 	it := spawnctx.Item{Kind: spawnctx.Paste, Name: name, Text: clean, Bytes: size}
 	s.Items = append(s.Items, it)
-	s.Task.Insert(pastePlaceholder(it))
 	return nil
 }
 
 // setPaste replaces paste i's text (an $EDITOR edit), checked as a new
-// paste would be, and updates its placeholder in the task.
+// paste would be.
 func setPaste(s *NewAgentState, i int, text string) error {
 	it := s.Items[i]
 	clean, size, err := checkPaste(s.Items, i, it.Name, text)
@@ -158,20 +140,15 @@ func setPaste(s *NewAgentState, i int, text string) error {
 	if strings.TrimSpace(clean) == "" {
 		return naErr{msg: it.Name + " is empty after the edit: x removes it"}
 	}
-	old := pastePlaceholder(it)
 	it.Text, it.Bytes = clean, size
-	s.Task.ReplaceFirst(old, pastePlaceholder(it))
 	s.Items[i] = it
 	return nil
 }
 
-// removeItem drops item i, and a paste's placeholder from the task.
+// removeItem drops item i.
 func removeItem(s *NewAgentState, i int) {
 	if i < 0 || i >= len(s.Items) {
 		return
-	}
-	if it := s.Items[i]; it.Kind == spawnctx.Paste {
-		s.Task.ReplaceFirst(pastePlaceholder(it), "")
 	}
 	s.Items = slices.Delete(s.Items, i, i+1)
 	s.ItemIdx = min(s.ItemIdx, max(len(s.Items)-1, 0))
@@ -196,7 +173,7 @@ func naLines(n int) string {
 	return strconv.Itoa(n) + " lines"
 }
 
-// renameItem names paste i, and its placeholder in the task, name. A name
+// renameItem names paste i name. A name
 // that would break the prompt (spawnctx.CheckName: control characters,
 // U+2028/U+2029, bidi or invisible runes, quotes) or that another item has
 // is refused.
@@ -215,9 +192,7 @@ func renameItem(s *NewAgentState, i int, name string) error {
 	if naNameTaken(s.Items, i, name) {
 		return naErr{msg: strconv.Quote(name) + " is taken by another item"}
 	}
-	old := pastePlaceholder(it)
 	it.Name = name
-	s.Task.ReplaceFirst(old, pastePlaceholder(it))
 	s.Items[i] = it
 	return nil
 }
@@ -303,7 +278,7 @@ var editorCmd = func(path string) *exec.Cmd {
 	return exec.Command(args[0], append(args[1:], path)...) //nolint:gosec,noctx // G204: $EDITOR is the user's own program; noctx: it runs until the user quits it.
 }
 
-// editInEditor runs $EDITOR on text (paste item, or -1 for the task): the
+// editInEditor runs $EDITOR on the text of paste item: the
 // text goes to a 0600 file in a fresh 0700 temp folder, the TUI hands the
 // terminal over, and the folder is removed as soon as the editor exits,
 // whatever happened. Its editorDoneMsg carries the edited text.
@@ -360,9 +335,9 @@ func readCapped(path string, limit int64) ([]byte, error) {
 	return b, nil
 }
 
-// handleEditorDone takes the text back from $EDITOR into the task or the
-// paste it came from. A failed editor or a refused text keeps what was
-// there and says why.
+// handleEditorDone takes the text back from $EDITOR into the paste it came
+// from. A failed editor or a refused text keeps what was there and says
+// why.
 func handleEditorDone(m Model, msg editorDoneMsg) (Model, tea.Cmd) {
 	m.mouseOn = false // tea.ExecProcess turned mouse reporting off
 	m, mc := syncMouse(m, "exec-return")
@@ -370,20 +345,11 @@ func handleEditorDone(m Model, msg editorDoneMsg) (Model, tea.Cmd) {
 	if st == nil {
 		return m, mc
 	}
-	st.Rev++
 	if msg.Err != nil {
 		st.Err = "✗ editor: " + msg.Err.Error()
 		return m, mc
 	}
-	switch {
-	case msg.Item < 0:
-		if spawnctx.IsBinary(msg.Text) {
-			st.Err = naFail(naErr{msg: "the edited task looks like binary data, not text: it was not kept"})
-			return m, mc
-		}
-		st.Task.Clear()
-		st.Task.Insert(strings.TrimRight(spawnctx.Sanitize(msg.Text), "\n"))
-	case msg.Item < len(st.Items) && st.Items[msg.Item].Kind == spawnctx.Paste:
+	if msg.Item >= 0 && msg.Item < len(st.Items) && st.Items[msg.Item].Kind == spawnctx.Paste {
 		if err := setPaste(st, msg.Item, msg.Text); err != nil {
 			st.Err = naFail(err)
 		}

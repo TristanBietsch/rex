@@ -42,12 +42,10 @@ func TestNewAgent_FlagRoutesN(t *testing.T) {
 func TestNewAgent_FlagOffKeepsDraft(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.Width, m.Height = 80, 24
-	naGo(m, naStepTask)
-	m = naType(m, "keep this")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-	m = naType(m, "and this")
+	m.NewAgent.Task = "keep this\nand this"
+	naGo(m, naStepContext)
 	m = naPaste(m, nLines(12))
-	require.Len(t, m.NewAgent.Items, 1, "a long paste becomes a context item")
+	require.Len(t, m.NewAgent.Items, 1, "a paste on the context step becomes an item")
 	m = setFlag(t, m, "new_agent_page", false)
 	require.NotContains(t, ansi.Strip(m.View()), "NEW AGENT", "never drawn while off")
 
@@ -61,7 +59,7 @@ func TestNewAgent_FlagOffKeepsDraft(t *testing.T) {
 	// The popup wizard gets the task text only, and says so.
 	m, _ = naKey(m, key("n"))
 	require.Equal(t, FocusWizard, m.Focus)
-	require.Equal(t, "keep this and this[paste 1 · 12 lines]", m.Wizard.TaskText)
+	require.Equal(t, "keep this and this", m.Wizard.TaskText)
 	require.Contains(t, m.Notice, "1 context item was dropped")
 	require.NotNil(t, m.newAgentDraft, "the draft stays for when the page is back")
 }

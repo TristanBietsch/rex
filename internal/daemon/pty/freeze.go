@@ -7,6 +7,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/tristanbietsch/rex/internal/runtime/console"
 )
 
 // Frozen is a session held still for a daemon hot restart (R20): nothing
@@ -161,7 +163,7 @@ func (g *gate) waitParked(ctx context.Context, who ...string) error {
 // fdOf is the console's descriptor, when it has one. It is read through
 // SyscallConn, never os.File.Fd, which would switch the descriptor to
 // blocking mode (Close would no longer interrupt a read or write).
-func fdOf(c console) (int, bool) {
+func fdOf(c console.Console) (int, bool) {
 	sc, ok := c.(interface {
 		SyscallConn() (syscall.RawConn, error)
 	})

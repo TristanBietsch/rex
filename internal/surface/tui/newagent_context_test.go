@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,69 +32,62 @@ func nLines(n int) string {
 	return strings.Join(parts, "\n")
 }
 
-func TestPaste_SmallInline(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m = naType(m, "see ")
-	m = naPaste(m, nLines(8)) // 8 lines: not more than 8
-	st := m.NewAgent
-	require.Empty(t, st.Items)
-	require.Equal(t, "see "+nLines(8), st.Task.String())
-
-	// 1 KiB exactly stays inline too.
-	var s NewAgentState
-	require.NoError(t, addPaste(&s, strings.Repeat("x", 1024)))
-	require.Empty(t, s.Items)
-	require.Equal(t, 1024, len(s.Task.String()))
+// naCtxPaste moves the page to the context step and sends text as one
+// bracketed paste there.
+func naCtxPaste(m Model, text string) Model {
+	return naPaste(naAt(m, naStepContext), text)
 }
 
-func TestPaste_BigBecomesChip(t *testing.T) {
+func TestPaste_ItemsAreNumberedAndCounted(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix ")
-	m = naPaste(m, nLines(9)+"\n")
+	m.NewAgent.Task = "fix"
+	m = naCtxPaste(m, nLines(9)+"\n")
 	st := m.NewAgent
 	require.Len(t, st.Items, 1)
 	it := st.Items[0]
 	require.Equal(t, spawnctx.Paste, it.Kind)
 	require.Equal(t, "paste 1", it.Name)
 	require.Equal(t, len(nLines(9)), it.Bytes)
-	require.Equal(t, "fix [paste 1 · 9 lines]", st.Task.String())
+	require.Equal(t, "fix", st.Task, "a paste never touches the task")
 
-	// Over 1 KiB on one line is a chip too; the number goes on.
-	require.NoError(t, addPaste(st, strings.Repeat("y", 1025)))
+	// A one-line paste is an item too; the number goes on.
+	require.NoError(t, addPaste(st, "y"))
 	require.Len(t, st.Items, 2)
 	require.Equal(t, "paste 2", st.Items[1].Name)
-	require.Contains(t, st.Task.String(), "[paste 2 · 1 line]")
 
-	// The placeholder counts sanitized lines, as the block's lines attribute.
+	// A blank paste is dropped.
+	require.NoError(t, addPaste(st, " \n\t"))
+	require.Len(t, st.Items, 2)
+
+	// The prompt counts sanitized lines in the block's lines attribute.
 	var s NewAgentState
 	require.NoError(t, addPaste(&s, strings.Repeat("a\r\n", 5)+strings.Repeat("b\r", 5)))
-	require.Equal(t, "[paste 1 · 10 lines]", s.Task.String())
-	prompt, err := spawnctx.Assemble(s.Task.String(), s.Items, spawnctx.DefaultCaps)
+	prompt, err := spawnctx.Assemble(s.Task, s.Items, spawnctx.DefaultCaps)
 	require.NoError(t, err)
 	require.Contains(t, prompt, `lines="10"`)
 }
 
 func TestPaste_SanitizedAndBinaryRefused(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, "a\x1b[31mred\x1b[0m\u202e\U000E0041b")
-	require.Equal(t, "aredb", m.NewAgent.Task.String())
+	m = naCtxPaste(m, "a\x1b[31mred\x1b[0m\u202e\U000E0041b")
+	require.Len(t, m.NewAgent.Items, 1)
+	require.Equal(t, "aredb", m.NewAgent.Items[0].Text)
 
 	m = naPaste(m, "\x00\x01\x02ELF\x00\x00")
 	st := m.NewAgent
 	require.True(t, strings.HasPrefix(st.Err, "✗ "), st.Err)
 	require.Contains(t, st.Err, "binary")
-	require.Equal(t, "aredb", st.Task.String(), "a binary paste changes nothing")
-	require.Empty(t, st.Items)
+	require.Len(t, st.Items, 1, "a binary paste changes nothing")
 	require.Contains(t, ansi.Strip(m.View()), "✗ ")
 
 	// The error stays until the next key.
-	m = naType(m, "c")
+	m = naType(m, "k")
 	require.Empty(t, m.NewAgent.Err)
 }
 
 func TestPaste_OverCapError(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(20))
+	m = naCtxPaste(m, nLines(20))
 	big := strings.Repeat(strings.Repeat("z", 1023)+"\n", 210)
 	m = naPaste(m, big)
 	st := m.NewAgent
@@ -116,9 +110,9 @@ func TestPaste_OverCapError(t *testing.T) {
 
 func TestContextList_RemoveRenamePreview(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(9))
+	m = naCtxPaste(m, nLines(9))
 	m = naPaste(m, nLines(12))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab}) // Context
+	m = naAt(m, naStepContext)
 	st := m.NewAgent
 	require.Equal(t, naStepContext, st.Step)
 	require.Equal(t, 0, st.ItemIdx)
@@ -131,7 +125,7 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	m = naType(m, "k")
 	require.Equal(t, 1, m.NewAgent.ItemIdx, "k comes back to the last item")
 
-	// r renames: the name and its placeholder in the task.
+	// r renames.
 	m = naType(m, "r")
 	require.True(t, m.NewAgent.Renaming)
 	m, _ = naKey(m, key("ctrl+u"))
@@ -141,7 +135,7 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	st = m.NewAgent
 	require.False(t, st.Renaming)
 	require.Equal(t, "ci log", st.Items[1].Name)
-	require.Equal(t, "[paste 1 · 9 lines][ci log · 12 lines]", st.Task.String())
+	require.Empty(t, st.Task, "a rename never touches the task")
 
 	// A name that would break the prompt is refused with ✗.
 	m = naType(m, "r")
@@ -156,8 +150,8 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	require.Equal(t, FocusNewAgent, m.Focus, "esc cancels the rename, not the page")
 	require.Error(t, renameItem(m.NewAgent, 1, "paste 1"), "names stay unique")
 
-	// enter previews.
-	m, _ = naKey(m, key("enter"))
+	// p previews.
+	m, _ = naKey(m, key("p"))
 	require.Equal(t, naPreview, m.NewAgent.Screen)
 	m.Width, m.Height = 80, 24
 	out := ansi.Strip(m.View())
@@ -165,20 +159,19 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 	require.Contains(t, out, "12 lines")
 	require.Contains(t, out, "esc back")
 
-	// x in the preview removes the item and goes back; the placeholder goes.
+	// x in the preview removes the item and goes back.
 	m = naType(m, "x")
 	st = m.NewAgent
 	require.Equal(t, naSteps, st.Screen)
 	require.Len(t, st.Items, 1)
 	require.Equal(t, 0, st.ItemIdx)
-	require.Equal(t, "[paste 1 · 9 lines]", st.Task.String())
+	require.Equal(t, "paste 1", st.Items[0].Name)
 
 	// x in the list removes too; the list is empty again.
 	m = naType(m, "x")
 	require.Empty(t, m.NewAgent.Items)
-	require.Empty(t, m.NewAgent.Task.String())
 	m.NewAgent.Indexing = false // the walk is in: the empty state, not the loading row
-	require.Contains(t, ansi.Strip(m.View()), "nothing added yet")
+	require.Contains(t, ansi.Strip(m.View()), "+ add files and folders")
 
 	// The next paste keeps numbering on.
 	m = naPaste(m, nLines(9))
@@ -187,50 +180,36 @@ func TestContextList_RemoveRenamePreview(t *testing.T) {
 
 func TestContextList_ViewAndSummary(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix the flaky test ")
-	m = naPaste(m, "--- FAIL: TestLogin (0.31s)\n"+nLines(37))
+	m.NewAgent.Task = "fix the flaky test"
+	m = naCtxPaste(m, "--- FAIL: TestLogin (0.31s)\n"+nLines(37))
 	m.Width, m.Height = 80, 24
-	m = naAt(m, naStepContext)
 	out := ansi.Strip(m.View())
-	require.Contains(t, out, "1 item · ", "the total sits on the current line")
 	require.Contains(t, out, "paste  paste 1")
-	require.Contains(t, out, `"--- FAIL`)
-	require.Contains(t, out, "38 lines")
-	require.Contains(t, out, "next ›")
+	require.Contains(t, out, "+ add files and folders")
 
-	m = naAt(m, naStepSummary)
+	m = naAt(m, naStepReview)
 	out = ansi.Strip(m.View())
-	require.Contains(t, out, "context  1 item · ")
-	require.Contains(t, out, "prompt   ")
-	require.Contains(t, out, " of 96 KB")
-	require.Contains(t, out, "slug     cc.opus.fix-the-flaky-test")
+	require.Contains(t, out, "context    1 item · ")
+	require.NotContains(t, out, "prompt ", "the review has no prompt size")
+	require.NotContains(t, out, "slug")
 
-	st := m.NewAgent
-	rev := st.Rev
-	_, _ = naPromptSize(st)
-	require.Equal(t, rev, st.sumRev, "the size is cached by revision")
-	m = naType(m, "x")
-	require.Greater(t, m.NewAgent.Rev, rev, "a key bumps the revision")
-
-	// prompt_paste tools are measured against 16 KB.
+	// prompt_paste tools are held to 16 KB at launch.
 	p := naModel(t)
 	p.DaemonTools = daemonTools(t, "claude", "ollama")
 	p = naOpen(t, p)
 	p.NewAgent.choose(quickChoice{Tool: "ollama"})
 	require.Equal(t, "ollama", p.NewAgent.choice().Tool)
-	p = naType(p, "hi")
-	_, value := naPromptCell(p.NewAgent)
-	require.Equal(t, "2 B of 16 KB", ansi.Strip(value))
+	require.Equal(t, 16<<10, naPromptCap(p.NewAgent))
 }
 
 func TestContextList_LaunchAssemblesPrompt(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naType(m, "fix it ")
-	m = naPaste(m, nLines(9))
+	m.NewAgent.Task = "fix it"
+	m = naCtxPaste(m, nLines(9))
 	st := m.NewAgent
 	req, err := st.request(spawnCWD(m), existingSlugs(m))
 	require.NoError(t, err)
-	want, err := spawnctx.Assemble("fix it [paste 1 · 9 lines]", st.Items, spawnctx.DefaultCaps)
+	want, err := spawnctx.Assemble("fix it", st.Items, spawnctx.DefaultCaps)
 	require.NoError(t, err)
 	require.Equal(t, want, req.InitialPrompt)
 	require.Equal(t, spawnctx.Summary(st.Items), req.ContextSummary)
@@ -245,18 +224,14 @@ func TestContextList_LaunchAssemblesPrompt(t *testing.T) {
 
 func TestContextList_DraftKeepsItems(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(9))
-	m, _ = naKey(m, key("esc"))
+	m = naCtxPaste(m, nLines(9))
+	m, _ = naKey(m, key("q"))
+	require.Nil(t, m.NewAgent, "q closes the page")
 	m = naOpen(t, m)
+	require.Equal(t, naStepContext, m.NewAgent.Step, "the draft opens on its step")
 	require.Len(t, m.NewAgent.Items, 1)
 	m = naPaste(m, nLines(9))
 	require.Equal(t, "paste 2", m.NewAgent.Items[1].Name, "the draft keeps the paste number")
-
-	// ctrl+u on an empty line clears the task text, never the items.
-	m, _ = naKey(m, key("ctrl+u"))
-	m, _ = naKey(m, key("ctrl+u"))
-	require.True(t, m.NewAgent.Task.Empty())
-	require.Len(t, m.NewAgent.Items, 2)
 }
 
 // fakeExec stands in for tea.ExecProcess: it runs edit on the file, then the
@@ -324,7 +299,7 @@ func TestEditor_CommandSplitsEditorWithoutShell(t *testing.T) {
 	require.NotContains(t, c.Args, "-c", "never a shell")
 }
 
-func TestEditor_DoneUpdatesPasteAndTask(t *testing.T) {
+func TestEditor_DoneUpdatesPaste(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	fakeExec(t, func(p string) error { return os.WriteFile(p, []byte(nLines(10)+"\n"), 0o600) })
 	prev := editorCmd
@@ -332,38 +307,71 @@ func TestEditor_DoneUpdatesPasteAndTask(t *testing.T) {
 	t.Cleanup(func() { editorCmd = prev })
 
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(9))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab})
-	m, _ = naKey(m, key("enter")) // preview
+	m.NewAgent.Task = "fix it"
+	m = naCtxPaste(m, nLines(9))
+	m, _ = naKey(m, key("p")) // preview
 	m, cmd := naKey(m, key("e"))
 	require.NotNil(t, cmd)
 	m, _ = update(m, cmd())
 	st := m.NewAgent
 	require.Equal(t, nLines(10)+"\n", st.Items[0].Text)
-	require.Equal(t, "[paste 1 · 10 lines]", st.Task.String())
-
-	// ctrl+e in the task editor edits the task.
-	fakeExec(t, func(p string) error { return os.WriteFile(p, []byte("new task\r\n"), 0o600) })
-	st.Screen, st.Step = naSteps, naStepTask
-	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlE})
-	require.NotNil(t, cmd)
-	m, _ = update(m, cmd())
-	require.Equal(t, "new task", m.NewAgent.Task.String())
+	require.Equal(t, "fix it", st.Task, "editing a paste never touches the task")
 
 	// A failed editor keeps the text and says so.
 	fakeExec(t, func(string) error { return errors.New("exit status 2") })
-	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlE})
+	m, cmd = naKey(m, key("e"))
+	require.NotNil(t, cmd)
 	m, _ = update(m, cmd())
-	require.Equal(t, "new task", m.NewAgent.Task.String())
+	require.Equal(t, nLines(10)+"\n", m.NewAgent.Items[0].Text)
 	require.True(t, strings.HasPrefix(m.NewAgent.Err, "✗ editor: "), m.NewAgent.Err)
+}
+
+// ctrl+e is no alias for e (the spec removed it): on a paste item and in
+// its preview it starts no editor and changes nothing; e still does.
+func TestEditor_CtrlENotAnAlias(t *testing.T) {
+	m := naOpen(t, naModel(t))
+	m = naCtxPaste(m, nLines(3))
+	for _, preview := range []bool{false, true} {
+		if preview {
+			m, _ = naKey(m, key("p"))
+			require.Equal(t, naPreview, m.NewAgent.Screen)
+		}
+		st := m.NewAgent
+		step, screen, idx, items := st.Step, st.Screen, st.ItemIdx, slices.Clone(st.Items)
+		var cmd tea.Cmd
+		m, cmd = naKey(m, key("ctrl+e"))
+		require.Nil(t, cmd, "ctrl+e starts no editor (preview %v)", preview)
+		st = m.NewAgent
+		require.Equal(t, step, st.Step)
+		require.Equal(t, screen, st.Screen)
+		require.Equal(t, idx, st.ItemIdx)
+		require.Equal(t, items, st.Items)
+		require.Empty(t, st.Err, "ctrl+e says nothing (preview %v)", preview)
+		require.False(t, st.Renaming)
+		_, cmd = naKey(m, key("e"))
+		require.NotNil(t, cmd, "e opens the editor (preview %v)", preview)
+	}
+}
+
+// e on a file row starts no editor and changes nothing; it says why.
+func TestEditor_EOnFileRowRefused(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepContext)
+	m.NewAgent.Items = []spawnctx.Item{{Kind: spawnctx.File, Name: "main.go", Bytes: 3}}
+	m.NewAgent.ItemIdx = 0
+	items := slices.Clone(m.NewAgent.Items)
+	m, cmd := naKey(m, key("e"))
+	require.Nil(t, cmd)
+	st := m.NewAgent
+	require.Equal(t, naStepContext, st.Step)
+	require.Equal(t, items, st.Items)
+	require.Equal(t, "! only a paste can be edited here; a file is edited in its own editor", st.Err)
 }
 
 func TestPreview_ScrollAndBack(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.Width, m.Height = 80, 24
-	m = naPaste(m, nLines(40))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab})
-	m, _ = naKey(m, key("enter"))
+	m = naCtxPaste(m, nLines(40))
+	m, _ = naKey(m, key("p"))
 	st := m.NewAgent
 	require.Equal(t, naPreview, st.Screen)
 	require.Equal(t, 0, st.PrevScroll)
@@ -398,20 +406,22 @@ func TestContextList_ViewFitsEverySize(t *testing.T) {
 	for _, sz := range []goldenSize{{120, 40}, {80, 24}, {60, 20}, {59, 20}, {50, 20}, {40, 12}, {30, 8}} {
 		m := naOpen(t, naModel(t))
 		m.Width, m.Height = sz.w, sz.h
-		m = naType(m, strings.Repeat("a long task line ", 6))
+		m.NewAgent.Task = strings.Repeat("a long task line ", 6)
 		for range 6 {
-			m = naPaste(m, "日本語 "+nLines(12))
+			m = naCtxPaste(m, "日本語 "+nLines(12))
 		}
 		m = naPaste(m, "\x00\x00binary")
 		for _, screen := range []string{"task", "context", "preview", "summary"} {
 			switch screen {
+			case "task":
+				naGo(m, naStepTask)
 			case "context":
 				naGo(m, naStepContext)
 			case "preview":
-				m, _ = naKey(m, key("enter"))
+				m, _ = naKey(m, key("p"))
 			case "summary":
 				m.NewAgent.Screen = naSteps
-				naGo(m, naStepSummary)
+				naGo(m, naStepReview)
 			}
 			lines := strings.Split(m.View(), "\n")
 			require.Len(t, lines, sz.h, "%s %dx%d", screen, sz.w, sz.h)
@@ -424,21 +434,20 @@ func TestContextList_ViewFitsEverySize(t *testing.T) {
 
 func TestPaste_AutoNameSkipsTakenNames(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(9))
+	m = naCtxPaste(m, nLines(9))
 	require.NoError(t, renameItem(m.NewAgent, 0, "paste 2"))
 	m = naPaste(m, nLines(9))
 	st := m.NewAgent
 	require.Len(t, st.Items, 2)
 	require.Equal(t, "paste 2", st.Items[0].Name)
 	require.Equal(t, "paste 3", st.Items[1].Name, "the taken number is skipped")
-	require.Equal(t, "[paste 2 · 9 lines][paste 3 · 9 lines]", st.Task.String())
 }
 
 func TestRename_RefusesTakenName(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, nLines(9))
+	m = naCtxPaste(m, nLines(9))
 	m = naPaste(m, nLines(12))
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab}) // Context
+	m = naAt(m, naStepContext)
 	m = naType(m, "j")
 	m = naType(m, "r")
 	m, _ = naKey(m, key("ctrl+u"))
@@ -447,17 +456,40 @@ func TestRename_RefusesTakenName(t *testing.T) {
 	st := m.NewAgent
 	require.True(t, strings.HasPrefix(st.Err, "✗ "), st.Err)
 	require.Equal(t, "paste 2", st.Items[1].Name)
-	require.Equal(t, "[paste 1 · 9 lines][paste 2 · 12 lines]", st.Task.String())
 	require.True(t, st.Renaming, "a refused name stays in the editor")
 }
 
-func TestContextList_OneLinePasteRowSingular(t *testing.T) {
+// A bracketed paste on the context step becomes the next paste item,
+// whatever its size, and the task is left as it was.
+func TestNAPasteOnContextAddsItem(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, strings.Repeat("y", 1025)) // one line over 1 KiB: a chip
-	require.Len(t, m.NewAgent.Items, 1)
-	m.Width, m.Height = 80, 24
+	m.NewAgent.Task = "fix it"
 	m = naAt(m, naStepContext)
-	out := ansi.Strip(m.View())
-	require.Contains(t, out, "1 line ")
-	require.NotContains(t, out, "1 lines")
+	m = naPaste(m, "short\npaste")
+	st := m.NewAgent
+	require.Equal(t, naStepContext, st.Step, "a paste never changes the step")
+	require.Len(t, st.Items, 1)
+	require.Equal(t, spawnctx.Paste, st.Items[0].Kind)
+	require.Equal(t, "paste 1", st.Items[0].Name)
+	require.Equal(t, "short\npaste", st.Items[0].Text)
+	require.Equal(t, "fix it", st.Task, "the task is unchanged")
+	require.Empty(t, st.Err)
+}
+
+// A paste on a step that takes none changes nothing and says where a paste
+// goes.
+func TestNAPasteElsewhereSaysWhere(t *testing.T) {
+	for _, s := range []naStep{naStepAgent, naStepModel, naStepEffort, naStepSkills, naStepTrust, naStepReview} {
+		t.Run(naStepNames[s], func(t *testing.T) {
+			m := naOpen(t, naSkillLibModel(t))
+			m.NewAgent.Task = "fix it"
+			m = naAt(m, s)
+			m = naPaste(m, "pasted text")
+			st := m.NewAgent
+			require.Equal(t, s, st.Step, "a paste never changes the step")
+			require.Equal(t, "fix it", st.Task)
+			require.Empty(t, st.Items)
+			require.Equal(t, "✗ paste in the task or on the context step", st.Err)
+		})
+	}
 }

@@ -1,11 +1,13 @@
 -- plain.120x40 --
                                                                                                                         
-  ∴ REX › NEW AGENT    ~/dev/rex                                                                              step 4/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                                                                                              
-  ✓ model    opus · effort max                                                                                          
-  – skills   not available                                                                                              
-  › task     what should it do?                                                                                         
+               agent       model       effort      skills       task      context      trust       review               
+            ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────            
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+  › context  add files or paste (optional)                                                             1 item · 2.3 KB  
                                                                                                                         
     IMPORT  ~/dev/rex                                                                                 10 files indexed  
     > auth█                                                                                                             
@@ -35,18 +37,16 @@
                                                                                                                         
                                                                                                                         
                                                                                                                         
-                                                                                                                        
-                                                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   space mark · enter add 1 · → open dir · ← up · esc back                                                               
 -- plain.80x24 --
                                                                                 
-  ∴ REX › NEW AGENT    ~/dev/rex                                      step 4/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                
 ────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                                                      
-  ✓ model    opus · effort max                                                  
-  – skills   not available                                                      
-  › task     what should it do?                                                 
+      agent    model   effort   skills    task    context   trust   review      
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────    
+                                                                                
+  › context  add files or paste (optional)                     1 item · 2.3 KB  
                                                                                 
     IMPORT  ~/dev/rex                                         10 files indexed  
     > auth█                                                                     
@@ -66,12 +66,12 @@
   space mark · enter add 1 · → open dir · ← up · esc back                       
 -- plain.50x20 --
                                                   
-  ∴ REX › NEW AGENT                     step 4/7  
+  ∴ REX › NEW AGENT                               
 ──────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code                        
-  ✓ model    opus · effort max                    
-  – skills   not available                        
-  › task     what should it do?                   
+                             context              
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────     
+                                                  
+  › context  add files or paste (optional)        
                                                   
   IMPORT  ~/dev/rex             10 files indexed  
   > auth█                                         

@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The new-agent page has eight steps, and the task is written in vim on
+  the page.** The steps are agent, model, effort, skills, task, context,
+  trust and review, one question each under a progress bar with no step
+  count; a step with nothing to decide is skipped. The task step runs plain
+  `vim` from `PATH` (never `$EDITOR`) in a box on the page: `:wq` saves and
+  goes on, `:q` goes back, and `ctrl+]` leaves the editor. Every key and
+  paste on the task step goes to the editor; add pastes meant as items on
+  the context step. `enter` on the trust step picks the row. `H` and `L`
+  go to the previous and next step; `L` only from a step already done.
+  Removed: the
+  `1-7` step jumps, `tab` / `shift+tab`, `ctrl+g`, `ctrl+t` and `ctrl+a`,
+  `ctrl+e` (`e` edits a paste item), and the `@` path completion. The review ends in a
+  Launch button, and no longer shows the slug, the `rex new …` line or the
+  prompt size. See [docs/tui.md](docs/tui.md#new-agent-page).
+
 ## [2.2.0] - 2026-11-30
 
 ### Added

@@ -115,6 +115,7 @@ func TestImport_LoadingThenReady(t *testing.T) {
 	m := naModel(t)
 	naFiles(t, map[string]string{"internal/auth/auth_test.go": "package auth\n"})
 	m, cmd := naKey(m, key("n"))
+	naGo(m, naStepContext)
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	require.Equal(t, naImportScreen, m.NewAgent.Screen)
 	m.NewAgent.indexCount.Store(3812)
@@ -144,7 +145,7 @@ func TestImport_MarkAndAdd(t *testing.T) {
 		"README.md":                      "# readme\n",
 		"docs/plans/a/u/t/h/e/x/note.md": "n",
 	})
-	m = naIndexed(t, m)
+	m = naAt(naIndexed(t, m), naStepContext)
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	m = naType(m, "auth_te")
 	v := naView(m)
@@ -203,7 +204,7 @@ func TestImport_MarkAndAdd(t *testing.T) {
 func TestImport_DenyNeedsConfirm(t *testing.T) {
 	m := naModel(t)
 	naFiles(t, map[string]string{".env.test": "TOKEN=x\n", "main.go": "package main\n"})
-	m = naIndexed(t, m)
+	m = naAt(naIndexed(t, m), naStepContext)
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	m = naType(m, ".env")
 	v := naView(m)
@@ -249,6 +250,7 @@ func TestImport_RefusesOutsideAndCaps(t *testing.T) {
 	require.Equal(t, "✗ 32 context items is the limit; remove one first.", naFail(err))
 
 	// Through the picker the error shows on the page.
+	naGo(m, naStepContext)
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
 	m = naType(m, "a.go")
 	m, _ = naKey(m, key("enter"))
@@ -265,92 +267,8 @@ func TestImport_BigFileWarns(t *testing.T) {
 	m = naIndexed(t, m)
 	require.NoError(t, addPath(m.NewAgent, "big.log", false))
 	require.Equal(t, "! big.log is 2.0 MB: the agent may not read all of it", m.NewAgent.Err)
+	m.NewAgent.Step = naStepContext // the picker's step: the task step has no warning row
 	require.Contains(t, naView(m), "! big.log is 2.0 MB")
-}
-
-func TestAt_CompletionInsertsAndAdds(t *testing.T) {
-	m := naModel(t)
-	naFiles(t, map[string]string{"internal/auth/auth_test.go": "package auth\n", "README.md": "r"})
-	m = naIndexed(t, m)
-	m = naType(m, "fix @auth_te")
-	require.NotNil(t, m.NewAgent.Complete)
-	v := naView(m)
-	require.Contains(t, v, "▸ internal/auth/auth_test.go")
-
-	m, _ = naKey(m, key("enter"))
-	require.Equal(t, FocusNewAgent, m.Focus, "enter in the list never launches")
-	require.Nil(t, m.NewAgent.Complete)
-	require.Equal(t, "fix @internal/auth/auth_test.go", m.NewAgent.Task.String())
-	require.Equal(t, []spawnctx.Item{{Kind: spawnctx.File, Name: "internal/auth/auth_test.go", Bytes: 13}}, m.NewAgent.Items)
-
-	// tab takes the row too; a folder keeps its slash in the text.
-	m = naType(m, " and @intern")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyDown})
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyUp})
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyTab})
-	require.Equal(t, naStepTask, m.NewAgent.Step, "tab takes the row, focus stays")
-	require.Equal(t, "fix @internal/auth/auth_test.go and @internal/", m.NewAgent.Task.String())
-	require.Equal(t, spawnctx.Item{Kind: spawnctx.Dir, Name: "internal", Files: 1}, m.NewAgent.Items[1])
-
-	// No match: enter closes the list and does not launch.
-	m = naType(m, " @zzzz")
-	m, _ = naKey(m, key("enter"))
-	require.Equal(t, FocusNewAgent, m.Focus)
-	require.Nil(t, m.NewAgent.Complete)
-	require.Len(t, m.NewAgent.Items, 2)
-}
-
-func TestAt_DeniedNeedsConfirm(t *testing.T) {
-	m := naModel(t)
-	naFiles(t, map[string]string{".env": "A=1\n"})
-	m = naIndexed(t, m)
-	m = naType(m, "@.en")
-	m, _ = naKey(m, key("enter"))
-	require.Empty(t, m.NewAgent.Items)
-	require.Equal(t, "@.en", m.NewAgent.Task.String())
-	m, _ = naKey(m, key("y"))
-	require.Equal(t, "@.env", m.NewAgent.Task.String())
-	require.Len(t, m.NewAgent.Items, 1)
-}
-
-func TestAt_EscKeepsText(t *testing.T) {
-	m := naModel(t)
-	naFiles(t, map[string]string{"README.md": "r"})
-	m = naIndexed(t, m)
-	m = naType(m, "see @read")
-	require.NotNil(t, m.NewAgent.Complete)
-	m, _ = naKey(m, key("esc"))
-	require.Equal(t, FocusNewAgent, m.Focus, "esc closes the list first")
-	require.Nil(t, m.NewAgent.Complete)
-	require.Equal(t, "see @read", m.NewAgent.Task.String())
-	require.Empty(t, m.NewAgent.Items)
-	m, _ = naKey(m, key("esc"))
-	require.Equal(t, FocusBoard, m.Focus, "then the page, from the step it opened on")
-}
-
-func TestAt_OpensOnlyAtAWordStart(t *testing.T) {
-	m := naModel(t)
-	m = naIndexed(t, m)
-	m = naType(m, "mail a@b")
-	require.Nil(t, m.NewAgent.Complete, "an address is not a file reference")
-	m = naType(m, " @x")
-	require.NotNil(t, m.NewAgent.Complete)
-	require.Contains(t, naView(m), "no match")
-	m = naType(m, " ")
-	require.Nil(t, m.NewAgent.Complete, "a space ends the reference")
-	m = naType(m, "@")
-	require.NotNil(t, m.NewAgent.Complete)
-	m, _ = naKey(m, key("backspace"))
-	require.Nil(t, m.NewAgent.Complete, "deleting the @ closes it")
-	m = naType(m, "@")
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(nLines(12)), Paste: true})
-	require.Nil(t, m.NewAgent.Complete, "a paste closes it")
-}
-
-func TestAt_LoadingRow(t *testing.T) {
-	m := naOpen(t, naModel(t))
-	m = naType(m, "@a")
-	require.Contains(t, naView(m), "indexing workspace…")
 }
 
 func TestPreview_FileAndFolder(t *testing.T) {
@@ -369,14 +287,14 @@ func TestPreview_FileAndFolder(t *testing.T) {
 	require.NoError(t, addPath(st, "bin/tool", false))
 	naGo(m, naStepContext)
 
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	v := naView(m)
 	require.Contains(t, v, "MAIN.GO")
 	require.Contains(t, v, "func main() {}")
 
 	m, _ = naKey(m, key("esc"))
 	m, _ = naKey(m, key("j"))
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	v = naView(m)
 	require.Contains(t, v, "3 files")
 	require.Contains(t, v, "pkg/sub/")
@@ -384,7 +302,7 @@ func TestPreview_FileAndFolder(t *testing.T) {
 
 	m, _ = naKey(m, key("esc"))
 	m, _ = naKey(m, key("j"))
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	require.Contains(t, naView(m), "binary data")
 }
 
@@ -406,9 +324,7 @@ func TestImport_ViewFitsEverySize(t *testing.T) {
 				require.LessOrEqual(t, ansi.StringWidth(l), sz.w, "%s %dx%d line %d: %q", what, sz.w, sz.h, i, ansi.Strip(l))
 			}
 		}
-		m = naType(m, "fix @go")
-		check("completion")
-		m, _ = naKey(m, key("esc"))
+		naGo(m, naStepContext)
 		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
 		m = naType(m, "go")
 		check("import")

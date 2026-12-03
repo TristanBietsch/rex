@@ -23,8 +23,9 @@ const doubleClickWindow = 350 * time.Millisecond
 // on everywhere after the boot splash (board, overlays, attach popup) unless
 // mouse_enabled is off. Overlays drop the events they don't use instead of
 // toggling capture per screen, which would flicker native selection on/off.
+// The new-agent task editor is the exception: it runs with reporting off.
 func wantMouse(m Model) bool {
-	return m.Focus != FocusBoot && mouseEnabled(m)
+	return m.Focus != FocusBoot && mouseEnabled(m) && !naEditorLive(m)
 }
 
 // syncMouse turns terminal mouse reporting on or off to match wantMouse,

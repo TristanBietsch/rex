@@ -1,6 +1,6 @@
 //go:build windows
 
-package pty
+package console
 
 import (
 	"context"
@@ -32,9 +32,9 @@ type winConsole struct {
 	waitErr error
 }
 
-// startConsole starts cmd attached to a new ConPTY. os/exec cannot attach a
+// Start starts cmd attached to a new ConPTY. os/exec cannot attach a
 // pseudo console, so conpty spawns the process and sets cmd.Process.
-func startConsole(cmd *exec.Cmd, cols, rows uint16) (console, error) {
+func Start(cmd *exec.Cmd, cols, rows uint16) (Console, error) {
 	if cmd.Err != nil {
 		return nil, cmd.Err
 	}
@@ -65,9 +65,9 @@ func (c *winConsole) Read(b []byte) (int, error) {
 	return n, err
 }
 
-// isHangup reports whether a read error means the pseudo console closed.
+// IsHangup reports whether a read error means the pseudo console closed.
 // Read already maps those errors to io.EOF, so nothing else qualifies.
-func isHangup(error) bool { return false }
+func IsHangup(error) bool { return false }
 
 func (c *winConsole) Resize(cols, rows uint16) error {
 	return c.ConPty.Resize(int(cols), int(rows))

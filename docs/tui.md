@@ -224,7 +224,7 @@ Settings and help open as full-screen pages that look like the board: the same b
 | `z1`-`z9` | Hide / show section N (`z1` Ready, `z2` Waiting, `z3` Working, `z4` Done) |
 | `z0` | Show every section |
 | `enter` | Attach to selected session |
-| `n` | New-agent page (seven steps, one per screen; the popup wizard with `new_agent_page` off) |
+| `n` | New-agent page (eight steps, one question each; the popup wizard with `new_agent_page` off) |
 | `i` | Focus bottom prompt (quick-spawn) |
 | `r` | Rename selected (display name; empty resets to slug) |
 | `cc` | Mark selected done / undo (see MARK DONE) |
@@ -449,50 +449,85 @@ The dialog never changes a file until you confirm:
 
 ## NEW-AGENT PAGE
 
-`n` or `:new` opens one full-screen page that walks **seven steps**, one per screen: `agent`, `model`, `skills`, `task`, `context`, `trust`, `summary`. Finished steps stack at the top as one line each, like a shell installer; the current step is a `›` line with its body under it, using every row left. Steps not reached yet are not drawn; the header says `step 3/7` (or `starting…` while a launch waits for the daemon). One layout at every width: the body is indented 6 columns, 4 under 60.
+`n` or `:new` opens one full-screen page that walks **eight steps**, one question each, in this order: `agent`, `model`, `effort`, `skills`, `task`, `context`, `trust`, `review`. `:new!` opens it with the kept draft cleared.
+
+A progress bar runs across the top, under the header, in two rows: each step's name, then a bar drawn `━` up to and including the current step and `─` after it. The current name is bold in the accent color, earlier names are dim, later and skipped ones muted. In the `ansi` theme, where dim and muted are both faint, earlier names are drawn in the normal text color, so a skipped step never looks done. There is no step count. When the page is under 72 columns wide, too narrow for every name, only the current step's name shows over it. Under the bar comes the step's question in bold, then its choices, one per row, in a centered column at most 64 wide. The cursor row gets a selection bar and an accent `▸`; single-choice lists mark the chosen row `●` and the others `○`.
 
 ```
-  ∴ REX › NEW AGENT    ~/dev/rex                                  step 3/7
-──────────────────────────────────────────────────────────────────────────
-  ✓ agent    ✻ Claude Code
-  ✓ model    opus · effort max
-  › skills   pick any (optional)
+  ∴ REX › NEW AGENT    ~/dev/rex
+────────────────────────────────────────────────────────────────────────────────
+      agent    model   effort   skills    task    context   trust   review
+    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────
 
-    ▸ [x] go-testing  table-driven tests and goldens
-      [ ] release     cut a release branch
-
-──────────────────────────────────────────────────────────────────────────
-  space toggle · enter next · esc close · ? help
+      What should it do?
+    ╭──────────────────────────────────────────────────────────────────────╮
+    │ Add table-driven tests for the date parser and cover leap years█     │
+    │                                                                      │
+    │                                                                      │
+    ╰─ INSERT ────────────────────────────────────────────────────── 1,64 ─╯
+────────────────────────────────────────────────────────────────────────────────
+  esc stop typing · :wq save and continue · :q! close
 ```
 
-The page opens on the step the kept draft was on, else on the `agent` step when the remembered agent is gone (a `!` notice says so), else on the `task` with the agent you launched last (else `default_spawn_tool` / `_model` / `_effort`): the common path stays `n`, type, `enter`, `enter` through to the summary, `enter` on `launch` (or `ctrl+s` from the task).
+A step with nothing to decide is skipped: `effort` when the model has no effort levels, `skills` when skills are not available, `trust` when there is nothing to choose (see each step). A skipped step stays on the bar, muted, and the flow passes over it in both directions.
+
+The page opens on the step the kept draft was on. Without a draft it opens on the `task` step, with the agent, model and effort you launched last in this rex (else `default_spawn_tool` / `_model` / `_effort`) and no skills; the bar shows the steps before the task as done. When that agent is no longer offered, the page opens on the `agent` step with a notice under the question. The fast path is `n`, write the task, `:wq`, `ctrl+s`.
 
 | Key | Action |
 |---|---|
-| `enter` | confirm the step and go to the next one that applies; on the `task` it goes next and never launches |
-| `esc` | close the innermost thing (`@` list, a kept model filter, picker, preview); then back to the summary after a jump from it; on the step the page opened on, close the page (the draft is kept); else one step back, also on a step before the opened one, and on the first step close the page |
-| `tab` / `shift+tab` | next / previous step (no wrap) |
-| `1`–`7` | jump to a step (not while typing in the task; a skipped step is a no-op); `ctrl+g` goes to the agent step |
-| `ctrl+s` | launch from any step |
-| `j` / `k`, `gg` / `G`, `ctrl+d` / `ctrl+u` | move the step's list |
-| `q`, `?` | close (draft kept); help on the page's keys (on an empty task too) |
+| `enter` | pick the cursor row and go on to the next step that applies; on `review`, open the row's step, or launch |
+| `esc` | back one step; on the step the page opened on, close the page and keep the draft (the footer says `esc close`); after a jump from `review`, back to `review` (`esc back to review`) |
+| `H` / `L` | previous / next step that applies, like a browser's back and forward. `H` never closes the page. `L` goes on only from a done step: one you left with `enter`, or one before the step the page opened on. Picking another agent makes model, effort and skills not done again, and another model does the same for effort. Done steps after the current one look done on the progress bar. Either key ends a jump from `review`; while vim runs, it gets them |
+| `j` / `k`, `↓` / `↑`, `gg` / `G` | move the cursor; first / last row |
+| `h` / `l`, `←` / `→` | move on the effort slider |
+| `/` | filter the model list |
+| `space` | toggle a skill; pick a trust row without going on |
+| `ctrl+s` | launch from any step; on the `task` step it goes to the editor while the editor runs |
+| `x`, `ctrl+o`, `p`, `r`, `e` | context: remove the item, add files and folders, preview, rename, edit a paste |
+| `ctrl+]` | task: leave the editor |
+| `?` | help on the page's keys |
 
-- **agent.** Installed agents with their brand glyph; the cursor's agent is the chosen one. Agents that are not installed are dimmed under `not installed`; `enter` there opens Settings → Onboarding. Until the daemon has said which agents are installed the list reads `⠋ checking which agents are installed…` and `enter` waits; against a daemon that predates the tool list every tool counts as installed. Confirming the agent clears the open-time notice.
-- **model.** The agent's models (the ones the tool reported itself first, tagged `detected`), then an `effort  low  medium  high  [max]` row for a model that has one (`h` / `l`, `←` / `→`, `+` / `-` change it). `/` filters: keys type and `↑` / `↓` move through the matches; `enter` keeps the filter and stops typing (a second `enter` goes next); `esc` clears the typed text, then a kept filter, then goes back. A tool with 200 models scrolls one row at a time. Skipped for an agent with no models.
-- **skills.** A checklist of `~/.config/rex/skills` (`space` toggles). Skipped (`– skills   not available`) when `spawn_skills` is off, the library is empty or the agent cannot load skills per session. See [howto/skills.md](howto/skills.md).
-- **task.** The editor, full width, as tall as the screen allows. `enter` goes to the next step; `ctrl+j` or `alt+enter` adds a line; `ctrl+w` / `alt+backspace` delete a word; `ctrl+u` clears the line, and on an empty line the task text (never the context, trust or skills); `ctrl+e` edits the task in `$EDITOR`. A paste never advances: one of more than 8 lines or 1 KiB becomes a `paste N` context item with a `[paste N · L lines]` placeholder in the task. A paste on any other step jumps to the task and inserts there.
-- **context.** Pastes, workspace files and folders, with the total flush right on the `›` line. `@` at a word start in the task opens a completion list of workspace paths; `ctrl+o` (task or context) opens the import picker (type to match, `space` marks, `enter` adds, `→` / `←` browse folders). In the list `j` / `k` move, `enter` previews, `x`, `d` or `delete` removes, `r` renames and `e` edits a paste in `$EDITOR`; a final `next ›` row (or `enter` with no items, or `tab`) goes on. The preview scrolls with `j` / `k`, `gg` / `G` and `ctrl+d` / `ctrl+u`; `esc`, `q` or `h` go back. The transcript stays above the picker and the preview. A path must resolve inside the session folder and be a regular file or folder; a name that looks like secrets (`.env`, `*.pem`, `id_rsa*`, …) is added only after `y`. Limits: 32 KiB per paste, 64 KiB of pasted text, 32 items, a 96 KiB prompt (16 KiB for agents that take a pasted prompt). Ollama takes its prompt as typed lines, so it only launches a one-line prompt with no context. A draft whose files were added in another folder shows `! files from <folder>, not this folder` on this step and takes no new paths until `x` removes them.
-- **trust.** A radio list: `ask: the agent will ask`, `this session only` and `always: saves ~/dev/rex to auto_trust_dirs`, each with the exact resolved folder it trusts under it. `space` picks the cursor's row (the cursor opens on the current choice); `ctrl+t` and `ctrl+a` toggle the same choices from any step. `enter` goes next and never picks. A folder an `auto_trust_dirs` entry already covers shows one `trusted (auto_trust_dirs)` line; one that can never be trusted shows its reason and only `ask`; outside your home folder `always` is dimmed with the reason and skipped. Launching writes `auto_trust_dirs` only for an explicitly chosen `always`.
-- **summary.** The review of everything the launch sends: a row for each step, the context items under it when they fit, the prompt's size against the limit (`! prompt` in the warning style over it), the slug, and the equivalent `$ rex new -tool … -model … -effort … -skill … -trust -cwd <dir> 'task'` line (display only; context and an `always` trust have no flag, so a `# + context` comment says what is left out). `j` / `k` walk the rows, `enter` or `e` on a step row jumps to that step and `enter` there returns straight to the summary (after an agent change through the model and skills steps first); `enter` on the `launch` row, where the cursor starts, launches. Short screens window the rows and drop the `rex new` line, then the context items, first.
-- **Launch.** `enter` on the `launch` row, or `ctrl+s` anywhere. The page checks every cap and path first, then stays open with `⠋ starting…` under the `›` line until the daemon answers: success closes it and selects the new card. A problem with a file, folder or paste (it names the step: `go to context (5), x removes it`) lands on the context step; any other failure shows `✗ launch failed: …` under the launch row on the summary and keeps everything.
+The context step's footer leaves out `p`, `r` and `e`, and the task step's leaves out `ctrl+]`; `?` help lists them.
+
+- **agent.** `Which agent?` The installed agents, each with its icon in its color. Agents that are not installed are named on one dim line under the list (`not installed: …`); set them up from Settings → Onboarding. Until the daemon has said which agents are installed the list reads `⠋ checking which agents are installed…`; against a daemon that predates the tool list every tool counts as installed. Picking another agent resets the model (the agent the page opened with gets its model back, any other gets the tool's first model) and the effort to the model's default.
+- **model.** `Which model?` The agent's models by name: the ones the tool reported first, then the catalog's others. A model the catalog does not know shows its ID. The cursor opens on the current model. `/` filters the list; its footer hint shows only when the list is longer than the screen, and `esc` clears a filter before it goes back.
+- **effort.** `How hard should it think?` A slider: one dot per level joined by a line, the picked level `●`, the level names under the dots. `h` / `l`, `←` / `→` and `j` / `k` move, `enter` picks. A new model starts at its default level. Skipped when the model has no effort levels.
+- **skills.** `Load any skills?` The skills in `~/.config/rex/skills` by name. `space` toggles the cursor's row (`●` when on), `enter` goes on with the ones that are on. Skipped when skills are not available: `spawn_skills` is off, the library is empty or the agent cannot load skills per session. See [howto/skills.md](howto/skills.md).
+- **task.** `What should it do?` The task is written in `vim`, running in a box on the page. See [Task editor](#task-editor).
+- **context.** `Send files or pastes with it?` One row per item: its kind (`file`, `dir` or `paste`), its name and its size. The last row, `+ add files and folders`, opens the import picker, and so does `ctrl+o` from any row (type to match, `space` marks, `enter` adds, `→` / `←` browse folders). A paste on this step adds a `paste N` item. On the agent, model, effort, skills, trust and review steps a paste changes nothing and says `✗ paste in the task or on the context step`. `x` removes the cursor's item. `enter` on an item goes on, as it does on an empty list: the step is never skipped. `p` previews the item (`j` / `k` scroll, `esc` goes back), `r` renames it, and `e` edits a paste in `$EDITOR` with the whole terminal, also from the preview. A path must resolve inside the session folder and be a regular file or folder; a name that looks like secrets (`.env`, `*.pem`, `id_rsa*`, …) is added only after `y`. Limits: 32 KiB per paste, 64 KiB of pasted text, 32 items, a 96 KiB prompt (16 KiB for agents that take a pasted prompt). Ollama takes its prompt as typed lines, so it only launches a one-line prompt with no context. A draft whose files were added in another folder shows `! files from <folder>, not this folder` on this step and takes no new paths until `x` removes them.
+- **trust.** `Trust ~/dev/rex/web?`, naming the folder `Trust for this session` covers. The rows are `Ask me`, `Trust for this session` and, when the folder offers one, an "always" row: `Always trust this folder`, or `Always trust ~/dev/rex` when it covers a parent such as the git root. With the cursor on that row, a dim line at the bottom of the page says `adds ~/dev/rex to trusted folders`. `enter` picks the cursor's row and goes on; `space` picks it and stays. Skipped when there is nothing to choose: the folder is already trusted (review shows `trusted`), or trust is refused for it, as for a folder that is not a project (review shows `ask`). Launching writes `auto_trust_dirs` only for a chosen "always" row.
+- **review.** `Ready to launch`. One row per step, its name then its value: the agent, the model, the effort (or `n/a`), the skills (or `none`), the task's first line (with `+N lines` when there are more), the context (`3 items · 6.3 KB`, or `none`) and the trust (`ask`, `this session`, `always` or `trusted`). `enter` on a row opens that step, and leaving the step in either direction comes back here. One exception: picking another agent resets the model and effort, so `enter` on the agent step goes through the model, effort and skills steps that apply before it comes back. The `▶  Launch` button sits under the rows (a box on terminals 30 rows or taller, one row below that), and the cursor opens on it.
+- **Launch.** `enter` on `Launch`, or `ctrl+s`. The page checks every cap and path first, then the button reads `⠋  starting…` until the daemon answers: success closes the page and selects the new card. A problem with a file, folder or paste lands on the context step and says what to do (`go to context, x removes it`); a prompt over the cap, or any other failure, shows `✗ launch failed: …` under the button, wrapped to at most two lines, and keeps everything.
 - **Draft.** Leaving the page keeps the draft (its step too) in memory for the next `n`; nothing of it is written to disk. A board swap (`:swap`, `rex upgrade`) never carries it: the swap waits while the page is open, `auto_swap` waits while a draft is kept, and an explicit swap over a kept draft drops it and the new board says so.
-- **Mouse.** The wheel moves one row, as `j` / `k`, on the step's list (agents, models, skills, items, trust, summary); the task ignores it, the preview scrolls.
+- **Mouse.** The wheel moves one row, as `j` / `k`, on the step's list; the preview scrolls. Mouse reporting is off while vim runs on the `task` step.
 
-Every state has a glyph or a word besides its color: `✓` done, `›` current, `–` skipped, `▸` cursor, `[x]` and `(•)` marks, the bracketed effort, `✗` errors and `!` warnings.
+Every state has a glyph or a weight besides its color: the bar is `━` up to the current step and `─` after it, the current step's name is bold, `▸` marks the cursor, `●` and `○` the choices, `✗` errors and `!` warnings.
 
 The first prompt is the task, then `Context from rex (read before starting):` with one `- file:` or `- dir:` line per reference (workspace-relative paths; the agent reads them itself), then each paste in a `<pasted name="paste 1" lines="38">` block. No file is copied and no shell runs.
 
 The page does not ask for a name; press `r` on the board to give a session a display name, or use `rex new -name`. Turning `new_agent_page` off while the page is open closes it and keeps the draft.
+
+### Task editor
+
+The `task` step runs `vim` in a rounded box lined up with the progress bar, from under the question to the row above the footer. Once vim reports them, the bottom border shows its mode on the left (` INSERT `, ` NORMAL `, ` VISUAL `, ` REPLACE `) and the cursor's `line,col` on the right. The footer follows the mode: `esc stop typing · :wq save and continue · :q! back without saving` while you type, `i type · :wq save and continue · :q! back without saving` in normal mode, and `enter run · esc cancel` on vim's command line. When the page opened on the task, `:q! back without saving` reads `:q! close`.
+
+- **Always vim.** The box runs plain `vim` from `PATH`, whatever `$EDITOR` says; Neovim, `vi` and other editors are never used there. vim runs directly, never through a shell. Without `vim` on `PATH` the step shows `✗ editor: vim is not on PATH; install vim to write the task`.
+- **How it starts.** rex opens vim in insert mode at the end of the current task, wrapping at word boundaries (`linebreak`) and with no `~` rows past the end of the text. Your vimrc still loads, so your settings and mappings work. On vim 9 (it has the `ModeChanged` event) rex turns off vim's own mode line, ruler and status line and draws the mode in the border instead; an older vim keeps its status line and the border stays empty.
+- **The file.** vim edits `task.md` in a fresh private temp folder, and the folder is removed when vim exits, on every path. Text that looks like binary data, or is over 1 MiB, is not kept: the task stays as it was, the box shows why and `enter` starts vim again.
+- **Keys.** Every key and every paste goes to vim, except `ctrl+]`. That key kills vim, keeps the last text vim wrote and goes back, as `:q` does. A paste is plain text in the task; pastes meant to travel as items go on the context step. vim runs with `TERM=xterm-256color`, since it draws to rex's screen and not to your terminal, and a paste reaches it only bracketed, once vim turned bracketed paste on, as a terminal sends it. Before that a paste is refused with "the editor is not ready for a paste; paste again", since raw it would run as vim commands. A terminal resize resizes the box and vim with it.
+- **Too small.** With fewer than 3 rows or columns left inside the box, no editor runs and the step says `terminal too small` instead of drawing the box; vim starts once the terminal is big enough again. Shrinking the terminal that far while vim runs hides it but keeps it running at its last size, with everything typed; keys other than `ctrl+]` do not reach it while hidden, and the box comes back when the terminal grows.
+- **Closing.** Closing the page, turning `new_agent_page` off or quitting rex while vim runs kills it, removes the temp folder and keeps the text vim last wrote in the draft.
+
+rex cannot see which command quit vim, so it compares the file's size, modification time and inode with what it wrote:
+
+| vim exits | Result |
+|---|---|
+| `:wq`, `:x` or `ZZ` after a change, or `:w` then `:q` | the task becomes the file's text (trailing newlines dropped) and the flow goes on |
+| `:q`, `:q!`, `ZQ`, or `ZZ` / `:x` on unchanged text | the task stays as it was and the flow goes back |
+| `:cq` (a non-zero exit) | the task stays as it was and the flow goes back |
+| killed by a signal, failed to start (no `vim`), or quit at once | the task stays as it was, the step stays and the box shows `✗ editor: …`; `enter` starts vim again and `esc` goes back |
+
+Quitting at once means exiting within a second without writing the file or drawing anything (`✗ editor: it quit at once`). `ZZ` on unchanged text goes back because vim writes nothing; `:wq` always writes. Going on and going back follow `esc`'s rules: on the step the page opened on, going back closes the page, and after a jump from `review` both return to `review`.
 
 ## NEW-SESSION WIZARD (with `new_agent_page` off)
 

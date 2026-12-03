@@ -1,22 +1,22 @@
 -- plain.120x40 --
                                                                                                                         
-  ∴ REX › NEW AGENT    ~/dev/rex                                                                              step 2/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ◮ Cursor CLI                                                                                               
-  › model    pick a model and effort                                                                                    
-                                                                                                                        
-    > son█                                                                                               200 · 3 shown  
-    ▸ sonnet-4.6           detected                                                                                     
-      sonnet-4.6-thinking  detected                                                                                     
-      claude-4.5-sonnet    detected                                                                                     
+               agent       model       effort      skills       task      context      trust       review               
+            ━━━━━━━━━━━━━━━━━━━━━━━━────────────────────────────────────────────────────────────────────────            
                                                                                                                         
                                                                                                                         
                                                                                                                         
+                            Which model?                                                                                
                                                                                                                         
                                                                                                                         
+                            > son█                                             200 · 3 shown                            
                                                                                                                         
+                           ▸ ●  sonnet-4.6                                                                              
                                                                                                                         
+                             ○  sonnet-4.6-thinking                                                                     
                                                                                                                         
+                             ○  claude-4.5-sonnet                                                                       
                                                                                                                         
                                                                                                                         
                                                                                                                         
@@ -41,20 +41,20 @@
   type filter · ↑/↓ model · enter keep · esc clear                                                                      
 -- plain.80x24 --
                                                                                 
-  ∴ REX › NEW AGENT    ~/dev/rex                                      step 2/7  
+  ∴ REX › NEW AGENT    ~/dev/rex                                                
 ────────────────────────────────────────────────────────────────────────────────
-  ✓ agent    ◮ Cursor CLI                                                       
-  › model    pick a model and effort                                            
+      agent    model   effort   skills    task    context   trust   review      
+    ━━━━━━━━━━━━━━━━━━──────────────────────────────────────────────────────    
                                                                                 
-    > son█                                                       200 · 3 shown  
-    ▸ sonnet-4.6           detected                                             
-      sonnet-4.6-thinking  detected                                             
-      claude-4.5-sonnet    detected                                             
+        Which model?                                                            
                                                                                 
+        > son█                                             200 · 3 shown        
                                                                                 
+       ▸ ●  sonnet-4.6                                                          
                                                                                 
+         ○  sonnet-4.6-thinking                                                 
                                                                                 
-                                                                                
+         ○  claude-4.5-sonnet                                                   
                                                                                 
                                                                                 
                                                                                 
@@ -66,20 +66,20 @@
   type filter · ↑/↓ model · enter keep · esc clear                              
 -- plain.50x20 --
                                                   
-  ∴ REX › NEW AGENT                     step 2/7  
+  ∴ REX › NEW AGENT                               
 ──────────────────────────────────────────────────
-  ✓ agent    ◮ Cursor CLI                         
-  › model    pick a model and effort              
+          model                                   
+     ━━━━━━━━━━──────────────────────────────     
                                                   
-  > son█                           200 · 3 shown  
-  ▸ sonnet-4.6           detected                 
-    sonnet-4.6-thinking  detected                 
-    claude-4.5-sonnet    detected                 
+      Which model?                                
                                                   
+      > son█                   200 · 3 shown      
                                                   
+     ▸ ●  sonnet-4.6                              
                                                   
+       ○  sonnet-4.6-thinking                     
                                                   
-                                                  
+       ○  claude-4.5-sonnet                       
                                                   
                                                   
                                                   

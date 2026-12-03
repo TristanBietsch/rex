@@ -112,22 +112,22 @@ func launchNewAgent(m Model) (Model, tea.Cmd) {
 	st.Launching = true
 	st.launchGen = launchGens.Add(1)
 	// The progress shows under the current line, wherever the launch came from.
-	st.Screen, st.Filtering, st.Renaming, st.Complete, st.Import = naSteps, false, false, nil, nil
+	st.Screen, st.Filtering, st.Renaming, st.Import = naSteps, false, false, nil
 	return m, naLaunchCmd(m.Client, req, st.launchGen)
 }
 
 // naLaunchFailed shows where a refused launch left the page: a context
 // problem (a path, the item or paste caps) on the context step, anything
-// else on the summary, under the launch row.
+// else on the review, under the launch row.
 func naLaunchFailed(m Model, err error) {
 	st := m.NewAgent
-	st.Screen, st.ReturnToSummary = naSteps, false
+	st.Screen, st.ReturnToReview = naSteps, false
 	var ne naErr
 	if errors.As(err, &ne) && ne.ctx {
 		naGo(m, naStepContext)
 		return
 	}
-	naGo(m, naStepSummary)
+	naGo(m, naStepReview)
 }
 
 // naLaunching is the page or the draft (left with esc) whose launch gen is,
@@ -158,9 +158,9 @@ func handleNewAgentLaunched(m Model, msg newAgentLaunchedMsg) (Model, tea.Cmd) {
 		why := strings.TrimRight(protocol.FlattenDisplayText(msg.Err.Error()), ". ")
 		if open {
 			st.Err = "✗ launch failed: " + why + ". Your draft is kept."
-			st.ReturnToSummary = false
-			st.Step = naStepSummary
-			st.SumRow = len(naSumTargets(st))
+			st.ReturnToReview = false
+			st.Step = naStepReview
+			st.ReviewRow = len(naSumTargets(m, st))
 		} else {
 			m.Err = "launch failed: " + why + ". Your draft is kept (n reopens it)."
 		}
@@ -184,9 +184,10 @@ func naLaunchingKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naStartingLine is the launch's progress row (mockup F).
+// naStartingLine is the launch's progress row on a step other than the
+// review, in the Launch button's words ("⠋  starting…").
 func naStartingLine(m Model) string {
-	return styleArrow.Render(naSpinner(m)) + styleDim.Render(" starting…")
+	return styleArrow.Render(naSpinner(m)) + styleDim.Render("  starting…")
 }
 
 // naCheckLaunch checks the draft for a launch from cwd: the item cap,
@@ -204,7 +205,7 @@ func (st *NewAgentState) naCheckLaunch(cwd string) error {
 		}
 		if st.ItemsRoot != "" && filepath.Clean(st.ItemsRoot) != filepath.Clean(cwd) {
 			return naErr{msg: it.Name + " was added in " + tildePath(st.ItemsRoot) + "; new agents now start in " +
-				tildePath(cwd) + ". Go to context (5), x removes it."}
+				tildePath(cwd) + ". Go to context, x removes it."}
 		}
 		info, err := spawnctx.ValidatePath(cwd, it.Name)
 		if err != nil {
@@ -215,7 +216,7 @@ func (st *NewAgentState) naCheckLaunch(cwd string) error {
 			if info.Dir {
 				now = "folder"
 			}
-			return naErr{msg: it.Name + " is now a " + now + ": go to context (5), x removes it; add it again."}
+			return naErr{msg: it.Name + " is now a " + now + ": go to context, x removes it; add it again."}
 		}
 	}
 	total := 0
@@ -250,11 +251,11 @@ func naLaunchPathErr(root, rel string, err error) error {
 	case errors.Is(err, spawnctx.ErrOutside):
 		return naPathErr(root, rel, err)
 	case errors.Is(err, spawnctx.ErrSpecial):
-		return naErr{msg: rel + " is no longer a regular file or folder: go to context (5), x removes it."}
+		return naErr{msg: rel + " is no longer a regular file or folder: go to context, x removes it."}
 	case errors.Is(err, spawnctx.ErrBadName):
-		return naErr{msg: strconv.Quote(rel) + " has control characters or line breaks in its name: go to context (5), x removes it."}
+		return naErr{msg: strconv.Quote(rel) + " has control characters or line breaks in its name: go to context, x removes it."}
 	case errors.Is(err, fs.ErrNotExist):
-		return naErr{msg: rel + " does not exist (any more). Go to context (5), x removes it."}
+		return naErr{msg: rel + " does not exist (any more). Go to context, x removes it."}
 	}
 	return naErr{msg: "cannot check " + rel + ": " + err.Error()}
 }
@@ -299,7 +300,7 @@ func naSeedWizard(m Model) Model {
 	if d == nil || m.Wizard == nil {
 		return m
 	}
-	m.Wizard.TaskText = strings.Join(strings.Fields(d.Task.String()), " ")
+	m.Wizard.TaskText = strings.Join(strings.Fields(d.Task), " ")
 	if n := len(d.Items); n > 0 {
 		what := strconv.Itoa(n) + " context items were dropped"
 		if n == 1 {

@@ -192,19 +192,21 @@ var goldenScreenSizes = map[string][]goldenSize{
 	"newagent_step_agent":             {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_model":             {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_model_filter":      {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_effort":            {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_skills":            {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_task":              {{120, 40}, {80, 24}, {50, 20}},
-	"newagent_step_task_filled":       {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_task_box":          {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_task_error":        {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_context":           {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_trust":             {{120, 40}, {80, 24}, {50, 20}},
-	"newagent_step_summary":           {{120, 40}, {80, 24}, {50, 20}},
-	"newagent_step_summary_err":       {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_review":            {{120, 40}, {80, 24}, {50, 20}},
+	"newagent_step_review_err":        {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_import":            {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_preview":           {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_loading":           {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_loading_agent":     {{120, 40}, {80, 24}, {50, 20}},
 	"newagent_step_trust_short":       {{40, 12}},
-	"newagent_step_summary_short":     {{40, 12}},
+	"newagent_step_review_short":      {{40, 12}},
 	"newagent_step_frame":             {{80, 24}},
 	"newagent_step_ansi":              {{80, 24}, {50, 20}},
 	"newagent_step_ansi_task":         {{80, 24}},
@@ -443,11 +445,15 @@ func goldenScreens() []goldenScreen {
 			m, _ := goldenNewAgentBoard(t, sz)
 			m.DaemonTools, m.toolsKnown = cursorModels(t), true
 			m, _ = executeCommand(m, "new")
-			m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlG})
+			naGo(m, naStepAgent)
 			m = sendKey(m, key("j")) // Cursor CLI
 			m = sendKey(m, key("enter"))
 			m = sendKey(m, key("/"))
 			return typeText(m, "son")
+		}},
+		{"newagent_step_effort", true, func(t *testing.T, sz goldenSize) Model {
+			m, _ := goldenNewAgentStep(t, sz, naStepEffort, "claude", "codex")
+			return m
 		}},
 		{"newagent_step_skills", true, func(t *testing.T, sz goldenSize) Model {
 			m, _ := goldenNewAgentStep(t, sz, naStepSkills, "claude", "codex")
@@ -458,8 +464,22 @@ func goldenScreens() []goldenScreen {
 			m, _ := goldenNewAgentStep(t, sz, naStepTask, "claude", "codex")
 			return m
 		}},
-		{"newagent_step_task_filled", true, func(t *testing.T, sz goldenSize) Model {
-			return goldenNewAgentFilled(t, sz, naStepTask)
+		{"newagent_step_task_box", true, func(t *testing.T, sz goldenSize) Model {
+			// vim's screen in the box, as fixed bytes, and its last report.
+			m := goldenNewAgentFilled(t, sz, naStepTask)
+			cols, rows, ok := naTaskBoxInner(sz.w, sz.h)
+			if !ok {
+				t.Fatalf("%dx%d: no room for the box", sz.w, sz.h)
+			}
+			m.NewAgent.Editor = naBoxEditor(t, cols, rows,
+				"the auth test is flaky on CI, see the paste.\r\nfix it and add a regression test.",
+				naEditReport{Mode: "i", Line: 5, Col: 61})
+			return m
+		}},
+		{"newagent_step_task_error", true, func(t *testing.T, sz goldenSize) Model {
+			m := goldenNewAgentFilled(t, sz, naStepTask)
+			m.NewAgent.EditErr = "✗ editor: vim is not on PATH; install vim to write the task"
+			return m
 		}},
 		{"newagent_step_context", true, func(t *testing.T, sz goldenSize) Model {
 			m := goldenNewAgentFilled(t, sz, naStepContext)
@@ -470,26 +490,26 @@ func goldenScreens() []goldenScreen {
 			return goldenNewAgentFilled(t, sz, naStepTrust)
 		}},
 		{"newagent_step_trust_short", false, func(t *testing.T, sz goldenSize) Model {
-			// The cursor on the last row of a short screen: the transcript
-			// gives way and the cursor's radio, label and folder show whole.
+			// The cursor on the last row of a short screen: the rows window
+			// on it.
 			m := goldenNewAgentFilled(t, sz, naStepTrust)
 			m.NewAgent.TrustCur = 2
 			return m
 		}},
-		{"newagent_step_summary_short", false, func(t *testing.T, sz goldenSize) Model {
-			// A notice and a long error on a short screen: the launch row
-			// and the first error line still show.
-			m := goldenNewAgentFilled(t, sz, naStepSummary)
+		{"newagent_step_review_short", false, func(t *testing.T, sz goldenSize) Model {
+			// A notice and a long error on a short screen: the Launch
+			// button and the error still show.
+			m := goldenNewAgentFilled(t, sz, naStepReview)
 			m.NewAgent.Notice = "grok isn't available; using claude"
 			m.NewAgent.Err = "✗ launch failed: the daemon answered that the session cap is reached and every slot is taken. Your draft is kept."
 			return m
 		}},
-		{"newagent_step_summary", true, func(t *testing.T, sz goldenSize) Model {
-			return goldenNewAgentFilled(t, sz, naStepSummary)
+		{"newagent_step_review", true, func(t *testing.T, sz goldenSize) Model {
+			return goldenNewAgentFilled(t, sz, naStepReview)
 		}},
-		{"newagent_step_summary_err", true, func(t *testing.T, sz goldenSize) Model {
+		{"newagent_step_review_err", true, func(t *testing.T, sz goldenSize) Model {
 			// A launch the daemon refused, with the draft kept.
-			m := goldenNewAgentFilled(t, sz, naStepSummary)
+			m := goldenNewAgentFilled(t, sz, naStepReview)
 			m.NewAgent.Launching, m.NewAgent.launchGen = true, -1
 			m, _ = handleNewAgentLaunched(m, newAgentLaunchedMsg{Err: errors.New("daemon is not running (rex daemon start)"), gen: -1})
 			return m
@@ -498,14 +518,14 @@ func goldenScreens() []goldenScreen {
 		{"newagent_step_preview", false, func(t *testing.T, sz goldenSize) Model {
 			m := goldenNewAgentFilled(t, sz, naStepContext)
 			m.NewAgent.ItemIdx = 2
-			return sendKey(m, key("enter"))
+			return sendKey(m, key("p"))
 		}},
 		{"newagent_step_loading", false, func(t *testing.T, sz goldenSize) Model {
 			// The picker over a workspace still being listed.
 			m, _ := goldenNewAgentBoard(t, sz)
 			m.DaemonTools, m.toolsKnown = daemonTools(t, "claude", "codex"), true
 			m, _ = executeCommand(m, "new") // the walk never comes back
-			m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
+			m = goldenOpenPicker(t, m)
 			m.NewAgent.indexCount.Store(3812)
 			return m
 		}},
@@ -513,21 +533,21 @@ func goldenScreens() []goldenScreen {
 			// The daemon's tool list is not in yet.
 			m, _ := goldenNewAgentBoard(t, sz)
 			m, _ = executeCommand(m, "new")
-			m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlG})
+			naGo(m, naStepAgent)
 			return m
 		}},
 		{"newagent_step_frame", true, func(t *testing.T, sz goldenSize) Model {
-			return framedGolden(t, goldenNewAgentFilled(t, sz, naStepSummary), sz)
+			return framedGolden(t, goldenNewAgentFilled(t, sz, naStepReview), sz)
 		}},
 		{"newagent_step_ansi", true, func(t *testing.T, sz goldenSize) Model {
 			// Last: the theme is global until the test ends.
-			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepSummary), "ansi")
+			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepReview), "ansi")
 		}},
 		{"newagent_step_ansi_task", true, func(t *testing.T, sz goldenSize) Model {
 			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepTask), "ansi")
 		}},
 		{"newagent_step_highcontrast", true, func(t *testing.T, sz goldenSize) Model {
-			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepSummary), "high-contrast")
+			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepReview), "high-contrast")
 		}},
 		{"newagent_step_highcontrast_task", true, func(t *testing.T, sz goldenSize) Model {
 			return goldenNewAgentTheme(t, goldenNewAgentFilled(t, sz, naStepTask), "high-contrast")
@@ -596,12 +616,24 @@ func goldenNewAgentImport(t *testing.T, sz goldenSize) Model {
 	if err := addPath(m.NewAgent, "README.md", false); err != nil {
 		t.Fatal(err)
 	}
-	m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
+	m = goldenOpenPicker(t, m)
 	m = typeText(m, "auth")
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyDown})
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyDown})
 	m = sendKey(m, key(" "))
 	return sendKey(m, tea.KeyMsg{Type: tea.KeyUp})
+}
+
+// goldenOpenPicker opens the import picker with ctrl+o, which works on the
+// context step only, and fails the golden when the picker did not open.
+func goldenOpenPicker(t *testing.T, m Model) Model {
+	t.Helper()
+	naGo(m, naStepContext) // the page opens on the task step
+	m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlO})
+	if m.NewAgent == nil || m.NewAgent.Screen != naImportScreen {
+		t.Fatalf("ctrl+o did not open the import picker")
+	}
+	return m
 }
 
 // goldenNewAgentBoard is the golden board in a temp home with a checkout at
@@ -655,7 +687,7 @@ func goldenNewAgentStep(t *testing.T, sz goldenSize, step naStep, installed ...s
 func goldenNewAgentFilled(t *testing.T, sz goldenSize, step naStep) Model {
 	t.Helper()
 	m, _ := goldenNewAgentStep(t, sz, naStepTask, "claude", "codex")
-	m = typeText(m, "the auth test is flaky on CI, see the paste. fix it and add a regression test. ")
+	m.NewAgent.Task = "the auth test is flaky on CI, see the paste. fix it and add a regression test."
 	m.NewAgent.SkillSel = map[string]bool{"go-testing": true}
 	m.NewAgent.Items = []spawnctx.Item{
 		{Kind: spawnctx.File, Name: "internal/auth/auth_test.go", Bytes: 4300},
@@ -668,8 +700,9 @@ func goldenNewAgentFilled(t *testing.T, sz goldenSize, step naStep) Model {
 	for i := range 34 {
 		log += fmt.Sprintf("    trace %02d: example.com/app/internal/auth.check\n", i+1)
 	}
+	naGo(m, naStepContext) // a paste becomes an item on the context step
 	m = sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(log), Paste: true})
-	m = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+	m.NewAgent.Trust, m.NewAgent.TrustFor = trustSession, spawnCWD(m)
 	naGo(m, step)
 	return m
 }

@@ -8,40 +8,52 @@ import (
 	"github.com/tristanbietsch/rex/internal/features/spawnctx"
 )
 
-// Step navigation on the new-agent page (R21). One step shows at a time:
+// Step navigation on the new-agent page (R21). One step shows at a time,
+// and a step with nothing to decide is passed over both ways (naSkipped):
 //
-//   - enter confirms the step and goes to the next one that applies; on the
-//     task it never launches (the summary is the launch point);
-//   - esc closes the innermost thing (the @ list, a filter, the picker, the
-//     preview) first, then returns to the summary after a jump from it,
-//     closes the page on the step it opened on, else goes back one step
-//     (also before the opened step), and on the first step closes the page;
-//   - tab / shift+tab go to the next / previous step, 1-7 jump to one;
+//   - enter picks the cursor's row and goes to the next step that applies;
+//     on the task it never launches (the review is the launch point);
+//   - esc closes the innermost thing (the import picker, a rename, the
+//     preview, the model filter) first, then goes back (naBack): to the
+//     review after a jump from it, closing the page on the step it opened
+//     on, else one step back (also before the opened step), and on the
+//     first step it closes the page;
 //   - j/k, gg/G, ctrl+d/ctrl+u move the step's list with the shared
-//     navigator (nav.go).
+//     navigator (nav.go); on the effort step they and h/l, ←/→ move along
+//     the levels;
+//   - H goes back a step without ever closing the page, L goes on only
+//     from a completed step (naHLStep).
 //
-// ctrl+s launches from anywhere; ctrl+o opens the import picker on the task
-// and context steps; ctrl+g goes to the agent step.
+// ctrl+s launches from any step but the task; ctrl+o opens the import
+// picker on the context step.
 
 // naSkipped reports whether step s does not apply: the model step for an
-// agent with no models, the skills step when skills cannot be loaded (the
-// feature is off, the library is empty or the agent has no skill_args).
-func naSkipped(st *NewAgentState, s naStep) bool {
+// agent with no models, the effort step for a model with no effort options,
+// the skills step when skills cannot be loaded (the feature is off, the
+// library is empty or the agent has no skill_args), and the trust step when
+// there is nothing to choose: an auto_trust_dirs entry already covers the
+// folder, or the folder can never be trusted (naTrustChoices).
+func naSkipped(m Model, st *NewAgentState, s naStep) bool {
 	switch s {
 	case naStepModel:
 		return len(st.selection().selectedTool().Models) == 0
+	case naStepEffort:
+		return len(st.selection().effortOptions()) == 0
 	case naStepSkills:
 		return !st.selection().skillsApply()
-	case naStepAgent, naStepTask, naStepContext, naStepTrust, naStepSummary, naStepCount:
+	case naStepTrust:
+		o, _ := naTrustChoices(m, st)
+		return o.Covered != "" || o.Refused != ""
+	case naStepAgent, naStepTask, naStepContext, naStepReview, naStepCount:
 	}
 	return false
 }
 
 // naStepFrom is the step dir (±1) away from from that applies, ok false
 // when there is none.
-func naStepFrom(st *NewAgentState, from naStep, dir int) (naStep, bool) {
+func naStepFrom(m Model, st *NewAgentState, from naStep, dir int) (naStep, bool) {
 	for s := from + naStep(dir); s >= 0 && s < naStepCount; s += naStep(dir) {
-		if !naSkipped(st, s) {
+		if !naSkipped(m, st, s) {
 			return s, true
 		}
 	}
@@ -49,22 +61,23 @@ func naStepFrom(st *NewAgentState, from naStep, dir int) (naStep, bool) {
 }
 
 // naEnterStep points the step's own cursor at its starting row: the trust
-// step on the current choice, the summary on its launch row (unless it is
-// being returned to), the lists inside their rows.
+// step on the current choice, the review on its launch row (unless it is
+// being returned to), the lists inside their rows. The effort step's cursor
+// is the current effort itself.
 func naEnterStep(m Model, st *NewAgentState) {
 	switch st.Step {
 	case naStepTrust:
 		naSyncTrustCur(m, st)
-	case naStepSummary:
-		if !st.ReturnToSummary {
-			st.SumRow = len(naSumTargets(st))
+	case naStepReview:
+		if !st.ReturnToReview {
+			st.ReviewRow = len(naSumTargets(m, st))
 		}
-		st.ReturnToSummary = false
+		st.ReturnToReview, st.reviewWalk = false, false
 	case naStepContext:
 		st.ItemIdx = min(max(st.ItemIdx, 0), len(st.Items))
 	case naStepSkills:
 		st.SkillCur = min(max(st.SkillCur, 0), max(len(st.Skills)-1, 0))
-	case naStepAgent, naStepModel, naStepTask, naStepCount:
+	case naStepAgent, naStepModel, naStepEffort, naStepTask, naStepCount:
 	}
 }
 
@@ -72,29 +85,26 @@ func naEnterStep(m Model, st *NewAgentState) {
 // list, the filter being typed).
 func naGo(m Model, s naStep) {
 	st := m.NewAgent
-	if s != naStepAgent {
-		st.OnMissing = false
-		if st.Step == naStepAgent {
-			st.Notice = "" // leaving the agent step, by any route, ends the open-time notice
-		}
+	if s != naStepAgent && st.Step == naStepAgent {
+		st.Notice = "" // leaving the agent step, by any route, ends the open-time notice
 	}
-	st.Step, st.Complete, st.Filtering, st.gPending = s, nil, false, false
+	st.Step, st.Filtering, st.gPending = s, false, false
 	naEnterStep(m, st)
 	playNav(m)
 }
 
-// naToSummary goes to the summary, keeping its cursor on the row jumped
+// naToReview goes to the review, keeping its cursor on the row jumped
 // from (keepRow) or putting it on the launch row.
-func naToSummary(m Model, keepRow bool) {
+func naToReview(m Model, keepRow bool) {
 	st := m.NewAgent
-	st.ReturnToSummary = keepRow
-	naGo(m, naStepSummary)
+	st.ReturnToReview = keepRow
+	naGo(m, naStepReview)
 }
 
 // naAdvance is enter on a step: it moves on to the next step that applies.
-// After a jump from the summary it goes back there instead: after an agent
-// change through the model and skills steps (the ones that apply), after
-// any other change at once.
+// After a jump from the review it goes back there at once, except when the
+// jump was to the agent step and another agent is picked: then the model,
+// effort and skills steps (the ones that apply) come first.
 func naAdvance(m Model) (Model, tea.Cmd) {
 	st := m.NewAgent
 	if st.Step == naStepAgent {
@@ -103,10 +113,16 @@ func naAdvance(m Model) (Model, tea.Cmd) {
 		}
 		st.Notice = "" // confirming the agent clears the open-time notice
 	}
-	next, ok := naStepFrom(st, st.Step, 1)
-	if st.ReturnToSummary && (!ok || next > naStepSkills) {
-		naToSummary(m, true)
-		return m, nil
+	st.Done[st.Step] = true
+	next, ok := naStepFrom(m, st, st.Step, 1)
+	if st.ReturnToReview {
+		if st.Step == naStepAgent && st.choice().Tool != st.jumpTool {
+			st.reviewWalk = true
+		}
+		if !st.reviewWalk || !ok || next > naStepSkills {
+			naToReview(m, true)
+			return m, nil
+		}
 	}
 	if ok {
 		naGo(m, next)
@@ -114,44 +130,48 @@ func naAdvance(m Model) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naTab is tab (dir 1) and shift+tab (-1): the next or previous step that
-// applies, no wrap. It ends the return to the summary.
-func naTab(m Model, dir int) Model {
+// naHLStep is H (dir -1) and L (dir 1): the step dir away that applies. H
+// never closes the page; L goes only from a completed step (st.Done), so
+// it never passes a step not yet answered. Either ends a jump from the
+// review, and esc is one step back again.
+func naHLStep(m Model, dir int) (Model, tea.Cmd) {
 	st := m.NewAgent
-	st.ReturnToSummary = false
-	if next, ok := naStepFrom(st, st.Step, dir); ok {
-		naGo(m, next)
+	if dir > 0 && !st.Done[st.Step] {
+		return m, nil
 	}
-	return m
-}
-
-// naJump is a number key or ctrl+g: go to step s unless it is skipped.
-func naJump(m Model, s naStep) Model {
-	st := m.NewAgent
-	if naSkipped(st, s) {
-		return m
+	if s, ok := naStepFrom(m, st, st.Step, dir); ok {
+		st.ReturnToReview, st.reviewWalk = false, false
+		naGo(m, s)
 	}
-	st.ReturnToSummary = false
-	naGo(m, s)
-	return m
+	return m, nil
 }
 
 // naEsc is esc outside the editor's own layers: a kept model filter goes
-// first; then a jump from the summary returns to it; on the step the page
-// opened on the page closes, the draft kept; else it is one step back (also
-// on a step before the opened one), and on the first step the page closes.
+// first, then naBack.
 func naEsc(m Model) (Model, tea.Cmd) {
 	st := m.NewAgent
-	switch {
-	case st.Step == naStepModel && st.Filter != "":
+	if st.Step == naStepModel && st.Filter != "" {
 		st.Filter = ""
 		playNav(m)
-	case st.ReturnToSummary:
-		naToSummary(m, true)
+		return m, nil
+	}
+	return naBack(m)
+}
+
+// naBack is the page's one way back, for esc and the editor's "goes
+// back": after a jump from the review it returns there; on the step the
+// page opened on it closes the page, the draft kept; else it is the
+// previous step that applies (also before the opened step), and with none
+// before it the page closes.
+func naBack(m Model) (Model, tea.Cmd) {
+	st := m.NewAgent
+	switch {
+	case st.ReturnToReview:
+		naToReview(m, true)
 	case st.Step == st.Opened:
 		return closeNewAgent(m, true), nil
 	default:
-		prev, ok := naStepFrom(st, st.Step, -1)
+		prev, ok := naStepFrom(m, st, st.Step, -1)
 		if !ok {
 			return closeNewAgent(m, true), nil
 		}
@@ -160,40 +180,31 @@ func naEsc(m Model) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naTaskKey is a key on the task step, which always types: enter goes to
-// the next step, ctrl+j and alt+enter add a line.
+// naTaskKey is a key on the task step while no editor runs (a running one
+// takes every key: naEditorKey). After an editor error enter clears it, and
+// armNAEditor starts the editor again; with no error (the box does not fit)
+// enter goes on. esc goes back.
 func naTaskKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
-	st := m.NewAgent
-	if st.Complete != nil {
-		if m, cmd, ok := naCompleteKey(m, k); ok {
-			return m, cmd
-		}
+	switch {
+	case isRune(k, 'H'):
+		return naHLStep(m, -1)
+	case isRune(k, 'L'):
+		return naHLStep(m, 1)
 	}
 	switch k.Type {
 	case tea.KeyEsc:
 		return naEsc(m)
-	case tea.KeyTab:
-		return naTab(m, 1), nil
-	case tea.KeyShiftTab:
-		return naTab(m, -1), nil
-	case tea.KeyCtrlO:
-		return openImport(m), nil
-	case tea.KeyCtrlG:
-		return naJump(m, naStepAgent), nil
 	case tea.KeyEnter:
-		if !k.Alt {
-			return naAdvance(m)
+		if k.Alt {
+			break
 		}
-	case tea.KeyRunes:
-		if isRune(k, '?') && st.Task.Empty() {
-			return openNewAgentHelp(m), nil
+		if st := m.NewAgent; st.EditErr != "" {
+			st.EditErr = ""
+			return m, nil
 		}
+		return naAdvance(m)
 	}
-	m, cmd := newAgentEditKey(m, k)
-	if m.NewAgent != nil {
-		naSyncComplete(m.NewAgent, k)
-	}
-	return m, cmd
+	return m, nil
 }
 
 // naStepKey is a key on any step but the task: the keys every step shares,
@@ -208,14 +219,10 @@ func naStepKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		return closeNewAgent(m, true), nil
 	case "?":
 		return openNewAgentHelp(m), nil
-	case "tab":
-		return naTab(m, 1), nil
-	case "shift+tab":
-		return naTab(m, -1), nil
-	case "ctrl+g":
-		return naJump(m, naStepAgent), nil
-	case "1", "2", "3", "4", "5", "6", "7":
-		return naJump(m, naStep(key[0]-'1')), nil
+	case "H":
+		return naHLStep(m, -1)
+	case "L":
+		return naHLStep(m, 1)
 	case "ctrl+o":
 		if st.Step == naStepContext {
 			return openImport(m), nil
@@ -223,14 +230,26 @@ func naStepKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	switch st.Step {
-	case naStepAgent:
-		return naAgentKey(m, k)
 	case naStepModel:
 		return naModelKey(m, k)
 	case naStepContext:
 		return naContextKey(m, k)
-	case naStepSummary:
+	case naStepReview:
 		return naSummaryKey(m, k)
+	case naStepEffort:
+		delta := 0
+		switch key {
+		case "l", "right":
+			delta = 1
+		case "h", "left":
+			delta = -1
+		}
+		if delta != 0 {
+			if st.moveEffort(delta) {
+				playNav(m)
+			}
+			return m, nil
+		}
 	case naStepSkills:
 		if key == " " {
 			st.toggleSkill()
@@ -238,11 +257,17 @@ func naStepKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 	case naStepTrust:
-		if key == " " {
-			naPickTrust(m)
+		switch key {
+		case " ":
+			if naPickTrust(m) {
+				playNav(m)
+			}
 			return m, nil
+		case "enter":
+			naPickTrust(m) // naAdvance plays the sound
+			return naAdvance(m)
 		}
-	case naStepTask, naStepCount:
+	case naStepAgent, naStepTask, naStepCount:
 	}
 	if key == "enter" {
 		return naAdvance(m)
@@ -253,65 +278,45 @@ func naStepKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naAgentKey is a key on the agent step: enter on the not installed header
-// opens Onboarding (D7), else it confirms the agent.
-func naAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
-	st := m.NewAgent
-	key := k.String()
-	if key == "enter" {
-		if st.OnMissing {
-			return naOpenOnboarding(m)
-		}
-		return naAdvance(m)
-	}
-	if mv := vimMotion(key, &st.gPending); mv != navNone && mv != navPending {
-		naMoveList(m, mv)
-	}
-	return m, nil
-}
-
-// naModelKey is a key on the model step: / filters, h/l (and ←/→, +/-) move
-// the effort, j/k the models; enter moves on.
+// naModelKey is a key on the model step: / filters, j/k move through the
+// models; enter moves on, but not while the filter hides every model (the
+// cursor's model is then out of sight).
 func naModelKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	key := k.String()
-	moved := false
 	switch key {
 	case "enter":
+		if len(st.filteredIdx()) == 0 {
+			return m, nil // the list already says no model matches
+		}
 		return naAdvance(m)
 	case "/":
-		st.Filtering, moved = true, true
-	case "+", "=", "l", "right":
-		moved = st.moveEffort(1)
-	case "-", "_", "h", "left":
-		moved = st.moveEffort(-1)
+		st.Filtering = true
+		playNav(m)
 	default:
 		if mv := vimMotion(key, &st.gPending); mv != navNone && mv != navPending {
 			naMoveList(m, mv)
 		}
 	}
-	if moved {
-		playNav(m)
-	}
 	return m, nil
 }
 
-// naSummaryKey is a key on the summary: enter on the launch row launches,
+// naSummaryKey is a key on the review: enter on the launch row launches,
 // on a step row (or e) it jumps to that step, and enter there comes back.
 func naSummaryKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	key := k.String()
-	targets := naSumTargets(st)
+	targets := naSumTargets(m, st)
 	switch key {
 	case "enter", "e":
-		if st.SumRow >= len(targets) {
+		if st.ReviewRow >= len(targets) {
 			if key == "enter" {
 				return launchNewAgent(m)
 			}
 			return m, nil
 		}
-		st.ReturnToSummary = true
-		naGo(m, targets[st.SumRow])
+		st.ReturnToReview, st.reviewWalk, st.jumpTool = true, false, st.choice().Tool
+		naGo(m, targets[st.ReviewRow])
 		return m, nil
 	}
 	if mv := vimMotion(key, &st.gPending); mv != navNone && mv != navPending {
@@ -320,12 +325,12 @@ func naSummaryKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// naSumTargets are the steps the summary's rows jump to, in order: the
-// steps that apply, before the summary itself. The launch row follows them.
-func naSumTargets(st *NewAgentState) []naStep {
+// naSumTargets are the steps the review's rows jump to, in order: the
+// steps that apply, before the review itself. The launch row follows them.
+func naSumTargets(m Model, st *NewAgentState) []naStep {
 	var out []naStep
-	for s := range naStepSummary {
-		if !naSkipped(st, s) {
+	for s := range naStepReview {
+		if !naSkipped(m, st, s) {
 			out = append(out, s)
 		}
 	}
@@ -333,8 +338,9 @@ func naSumTargets(st *NewAgentState) []naStep {
 }
 
 // naMoveList moves the current step's list cursor by mv (the shared
-// navigator): the agents, the models, the skills, the context items and the
-// next row, the trust choices or the summary rows.
+// navigator): the agents, the models, the effort levels (j is the next
+// one), the skills, the context items and the next row, the trust choices
+// or the review rows.
 func naMoveList(m Model, mv navMove) {
 	st := m.NewAgent
 	moved := false
@@ -347,6 +353,11 @@ func naMoveList(m Model, mv navMove) {
 		if to := navTarget(mv, pos, len(idx), st.modelsView.H); len(idx) > 0 && (to != pos || idx[to] != st.modelIdx()) {
 			st.setModel(idx[to])
 			moved = true
+		}
+	case naStepEffort:
+		n := len(st.selection().effortOptions())
+		if to := navTarget(mv, st.EffortIdx, n, n); n > 0 && to != st.EffortIdx {
+			st.EffortIdx, moved = to, true
 		}
 	case naStepSkills:
 		if to := navTarget(mv, st.SkillCur, len(st.Skills), st.skillsView.H); to != st.SkillCur {
@@ -363,9 +374,9 @@ func naMoveList(m Model, mv navMove) {
 		if to := navTarget(mv, st.TrustCur, len(rows), len(rows)); to != st.TrustCur && len(rows) > 0 {
 			st.TrustCur, moved = to, true
 		}
-	case naStepSummary:
-		if to := navTarget(mv, st.SumRow, len(naSumTargets(st))+1, st.sumView.H); to != st.SumRow {
-			st.SumRow, moved = to, true
+	case naStepReview:
+		if to := navTarget(mv, st.ReviewRow, len(naSumTargets(m, st))+1, st.sumView.H); to != st.ReviewRow {
+			st.ReviewRow, moved = to, true
 		}
 	case naStepTask, naStepCount:
 	}
@@ -374,41 +385,31 @@ func naMoveList(m Model, mv navMove) {
 	}
 }
 
-// naAgentMove moves the agent cursor by mv: through the agents (the
-// cursor's agent is the chosen one) and on to the not installed header.
+// naAgentMove moves the agent cursor by mv through the installed agents:
+// the cursor's agent is the chosen one.
 func naAgentMove(st *NewAgentState, mv navMove) bool {
-	n := len(st.Tools)
-	if len(st.Missing) > 0 {
-		n++ // the not installed header
-	}
-	cur := st.ToolIdx
-	if st.OnMissing {
-		cur = len(st.Tools)
-	}
-	to := navTarget(mv, cur, n, st.agentsView.H)
-	if to == cur {
+	to := navTarget(mv, st.ToolIdx, len(st.Tools), st.agentsView.H)
+	if to == st.ToolIdx || len(st.Tools) == 0 {
 		return false
 	}
-	st.OnMissing = to >= len(st.Tools)
-	if !st.OnMissing && to != st.ToolIdx {
-		st.setTool(to) // back from the header onto the chosen agent keeps its model
-	}
+	st.setTool(to)
 	return true
 }
 
-// naContextKey is a key on the context step: enter previews an item, or on
-// the next row (or with no items) goes to the next step; x, d and delete
-// remove, r renames, e edits a paste.
+// naContextKey is a key on the context step: enter goes to the next step
+// from any row; on an item p previews it, x, d and delete remove it, r
+// renames it, e edits a paste.
 func naContextKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	n := len(st.Items)
 	st.ItemIdx = min(max(st.ItemIdx, 0), n)
 	onItem := st.ItemIdx < n
 	switch {
+	case k.Type == tea.KeyEnter && !onItem && n > 0:
+		return openImport(m), nil // the "+ add files and folders" row
 	case k.Type == tea.KeyEnter:
-		if !onItem {
-			return naAdvance(m)
-		}
+		return naAdvance(m) // an item, or an empty list
+	case onItem && isRune(k, 'p'):
 		st.Screen, st.PrevScroll = naPreview, 0
 		naLoadPreview(st)
 		playNav(m)
@@ -416,7 +417,7 @@ func naContextKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		removeItem(st, st.ItemIdx)
 	case onItem && isRune(k, 'r'):
 		naStartRename(st)
-	case onItem && (k.Type == tea.KeyCtrlE || isRune(k, 'e')):
+	case onItem && isRune(k, 'e'):
 		if it := st.Items[st.ItemIdx]; it.Kind == spawnctx.Paste {
 			return m, editInEditor(st.ItemIdx, it.Text)
 		}
@@ -430,8 +431,9 @@ func naContextKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 }
 
 // updateNewAgentMouse is the wheel on the new-agent page: one row, as j/k,
-// on the step's list (agent, models, skills, context, trust, summary); the
-// task ignores it, the preview scrolls and the picker keeps its own keys.
+// on the step's list (agent, models, effort, skills, context, trust,
+// review); the task ignores it, the preview scrolls and the picker keeps
+// its own keys.
 func updateNewAgentMouse(m Model, msg tea.MouseMsg) Model {
 	st := m.NewAgent
 	mv := wheelMotion(msg)
@@ -439,7 +441,6 @@ func updateNewAgentMouse(m Model, msg tea.MouseMsg) Model {
 		return m
 	}
 	m.Err, st.Err = "", ""
-	st.Rev++
 	st.gPending = false
 	switch st.Screen {
 	case naSteps:

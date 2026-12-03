@@ -20,13 +20,14 @@ import (
 )
 
 // The new-agent page (R16, R21): n and :new open one full-screen page that
-// walks seven steps, one per screen: agent, model, skills, task, context,
-// trust, summary. Finished steps stack above as `✓ key  value` lines, the
-// current one is a `› key  question` line with its body under it. enter
-// moves on; on the summary it launches (ctrl+s launches from anywhere).
-// esc steps back one step; on the step the page opened on, or the first
-// step, it closes the page, keeping the draft in memory for the next n (D4);
-// nothing of it is written to disk.
+// walks eight steps, one per screen: agent, model, effort, skills, task,
+// context, trust, review. A step with nothing to decide is skipped both
+// ways (naSkipped). A progress bar names the steps; the current one is a
+// `› key  question` line with its body under it. enter
+// moves on; on the review it launches (ctrl+s launches from any step but
+// the task). esc goes back one step (naBack); on the step the page opened
+// on, or the first step, it closes the page, keeping the draft in memory for
+// the next n (D4); nothing of it is written to disk.
 
 // naStep is a step of the flow, in order.
 type naStep int
@@ -34,16 +35,17 @@ type naStep int
 const (
 	naStepAgent naStep = iota
 	naStepModel
+	naStepEffort
 	naStepSkills
 	naStepTask
 	naStepContext
 	naStepTrust
-	naStepSummary
+	naStepReview
 	naStepCount
 )
 
-// naStepNames are the transcript's key words.
-var naStepNames = [naStepCount]string{"agent", "model", "skills", "task", "context", "trust", "summary"}
+// naStepNames are the steps' names, in order.
+var naStepNames = [naStepCount]string{"agent", "model", "effort", "skills", "task", "context", "trust", "review"}
 
 // naScreen is what the body shows: the step itself, one context item's
 // preview (newagent_preview.go), or the import picker (newagent_import.go).
@@ -59,18 +61,27 @@ const (
 // Model.newAgentDraft after esc.
 type NewAgentState struct {
 	// Step is the current step, Opened the one the page opened on (esc
-	// closes the page from there), ReturnToSummary is set after a jump from
-	// the summary: enter goes back to it, and SumRow is its cursor.
-	Step            naStep
-	Opened          naStep
-	ReturnToSummary bool
-	SumRow          int
-	Screen          naScreen
+	// closes the page from there), ReturnToReview is set after a jump from
+	// the review: enter and esc go back to it, and ReviewRow is its cursor.
+	Step           naStep
+	Opened         naStep
+	ReturnToReview bool
+	ReviewRow      int
+	// Done marks the completed steps: left with enter, or before the step
+	// the page opened on. L goes on only from one (naHLStep). Another agent
+	// clears model, effort and skills; another model clears effort.
+	Done [naStepCount]bool
+	// jumpTool is the agent when the review jumped to a step; reviewWalk is
+	// set once enter on the agent step picked another one, so the model,
+	// effort and skills steps come before the review again.
+	jumpTool   string
+	reviewWalk bool
+	Screen     naScreen
 	// gPending holds the first g of gg.
 	gPending bool
 	// The lists' windows (nav.go): the agents, models, skills, context
-	// items and summary rows.
-	itemsView, agentsView, modelsView, skillsView, sumView listView
+	// items and review rows.
+	itemsView, agentsView, modelsView, skillsView, trustView, sumView listView
 	// Tools are the agents offered (pickerTools) and Missing the ones left
 	// out because they are not installed. ToolIdx indexes Tools, ModelIdx
 	// the tool's models and EffortIdx the model's effort options.
@@ -84,7 +95,13 @@ type NewAgentState struct {
 	SkillsOn bool
 	SkillSel map[string]bool
 	SkillCur int
-	Task     Composer
+	// Task is the task text, written in the editor on the task step.
+	Task string
+	// Editor is the task step's running editor (nil when none runs);
+	// EditErr is its last failure, shown in the box until enter starts it
+	// again (newagent_task.go).
+	Editor  *naEditor
+	EditErr string
 	// Notice is the open-time notice (a remembered agent that is gone).
 	Notice string
 	// Trust is the folder-trust choice (P2, wizard_trust.go), TrustCur the
@@ -94,18 +111,15 @@ type NewAgentState struct {
 	Trust    wizTrustMode
 	TrustFor string
 	TrustCur int
-	// OnMissing is true while the agent cursor is on the not installed
-	// header; Filter is the model filter and Filtering whether keys type
-	// into it. Remembered is the agent the page opened with: going back to
-	// its tool starts on its model.
-	OnMissing  bool
+	// Filter is the model filter and Filtering whether keys type into it.
+	// Remembered is the agent the page opened with: going back to its tool
+	// starts on its model.
 	Filter     string
 	Filtering  bool
 	Remembered quickChoice
 	// Items is the context (newagent_context.go), in prompt order; ItemIdx
-	// is the list cursor (len(Items) is the next row) and PasteSeq the last paste number given, so a
-	// removed paste's number is never reused while its placeholder may
-	// still be in the task.
+	// is the list cursor (len(Items) is the next row) and PasteSeq the last
+	// paste number given, so a removed paste's number is never reused.
 	Items    []spawnctx.Item
 	ItemIdx  int
 	PasteSeq int
@@ -141,23 +155,15 @@ type NewAgentState struct {
 	indexCount  *atomic.Int64
 	indexGen    int64
 	indexCancel context.CancelFunc
-	// Import is the open picker's state, Complete the open @ completion,
-	// Pending the denylisted paths waiting for y (D9).
-	Import   *naImport
-	Complete *naComplete
-	Pending  []naPending
+	// Import is the open picker's state, Pending the denylisted paths
+	// waiting for y (D9).
+	Import  *naImport
+	Pending []naPending
 	// rowsKey and rowsCache keep the picker's rows until the query, the
 	// folder or the index changes; sizes the rows' file sizes.
 	rowsKey   string
 	rowsCache []string
 	sizes     map[string]string
-	// Rev counts the page's changes: every key and editor result bumps it.
-	// The launch summary's assembled size is cached at sumRev.
-	Rev      int
-	sumRev   int
-	sumOK    bool
-	sumBytes int
-	sumErr   error
 }
 
 // selection is the state's agent choice as a WizardState, so the page
@@ -214,7 +220,7 @@ func taskTitle(task string) string {
 // nothing launches.
 func (st *NewAgentState) request(cwd string, existing []string) (protocol.NewSession, error) {
 	w := st.selection()
-	task := strings.TrimSpace(st.Task.String())
+	task := strings.TrimSpace(st.Task)
 	if err := st.naCheckLaunch(cwd); err != nil {
 		return protocol.NewSession{}, naInContext(err)
 	}
@@ -238,7 +244,7 @@ func (st *NewAgentState) request(cwd string, existing []string) (protocol.NewSes
 	if pp := tool.PromptPaste; pp != nil && pp.Plain && strings.Contains(prompt, "\n") {
 		return protocol.NewSession{}, naErr{msg: protocol.FlattenDisplayText(tool.Name) +
 			" takes the prompt as typed lines, so each line break would send a message. " +
-			"Write a one-line task without context, or choose another agent (ctrl+g)."}
+			"Write a one-line task without context, or choose another agent."}
 	}
 	title := taskTitle(task)
 	return protocol.NewSession{
@@ -321,7 +327,7 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 	draftStep := false
 	if d := m.newAgentDraft; d != nil {
 		st.Step, st.Task, st.Trust, st.SkillSel = d.Step, d.Task, d.Trust, d.SkillSel
-		st.TrustFor = d.TrustFor
+		st.TrustFor, st.Done = d.TrustFor, d.Done
 		draftStep = true
 		st.Items, st.ItemIdx, st.PasteSeq = d.Items, d.ItemIdx, d.PasteSeq
 		st.Launching, st.launchGen = d.Launching, d.launchGen
@@ -344,15 +350,21 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 			notice = unavailableNotice(want.Tool, st.choice().Tool)
 		}
 		st.Notice = notice
+		st.undo(naStepModel, naStepEffort, naStepSkills) // a draft's agent is gone
 	}
 	st.Remembered = st.choice()
 	if st.Notice != "" && !draftStep {
 		st.Step = naStepAgent
 	}
-	if naSkipped(st, st.Step) {
-		st.Step, _ = naStepFrom(st, st.Step, 1)
+	if naSkipped(m, st, st.Step) {
+		st.Step, _ = naStepFrom(m, st, st.Step, 1)
 	}
 	st.Opened = st.Step
+	if !draftStep {
+		for s := range st.Opened {
+			st.Done[s] = true
+		}
+	}
 	m.NewAgent = st
 	m.newAgentDraft = nil
 	m.Focus = FocusNewAgent
@@ -368,6 +380,7 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 // state for the next n.
 func closeNewAgent(m Model, keepDraft bool) Model {
 	if m.NewAgent != nil {
+		_ = naStopEditor(m.NewAgent) // the text it last wrote stays in the draft
 		stopIndex(m.NewAgent)
 	}
 	if keepDraft {
@@ -433,8 +446,8 @@ func naResetItemsRoot(st *NewAgentState) {
 }
 
 // updateNewAgentKey routes a key on the page. A paste only ever inserts (or
-// jumps to the task to insert); enter never launches except on the summary's
-// launch row; ctrl+s launches from anywhere.
+// jumps to the task to insert); enter never launches except on the review's
+// launch row; ctrl+s launches from any step but the task.
 func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
 	if st == nil {
@@ -447,11 +460,13 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if st.Launching {
 		return naLaunchingKey(m, k)
 	}
+	if st.Editor != nil && st.Step == naStepTask {
+		return naEditorKey(m, k)
+	}
 	if k.String() != "g" {
 		defer func() { st.gPending = false }() // only a g right after a g is gg
 	}
 	m.Err, st.Err = "", "" // an error stays until the next key
-	st.Rev++
 	naClampTrust(m, st)
 	switch {
 	case len(st.Pending) > 0:
@@ -469,18 +484,9 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		return naFilterKey(m, k), nil
 	case k.Paste:
 		return naPasteKey(m, k)
-	case k.Type == tea.KeyCtrlS:
+	case k.Type == tea.KeyCtrlS && st.Step != naStepTask:
+		// Never from the task step, editor running or not (keys.go help).
 		return launchNewAgent(m)
-	}
-	if next, mode, ok := trustKeyToggle(m, k, st.Trust); ok {
-		next.NewAgent.Trust = mode
-		next.NewAgent.TrustFor = spawnCWD(next)
-		naSyncTrustCur(next, next.NewAgent)
-		if next.Err != "" {
-			next.NewAgent.Err = "✗ " + next.Err // the page shows it, not the board
-			next.Err = ""
-		}
-		return next, nil
 	}
 	if st.Step == naStepTask {
 		return naTaskKey(m, k)
@@ -488,67 +494,38 @@ func updateNewAgentKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return naStepKey(m, k)
 }
 
-// naPasteKey is a bracketed paste: on the task it inserts; anywhere else it
-// jumps to the task (no longer returning to the summary) and inserts. It
-// never advances a step.
+// naPasteErr is the error a bracketed paste gets on a step that takes none.
+const naPasteErr = "✗ paste in the task or on the context step"
+
+// naPasteNoEditor and naPasteSmall are the error a paste gets on the task
+// step with no editor running: after an editor error enter starts it again;
+// with no room for the box only a bigger terminal does (enter goes on).
+const (
+	naPasteNoEditor = "✗ the editor is not running; press enter to start it, then paste"
+	naPasteSmall    = "✗ the editor is not running; make the terminal bigger, then paste"
+)
+
+// naPasteKey is a bracketed paste. On the context step it becomes the next
+// paste item; on the task step it belongs to the editor, and without one
+// it changes nothing and says how to start it; on any other step it changes
+// nothing and says where a paste goes. It never changes the step.
 func naPasteKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	st := m.NewAgent
-	if st.Step != naStepTask {
-		st.ReturnToSummary = false
-		naGo(m, naStepTask)
-	}
-	st.Complete = nil
-	if err := addPaste(st, string(k.Runes)); err != nil {
-		st.Err = naFail(err)
-	}
-	return m, nil
-}
-
-// newAgentEditKey is a key in the task editor.
-func newAgentEditKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
-	st := m.NewAgent
-	c := &st.Task
-	switch k.Type {
-	case tea.KeyEnter:
-		if k.Alt {
-			c.Newline()
+	switch st.Step {
+	case naStepContext:
+		if err := addPaste(st, string(k.Runes)); err != nil {
+			st.Err = naFail(err)
 		}
-	case tea.KeyCtrlJ:
-		c.Newline()
-	case tea.KeyBackspace:
-		if k.Alt {
-			c.DeleteWord()
-		} else {
-			c.Backspace()
+	case naStepTask:
+		// With the editor running the paste went to it (naEditorKey).
+		// Without one it goes nowhere: say so in Err, under the page,
+		// and leave EditErr (why the editor stopped) in the box.
+		st.Err = naPasteSmall
+		if st.EditErr != "" {
+			st.Err = naPasteNoEditor
 		}
-	case tea.KeyCtrlW:
-		c.DeleteWord()
-	case tea.KeyCtrlE:
-		return m, editInEditor(-1, c.String())
-	case tea.KeyCtrlU:
-		if c.Row < len(c.Lines) && len(c.Lines[c.Row]) == 0 {
-			c.Clear() // an empty line: the task text goes, not the context
-			return m, nil
-		}
-		c.ClearLine()
-	case tea.KeyLeft:
-		c.Move(0, -1)
-	case tea.KeyRight:
-		c.Move(0, 1)
-	case tea.KeyUp:
-		c.Move(-1, 0)
-	case tea.KeyDown:
-		c.Move(1, 0)
-	case tea.KeyHome:
-		c.Home()
-	case tea.KeyEnd:
-		c.End()
-	case tea.KeySpace:
-		c.Insert(" ")
-	case tea.KeyRunes:
-		if !k.Alt {
-			c.Insert(string(k.Runes))
-		}
+	default:
+		st.Err = naPasteErr
 	}
 	return m, nil
 }

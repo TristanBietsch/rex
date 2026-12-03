@@ -15,7 +15,7 @@ import (
 // right pane: its name and size over the first lines of a paste, scrolled
 // with j/k; a file's first lines (read once when the preview opens, at
 // most 64 KiB and 200 lines, binary refused) or a folder's entries from the
-// workspace index. e (or ctrl+e) edits a paste in $EDITOR, r renames it, x
+// workspace index. e edits a paste in $EDITOR, r renames it, x
 // removes the item, esc goes back to the list.
 
 // naPreviewKey is a key on the preview.
@@ -40,7 +40,7 @@ func naPreviewKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		st.Screen = naSteps
 	case isRune(k, 'r'):
 		naStartRename(st)
-	case k.Type == tea.KeyCtrlE || isRune(k, 'e'):
+	case isRune(k, 'e'):
 		if it.Kind == spawnctx.Paste {
 			return m, editInEditor(st.ItemIdx, it.Text)
 		}

@@ -22,11 +22,21 @@ func naUpdate(m Model, msg tea.Msg) Model {
 	return next.(Model)
 }
 
-// naLaunch types task and presses ctrl+s; the page must start launching.
+// naCtrlS presses ctrl+s. ctrl+s never launches from the task step, so from
+// there it goes to the review first.
+func naCtrlS(m Model) (Model, tea.Cmd) {
+	if m.NewAgent.Step == naStepTask {
+		m = naAt(m, naStepReview)
+	}
+	return naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+}
+
+// naLaunch adds task to the task and presses ctrl+s; the page must start
+// launching.
 func naLaunch(t *testing.T, m Model, task string) (Model, tea.Cmd) {
 	t.Helper()
-	m = naType(m, task)
-	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.NewAgent.Task += task
+	m, cmd := naCtrlS(m)
 	require.NotNil(t, cmd, "ctrl+s launches")
 	require.NotNil(t, m.NewAgent, "the page stays open until the daemon answers")
 	require.True(t, m.NewAgent.Launching)
@@ -42,26 +52,26 @@ func naReq(t *testing.T, m Model) (Model, protocol.NewSession, bool) {
 	return newAgentTrustRequest(m, cwd, req)
 }
 
-// TestNewAgent_TrustKeysMatchWizard runs P2's trust cases through the page:
-// the same offers, the same refusals, and nothing trusted unless asked.
-func TestNewAgent_TrustKeysMatchWizard(t *testing.T) {
-	t.Run("ctrl+t trusts this session and toggles", func(t *testing.T) {
+// TestNewAgent_TrustChoicesMatchWizard runs P2's trust cases through the
+// page: the same offers, the same refusals, and nothing trusted unless asked.
+func TestNewAgent_TrustChoicesMatchWizard(t *testing.T) {
+	t.Run("this session trusts the folder; ask undoes it", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		_, req, ok := naReq(t, m)
 		require.True(t, ok)
 		require.False(t, req.TrustFolder, "nothing is trusted unless the user acts")
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		m = naChooseTrust(t, m, trustSession)
 		m, req, ok = naReq(t, m)
 		require.True(t, ok)
 		require.True(t, req.TrustFolder)
 		require.Empty(t, m.Store.String("auto_trust_dirs"), "per-session trust saves nothing")
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		m = naChooseTrust(t, m, trustAsk)
 		_, req, _ = naReq(t, m)
 		require.False(t, req.TrustFolder)
 	})
-	t.Run("ctrl+a saves the repo folder at launch", func(t *testing.T) {
+	t.Run("always saves the repo folder at launch", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
+		m = naChooseTrust(t, m, trustAlways)
 		require.Empty(t, m.Store.String("auto_trust_dirs"), "nothing is written until launch")
 		m, req, ok := naReq(t, m)
 		require.True(t, ok)
@@ -73,13 +83,13 @@ func TestNewAgent_TrustKeysMatchWizard(t *testing.T) {
 		m.Width, m.Height = 120, 40
 		m = naAt(m, naStepTrust)
 		out := ansi.Strip(m.View())
-		flat := strings.Join(strings.Fields(out), "")
-		require.Contains(t, out, "ask: the agent will ask")
-		require.Contains(t, out, "this session only")
-		require.Contains(t, out, "always: saves ~/dev/proj to auto_trust_dirs")
-		require.Contains(t, flat, filepath.ToSlash(spawnCWD(m)), "the session's folder, exact (slashed to wrap)")
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
-		require.Contains(t, ansi.Strip(m.View()), "(•) this session only", "the chosen row is marked")
+		require.Contains(t, out, "Trust ~/dev/proj?", "the session's folder, in the question")
+		for _, row := range []string{"Ask me", "Trust for this session", "Always trust this folder"} {
+			require.Contains(t, out, row)
+		}
+		m, _ = naKey(m, key("j"))
+		m, _ = naKey(m, key(" "))
+		require.Contains(t, ansi.Strip(m.View()), "●  Trust for this session", "the chosen row is marked")
 		for _, sz := range []goldenSize{{120, 40}, {80, 24}, {60, 20}, {59, 20}, {50, 20}, {40, 12}} {
 			m.Width, m.Height = sz.w, sz.h
 			lines := strings.Split(m.View(), "\n")
@@ -92,34 +102,34 @@ func TestNewAgent_TrustKeysMatchWizard(t *testing.T) {
 	t.Run("a covered folder needs nothing", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		require.NoError(t, m.Store.Set("auto_trust_dirs", spawnCWD(m)))
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
+		require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose")
 		_, req, ok := naReq(t, m)
 		require.True(t, ok)
 		require.False(t, req.TrustFolder, "already covered: nothing to ask the daemon")
-		m = naAt(m, naStepTrust)
-		require.Contains(t, ansi.Strip(m.View()), "trusted (auto_trust_dirs)")
 	})
-	t.Run("the home folder is refused on the page", func(t *testing.T) {
+	t.Run("the home folder is passed over: it can never be trusted", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
 		home, err := os.UserHomeDir()
 		require.NoError(t, err)
 		t.Chdir(home)
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlT})
-		require.Empty(t, m.Err, "the page shows it, not the board")
-		require.Equal(t, "✗ trust: home folder: start rex in a project folder to trust it", m.NewAgent.Err)
+		require.True(t, naSkipped(m, m.NewAgent, naStepTrust), "nothing to choose")
+		m = naAt(m, naStepContext)
+		m, _ = naKey(m, key("enter"))
+		require.Equal(t, naStepReview, m.NewAgent.Step, "the trust step is passed over")
 		require.Equal(t, trustAsk, m.NewAgent.Trust)
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
+		_, req, ok := naReq(t, m)
+		require.True(t, ok)
+		require.False(t, req.TrustFolder)
 		require.Empty(t, m.Store.String("auto_trust_dirs"))
-		require.Contains(t, naView(m), "✗ trust: home folder")
 	})
-	t.Run("ctrl+a without settings fails the launch on the page", func(t *testing.T) {
+	t.Run("always without settings fails the launch on the page", func(t *testing.T) {
 		m := naOpen(t, naModel(t))
-		m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlA})
+		m = naChooseTrust(t, m, trustAlways)
 		m.Store = nil
-		m = naType(m, "task")
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.NewAgent.Task += "task"
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd, "nothing is sent")
-		require.Equal(t, naStepSummary, m.NewAgent.Step, "a trust failure lands on the summary")
+		require.Equal(t, naStepReview, m.NewAgent.Step, "a trust failure lands on the review")
 		require.Equal(t, FocusNewAgent, m.Focus)
 		require.False(t, m.NewAgent.Launching)
 		require.Empty(t, m.Err)
@@ -138,12 +148,12 @@ func TestNewAgent_LaunchKeepsPageUntilAnswer(t *testing.T) {
 
 	// Keys other than esc do nothing while it starts.
 	m = naType(m, "zz")
-	require.Equal(t, "fix the bug", m.NewAgent.Task.String())
+	require.Equal(t, "fix the bug", m.NewAgent.Task)
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.Nil(t, cmd, "no second launch")
 	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("pasted"), Paste: true})
 	require.Nil(t, cmd)
-	require.Equal(t, "fix the bug", m.NewAgent.Task.String())
+	require.Equal(t, "fix the bug", m.NewAgent.Task)
 
 	for _, sz := range []goldenSize{{120, 40}, {80, 24}, {50, 20}} {
 		m.Width, m.Height = sz.w, sz.h
@@ -159,7 +169,7 @@ func TestNewAgent_LaunchKeepsPageUntilAnswer(t *testing.T) {
 	m, _ = naKey(m, key("esc"))
 	require.Equal(t, FocusBoard, m.Focus)
 	require.NotNil(t, m.newAgentDraft)
-	require.Equal(t, "fix the bug", m.newAgentDraft.Task.String())
+	require.Equal(t, "fix the bug", m.newAgentDraft.Task)
 }
 
 func TestNewAgent_LaunchErrorKeepsDraft(t *testing.T) {
@@ -172,14 +182,14 @@ func TestNewAgent_LaunchErrorKeepsDraft(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := naOpen(t, naModel(t))
 			m.Width, m.Height = 80, 24
-			m = naPaste(m, nLines(12))
-			m, _ = naLaunch(t, m, " fix it")
-			task := m.NewAgent.Task.String()
+			m = naCtxPaste(m, nLines(12))
+			m, _ = naLaunch(t, m, "fix it")
+			task := m.NewAgent.Task
 			m = naUpdate(m, fail(m))
 			require.Equal(t, FocusNewAgent, m.Focus, "a failure never closes the page")
 			st := m.NewAgent
 			require.False(t, st.Launching)
-			require.Equal(t, task, st.Task.String())
+			require.Equal(t, task, st.Task)
 			require.Len(t, st.Items, 1)
 			require.Equal(t, "✗ launch failed: daemon is not running (rex daemon start). Your draft is kept.", st.Err)
 			require.Empty(t, m.Err, "not a board error too")
@@ -207,7 +217,7 @@ func TestNewAgent_LaunchErrorKeepsDraft(t *testing.T) {
 		require.NotNil(t, m.newAgentDraft)
 		require.False(t, m.newAgentDraft.Launching)
 		m = naOpen(t, m)
-		require.Equal(t, "fix it", m.NewAgent.Task.String())
+		require.Equal(t, "fix it", m.NewAgent.Task)
 	})
 
 	t.Run("a stale answer is ignored", func(t *testing.T) {
@@ -262,8 +272,8 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		require.NoError(t, os.Remove(link))
 		require.NoError(t, os.Symlink(outside, link))
 
-		m = naType(m, "read the notes")
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m.NewAgent.Task += "read the notes"
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd, "nothing is sent")
 		require.False(t, m.NewAgent.Launching)
 		require.Contains(t, m.NewAgent.Err, "✗ notes.txt links to ")
@@ -276,7 +286,7 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		m = naIndexed(t, m)
 		require.NoError(t, addPath(m.NewAgent, "a.go", false))
 		require.NoError(t, os.Remove(filepath.Join(root, "a.go")))
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd)
 		require.Contains(t, m.NewAgent.Err, "✗ a.go does not exist (any more).")
 	})
@@ -294,7 +304,7 @@ func TestNewAgent_LaunchRevalidates(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(other, "a.go"), []byte("package b\n"), 0o600))
 		t.Chdir(other)
 		m = naOpen(t, m)
-		m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		m, cmd := naCtrlS(m)
 		require.Nil(t, cmd, "the same name in another folder is another file")
 		require.Contains(t, m.NewAgent.Err, "✗ a.go was added in ~/dev/proj; new agents now start in ~/dev/other.")
 		require.Len(t, m.NewAgent.Items, 1, "the draft is kept")
@@ -307,7 +317,7 @@ func TestNewAgent_PTYPasteCap(t *testing.T) {
 	m.lastSpawn = &quickChoice{Tool: "ollama"}
 	m = naOpen(t, m)
 	require.Equal(t, "ollama", m.NewAgent.choice().Tool)
-	m = naPaste(m, strings.Repeat("0123456789abcde\n", 17<<10/16))
+	m = naCtxPaste(m, strings.Repeat("0123456789abcde\n", 17<<10/16))
 	require.Len(t, m.NewAgent.Items, 1)
 
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
@@ -325,9 +335,9 @@ func TestNewAgent_PTYPasteCap(t *testing.T) {
 
 func TestNewAgent_PromptCapInKB(t *testing.T) {
 	m := naOpen(t, naModel(t))
-	m = naPaste(m, strings.Repeat("x", 32<<10-1))
+	m = naCtxPaste(m, strings.Repeat("x", 32<<10-1))
 	m = naPaste(m, strings.Repeat("y", 32<<10-1))
-	m.NewAgent.Task.Insert(strings.Repeat("t", 34<<10))
+	m.NewAgent.Task += strings.Repeat("t", 34<<10)
 	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.Nil(t, cmd)
 	lines := strings.Split(m.NewAgent.Err, "\n")
@@ -344,8 +354,8 @@ func TestNewAgent_RequestCarriesSummary(t *testing.T) {
 	st := m.NewAgent
 	require.NoError(t, addPath(st, "a.go", false))
 	require.NoError(t, addPath(st, "pkg/", false))
-	m = naPaste(m, nLines(12))
-	m = naType(m, " fix")
+	m = naCtxPaste(m, nLines(12))
+	m.NewAgent.Task = "fix"
 	req, err := m.NewAgent.request(spawnCWD(m), nil)
 	require.NoError(t, err)
 	require.Equal(t, []protocol.ContextRef{
@@ -369,8 +379,8 @@ func TestNewAgent_ContextLoadingRow(t *testing.T) {
 
 	m.NewAgent.Indexing = false
 	out = naView(m)
-	require.Contains(t, out, "nothing added yet")
-	require.Contains(t, out, "ctrl+o  import files and folders")
+	require.Contains(t, out, "+ add files and folders")
+	require.Contains(t, out, "ctrl+o add")
 	require.NotContains(t, out, "indexing workspace")
 }
 
@@ -449,15 +459,14 @@ func TestNewAgent_PlainPasteRefusesNewlines(t *testing.T) {
 	require.Equal(t, "ollama", m.NewAgent.choice().Tool)
 
 	// A one-line task with no context launches.
-	m = naType(m, "explain the build")
+	m.NewAgent.Task += "explain the build"
 	_, req, ok := naReq(t, m)
 	require.True(t, ok)
 	require.Equal(t, "explain the build", req.InitialPrompt)
 
 	// A second line is refused before anything launches.
-	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlJ})
-	m = naType(m, "then fix it")
-	m, cmd := naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.NewAgent.Task += "\nthen fix it"
+	m, cmd := naCtrlS(m)
 	require.Nil(t, cmd)
 	require.False(t, m.NewAgent.Launching)
 	require.True(t, strings.HasPrefix(m.NewAgent.Err, "✗ "), m.NewAgent.Err)
@@ -466,16 +475,15 @@ func TestNewAgent_PlainPasteRefusesNewlines(t *testing.T) {
 	require.Contains(t, m.NewAgent.Err, "another agent")
 
 	// Context makes the prompt multi-line too.
-	m.NewAgent.Task.Clear()
-	m = naType(m, "explain ")
-	m = naPaste(m, nLines(9))
-	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m.NewAgent.Task = "explain"
+	m = naCtxPaste(m, nLines(9))
+	m, cmd = naCtrlS(m)
 	require.Nil(t, cmd)
 	require.Contains(t, m.NewAgent.Err, "takes the prompt as typed lines")
 
 	// The same draft launches with an agent that takes argv or a bracketed paste.
 	m.NewAgent.choose(quickChoice{Tool: "claude"})
-	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+	m, cmd = naCtrlS(m)
 	require.NotNil(t, cmd)
 	require.True(t, m.NewAgent.Launching)
 }
@@ -512,7 +520,7 @@ func TestNewAgent_DraftFromAnotherFolder(t *testing.T) {
 	// The preview reads the item from the folder it was added in.
 	naGo(m, naStepContext)
 	st.ItemIdx = 0
-	m, _ = naKey(m, key("enter"))
+	m, _ = naKey(m, key("p"))
 	require.Contains(t, strings.Join(m.NewAgent.PrevLines, "\n"), "package old")
 	m, _ = naKey(m, key("esc"))
 
@@ -538,7 +546,7 @@ func TestNewAgent_DraftFromAnotherFolder(t *testing.T) {
 	require.NotContains(t, ansi.Strip(m.View()), "~/dev/proj")
 	require.NoError(t, addPath(st, "b.go", false))
 	m.NewAgent.Err = ""
-	m = naType(m, "read b")
+	m.NewAgent.Task += "read b"
 	m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
 	require.NotNil(t, cmd, m.NewAgent.Err)
 	require.True(t, m.NewAgent.Launching)
@@ -555,4 +563,45 @@ func TestNewAgent_ClearingTheDraftResetsItemsRoot(t *testing.T) {
 	m, _ = naKey(m, key("x")) // removing the last file item resets the folder
 	require.Empty(t, m.NewAgent.Items)
 	require.Equal(t, m.NewAgent.Root, m.NewAgent.ItemsRoot)
+}
+
+// :new! during a launch left with esc is refused, so a fresh page can never
+// send a second NewSession while the first waits, and the first launch's
+// answer still lands on its draft (#20).
+func TestNewAgent_NewBangRefusedWhileLaunching(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		m := naOpen(t, naModel(t))
+		m, _ = naLaunch(t, m, "fix it")
+		gen, slug := m.NewAgent.launchGen, m.PendingSelectSlug
+		m, _ = naKey(m, key("esc"))
+
+		m, cmd := executeCommand(m, "new!")
+		require.Nil(t, cmd, "nothing opens, nothing is sent")
+		require.Nil(t, m.NewAgent)
+		require.Equal(t, FocusBoard, m.Focus)
+		require.Contains(t, m.Err, "still starting")
+		require.NotNil(t, m.newAgentDraft, "the launching draft is kept")
+		require.True(t, m.newAgentDraft.Launching)
+		require.Equal(t, slug, m.PendingSelectSlug)
+
+		// n brings the launching page back; ctrl+s there sends nothing.
+		m = naOpen(t, m)
+		m, cmd = naKey(m, tea.KeyMsg{Type: tea.KeyCtrlS})
+		require.Nil(t, cmd, "no second NewSession")
+
+		var err error
+		if fail {
+			err = errors.New("boom")
+		}
+		m = naUpdate(m, newAgentLaunchedMsg{Slug: slug, Err: err, gen: gen})
+		if fail {
+			require.Contains(t, m.NewAgent.Err, "launch failed: boom")
+			require.Empty(t, m.PendingSelectSlug)
+			require.Equal(t, pendingSpawn{}, m.PendingSpawn)
+		} else {
+			require.Nil(t, m.NewAgent, "success closes the page")
+			require.Nil(t, m.newAgentDraft)
+			require.Equal(t, slug, m.PendingSelectSlug, "the new card is selected when it arrives")
+		}
+	}
 }

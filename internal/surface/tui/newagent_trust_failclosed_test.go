@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
 
 	"github.com/tristanbietsch/rex/internal/catalog/settings"
@@ -36,13 +35,13 @@ func savedTrustDirs(t *testing.T, path string) string {
 	return s.String("auto_trust_dirs")
 }
 
-// R05 review leftover: ctrl+a used to save just the new folder over the
-// YAML list while config.lua was broken.
-func TestNewAgentTrust_CtrlAKeepsYAMLListWhileLuaIsBroken(t *testing.T) {
+// R05 review leftover: "always" (then ctrl+a) used to save just the new
+// folder over the YAML list while config.lua was broken.
+func TestNewAgentTrust_AlwaysKeepsYAMLListWhileLuaIsBroken(t *testing.T) {
 	m, home, _, _ := spawnTrustWizard(t)
 	require.NoError(t, os.MkdirAll(filepath.Join(home, "dev", "other"), 0o700))
 	m = failClosedStore(t, m)
-	m = ctrl(m, tea.KeyCtrlA)
+	m = naChooseTrust(t, m, trustAlways)
 	_, _, ok := launchReq(t, m)
 	require.True(t, ok)
 	require.Equal(t, "~/dev/other"+string(filepath.ListSeparator)+"~/dev/proj", savedTrustDirs(t, m.StorePath))

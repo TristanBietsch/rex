@@ -57,6 +57,10 @@ func RunWith(socket string, opts RunOptions) error {
 	// Tea reads stdin (a reply arriving later would be eaten as keys), and
 	// only when theme is auto.
 	termLight := bootTermLight(store)
+	// The new-agent task box passes the auto theme's answer to vim as
+	// COLORFGBG. It sends no query of its own: with another theme rex knows
+	// nothing, and vim keeps its default.
+	naHostBG = naBackgroundFor(store, termLight)
 
 	awake := newDisplayAwake()
 	idleDone := make(chan struct{})
@@ -94,16 +98,22 @@ func RunWith(socket string, opts RunOptions) error {
 	m.Notice = opts.Notice
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
+	defer onHangup(p.Kill)()
 	return runProgram(p.Run, awake, idleDone)
 }
 
 // runProgram runs the TUI and, however it ends (quit, error, a signal, a
-// panic Bubble Tea recovered), lets the display sleep again and ends the
-// screensaver's pending idle timer.
+// panic Bubble Tea recovered), lets the display sleep again, ends the
+// screensaver's pending idle timer and stops the task editor.
 func runProgram(run func() (tea.Model, error), awake *displayAwake, idleDone chan struct{}) error {
 	defer close(idleDone)
 	defer awake.Stop()
+	defer naStopLive() // a panic returns no model: the editor's folder holds the task
 	final, err := run()
+	if fm, ok := final.(Model); ok {
+		// Quit with the task editor open: kill it and remove its folder.
+		_ = naStopEditor(fm.NewAgent)
+	}
 	if err != nil {
 		return err
 	}
@@ -150,14 +160,21 @@ func (m Model) View() string {
 // be wider than the width on a tiny screen (an overlay's minimum size):
 // clipWidth or wrapFrame cut them.
 func (m Model) viewRaw() (string, int) {
-	w, h := m.Width, m.Height
+	w, h := m.layoutSize()
+	return m.view(w, h), w
+}
+
+// layoutSize is the size View lays the screen out in: Width and Height, or
+// 100×32 before the first size arrives.
+func (m Model) layoutSize() (w, h int) {
+	w, h = m.Width, m.Height
 	if w <= 0 {
 		w = 100
 	}
 	if h <= 0 {
 		h = 32
 	}
-	return m.view(w, h), w
+	return w, h
 }
 
 // clipWidth is the last guard: no line leaves View wider than the terminal,

@@ -83,13 +83,13 @@ linters:
           - gocritic
         path: internal/daemon/server/spawn\.go
         text: "singleCaseSwitch:"
-      # On Windows, startConsole's exit waiter uses context.Background on
+      # On Windows, console.Start's exit waiter uses context.Background on
       # purpose: it must reap the child and close the pseudo console even
       # after Run's ctx is canceled (CommandContext already does the kill).
       - linters:
           - contextcheck
         path: internal/daemon/pty/supervisor\.go
-        text: startConsole
+        text: Start->Start\$1
       # Tests and the shared test daemon are bounded by `go test -timeout`
       # and testify deadlines; per-call contexts add noise, not safety.
       - linters:
@@ -105,7 +105,7 @@ linters:
       # later phase; until then KillTree must run even after ctx is done.
       - linters:
           - noctx
-        path: internal/daemon/pty/console_windows\.go
+        path: internal/runtime/console/console_windows\.go
         text: os/exec\.Command must not be called
       # tea.ExecProcess owns the attach child's lifetime; Update has no
       # context to bind it to.
