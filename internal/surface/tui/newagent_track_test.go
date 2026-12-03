@@ -98,3 +98,104 @@ func TestNATrackLayout(t *testing.T) {
 	head := strings.Split(ansi.Strip(m.View()), "\n")[1]
 	require.True(t, strings.HasSuffix(strings.TrimRight(head, " "), "starting…"), "%q", head)
 }
+
+// naSkippedEffort is the page on step s with the plain model picked, so the
+// effort step is skipped.
+func naSkippedEffort(t *testing.T, s naStep) Model {
+	t.Helper()
+	m := naSkillLibModel(t)
+	m.DaemonTools = naPlainModelTools(t)
+	m = naAt(naOpen(t, m), naStepModel)
+	m = navPress(m, "g", "g")
+	require.True(t, naSkipped(m, m.NewAgent, naStepEffort))
+	return naAt(m, s)
+}
+
+// A skipped step does not change the bar: ━ runs through the current
+// column whether a skipped step lies before it or after it.
+func TestNATrackBarSkipped(t *testing.T) {
+	m := naSkippedEffort(t, naStepTask)
+	bar := ansi.Strip(naTrack(m, m.NewAgent, 120)[1])
+	require.Equal(t, strings.Repeat(" ", 12)+strings.Repeat("━", 5*12)+strings.Repeat("─", 3*12)+strings.Repeat(" ", 12), bar,
+		"skipped effort before the task is under ━")
+
+	m = naAt(m, naStepModel)
+	bar = ansi.Strip(naTrack(m, m.NewAgent, 120)[1])
+	require.Equal(t, strings.Repeat(" ", 12)+strings.Repeat("━", 2*12)+strings.Repeat("─", 6*12)+strings.Repeat(" ", 12), bar,
+		"skipped effort after the model is under ─")
+}
+
+// A span not divisible by 8: the columns take span/8 each, the leftover is
+// split around them, and both rows stay exactly the page wide.
+func TestNATrackUnevenSpan(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepEffort)
+	st := m.NewAgent
+	x0, colW := naTrackX(61)
+	require.Equal(t, 53, naTrackSpan(61))
+	require.Equal(t, 6, colW)
+	require.Equal(t, (61-53)/2+(53-6*8)/2, x0)
+	bar := ansi.Strip(naTrack(m, st, 61)[1])
+	require.Equal(t, strings.Repeat(" ", x0)+strings.Repeat("━", 3*colW)+strings.Repeat("─", 5*colW)+strings.Repeat(" ", 61-x0-8*colW), bar)
+
+	for w := 1; w <= 130; w++ {
+		span := max(naTrackSpan(w), 0)
+		x0, colW := naTrackX(w)
+		require.Less(t, span-8*colW, 8, "w=%d: the columns fill the span but for the remainder", w)
+		require.GreaterOrEqual(t, x0, (w-span)/2, "w=%d: the columns start inside the span", w)
+		require.LessOrEqual(t, x0+8*colW, (w-span)/2+span, "w=%d: the columns end inside the span", w)
+		for i, l := range naTrack(m, st, w) {
+			require.Equal(t, w, ansi.StringWidth(l), "w=%d row %d", w, i)
+		}
+		bar := ansi.Strip(naTrack(m, st, w)[1])
+		require.Equal(t, 8*colW, strings.Count(bar, "━")+strings.Count(bar, "─"), "w=%d: the bar is every column", w)
+	}
+}
+
+// Row 1 has every name once a column holds the longest name ("context")
+// plus one, 8 columns, a span of 64, a 72-column page; one column less
+// and it has the current name alone.
+func TestNATrackNamesCutoff(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepEffort)
+	st := m.NewAgent
+	_, colW := naTrackX(72)
+	require.Equal(t, len("context")+1, colW)
+	names := ansi.Strip(naTrack(m, st, 72)[0])
+	for _, n := range naStepNames {
+		require.Contains(t, names, n, "72 columns")
+	}
+
+	_, colW = naTrackX(71)
+	require.Equal(t, len("context"), colW)
+	require.Equal(t, "effort", strings.TrimSpace(ansi.Strip(naTrack(m, st, 71)[0])), "71 columns")
+}
+
+// Under high-contrast the current, done and later/skipped names and the two
+// bar halves each have their own SGR; under ansi the current name and the
+// bar halves do. (In ansi dim and muted are both faint, so a done name looks
+// like a later or skipped one: not pinned here.)
+func TestNATrackThemes(t *testing.T) {
+	t.Cleanup(func() { applyTheme("default") })
+	m := naSkippedEffort(t, naStepTask)
+	st := m.NewAgent
+	sgr := func(s string) string { return s[:strings.Index(s, "m")+1] }
+	for _, name := range []string{"high-contrast", "ansi"} {
+		applyTheme(name)
+		withProfile(termenv.TrueColor, func() {
+			lines := naTrack(m, st, 120)
+			cur := styleAccent.Bold(true).Render("task")
+			require.Contains(t, lines[0], cur, name)
+			require.Contains(t, lines[0], styleDim.Render("model"), "%s: done", name)
+			require.Contains(t, lines[0], styleMuted.Render("effort"), "%s: skipped", name)
+			require.Contains(t, lines[0], styleMuted.Render("review"), "%s: later", name)
+			require.NotEqual(t, sgr(cur), sgr(styleDim.Render("model")), "%s: current vs done", name)
+			require.NotEqual(t, sgr(cur), sgr(styleMuted.Render("review")), "%s: current vs later", name)
+
+			done, rest := styleAccent.Render(strings.Repeat("━", 5*12)), styleBorderFg.Render(strings.Repeat("─", 3*12))
+			require.Contains(t, lines[1], done+rest, name)
+			require.NotEqual(t, sgr(done), sgr(rest), "%s: bar halves", name)
+			if name == "high-contrast" {
+				require.NotEqual(t, sgr(styleDim.Render("x")), sgr(styleMuted.Render("x")), "high-contrast: done vs later")
+			}
+		})
+	}
+}
