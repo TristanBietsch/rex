@@ -97,7 +97,7 @@ No new finding: `no updates`, and the check is done.
 - The task (`InitialPrompt`) is built by rex from the **validated fields only**, never from web text: "Edit tools.update.yaml in this folder so rex matches these facts: …". It says to touch only that file.
 - It shows as a `rex-update` row on the board, like any session, so the user can attach and watch. It never takes focus.
 - **Finished:** agy reports idle, done and blocked all as ready, so rex does not trust the state alone. The fixer is finished when the session is ready and the staged `tools.update.yaml` changed and has not changed for 5 s; rex then ends the session. Ready with no change after 60 s: `update failed: no edit`. Over 10 minutes: `update failed: timeout`.
-- **Permissions:** OPEN (see Decisions).
+- **Permissions:** the `rex-update` session always skips agy's permission prompts (`skip_permissions_args`), whatever the `skip_permissions` setting says, so it never stalls waiting on nobody. The daemon starts it internally; no wire field asks for this, so no client can turn it on for another session. The task holds only validated fields, and Part 5 discards anything outside the update overlay.
 - **First build step:** spawn agy once in a staging folder and list every file it creates there. Gate rule 1 ignores exactly those (if any), nothing else.
 
 **Cleanup:** when the rex binary's version changes (an upgrade), rex deletes `tools.update.yaml` and runs a check at the next launch, so rex's own built-in fixes are never hidden by an old update overlay. A fix still needed is made again.
@@ -155,8 +155,7 @@ By the user:
 - A security check against prompt injection; the steps are done by software as much as possible.
 - Vendor updaters off by default with a setting; fixes stay in the local `tools.yaml`, no PR.
 
-Open:
-- Fixer permissions: whether the `rex-update` agy session skips its permission prompts.
+- The `rex-update` agy session skips its permission prompts (fully automatic), accepting the risk below.
 
 Calls made in writing this (check these):
 - The fixer shows as a `rex-update` board row, not hidden.
@@ -172,6 +171,7 @@ Calls made in writing this (check these):
 
 - An overlay cannot remove a built-in model (models merge by id). Model menus for Codex and Antigravity come from detection instead; a stale Claude alias cannot happen. A removed flag can only be replaced, not dropped.
 - An update overlay field replaces the built-in field whole until the next rex upgrade deletes the overlay.
+- The fixer has a shell with the user's rights and no prompts. Web text never reaches it, but a misbehaving fixer model could still run commands as the user. Accepted by the user for full automation.
 - `codex debug models` is a debug command and may change. If it fails, rex shows the `default` entry and the scout reports the drift on the next check.
 
 ## Left to the builder
