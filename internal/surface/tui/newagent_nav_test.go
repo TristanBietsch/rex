@@ -352,3 +352,76 @@ func TestNACtrlSLaunches(t *testing.T) {
 		require.True(t, m.NewAgent.Launching, naStepNames[step])
 	}
 }
+
+// naHL presses k (H or L) once per step in want and checks where each
+// lands: neither key ever closes the page.
+func naHL(t *testing.T, m Model, k string, want ...naStep) Model {
+	t.Helper()
+	for _, s := range want {
+		m, _ = naKey(m, key(k))
+		require.NotNil(t, m.NewAgent, "%s never closes the page", k)
+		require.Equal(t, naStepNames[s], naStepNames[m.NewAgent.Step], k)
+	}
+	return m
+}
+
+// H goes back a step and never closes the page; L goes on only from a
+// completed step: one left with enter, or one before the step the page
+// opened on. Both pass over the steps that do not apply.
+func TestNAStepHL(t *testing.T) {
+	t.Run("back to the first step, forward to the first not completed", func(t *testing.T) {
+		m := naOpen(t, naSkillLibModel(t)) // opened on the task
+		m = naHL(t, m, "H", naStepSkills, naStepEffort, naStepModel, naStepAgent, naStepAgent)
+		m = naHL(t, m, "L", naStepModel, naStepEffort, naStepSkills, naStepTask, naStepTask)
+		m = naEnterWalk(t, m, naStepContext)
+		m = naHL(t, m, "H", naStepTask)
+		naHL(t, m, "L", naStepContext, naStepContext)
+	})
+	t.Run("skipped steps are passed over", func(t *testing.T) {
+		m := naOpen(t, naModel(t)) // no skill library: skills does not apply
+		require.True(t, naSkipped(m, m.NewAgent, naStepSkills))
+		m = naHL(t, m, "H", naStepEffort)
+		naHL(t, m, "L", naStepTask)
+	})
+	t.Run("another agent un-completes model, effort and skills", func(t *testing.T) {
+		m := naOpen(t, naSkillLibModel(t))
+		m = naHL(t, m, "H", naStepSkills, naStepEffort, naStepModel, naStepAgent)
+		m = navPress(m, "j")
+		require.Equal(t, "codex", m.NewAgent.choice().Tool)
+		for _, s := range []naStep{naStepModel, naStepEffort, naStepSkills} {
+			require.False(t, m.NewAgent.Done[s], naStepNames[s])
+		}
+		naHL(t, m, "L", naStepModel, naStepModel)
+	})
+	t.Run("another model un-completes effort", func(t *testing.T) {
+		m := naOpen(t, naSkillLibModel(t))
+		m = naHL(t, m, "H", naStepSkills, naStepEffort, naStepModel)
+		m = navPress(m, "j")
+		require.True(t, m.NewAgent.Done[naStepModel])
+		require.False(t, m.NewAgent.Done[naStepEffort])
+		naHL(t, m, "L", naStepEffort, naStepEffort)
+	})
+	t.Run("they leave a jump from the review", func(t *testing.T) {
+		m := naReviewJump(t, naOpen(t, naSkillLibModel(t)), naStepEffort)
+		m = naHL(t, m, "H", naStepModel)
+		require.False(t, m.NewAgent.ReturnToReview)
+		m, _ = naKey(m, key("esc"))
+		require.Equal(t, naStepAgent, m.NewAgent.Step, "esc is one step back again")
+	})
+	t.Run("the draft keeps what was completed", func(t *testing.T) {
+		m := naEnterWalk(t, naOpen(t, naSkillLibModel(t)), naStepContext)
+		m, _ = naKey(m, key("q"))
+		require.Nil(t, m.NewAgent)
+		m = naOpen(t, m)
+		require.Equal(t, naStepContext, m.NewAgent.Step)
+		m = naHL(t, m, "H", naStepTask)
+		naHL(t, m, "L", naStepContext)
+	})
+	t.Run("not while the model filter takes keys", func(t *testing.T) {
+		m := naOpen(t, naSkillLibModel(t))
+		m = naHL(t, m, "H", naStepSkills, naStepEffort, naStepModel)
+		m = navPress(m, "/", "H")
+		require.Equal(t, naStepModel, m.NewAgent.Step)
+		require.Equal(t, "H", m.NewAgent.Filter)
+	})
+}

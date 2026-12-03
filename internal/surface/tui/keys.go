@@ -104,6 +104,7 @@ var bindings = []binding{
 	{Keys: ":new!", Desc: "open a fresh page: the kept draft is cleared", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},
 	{Keys: "enter", Desc: "pick the row and go on; on review: open the row, or launch", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},
 	{Keys: "esc", Desc: "back a step; on the step the page opened on, close it (draft kept)", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},
+	{Keys: "H L", Desc: "previous step (never closes); next step, once this one is done", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},
 	{Keys: "j k, ↓ ↑, gg G", Desc: "move the cursor (agents, models, skills, items, trust, review)", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},
 	{Keys: "h l, ← →", Desc: "effort: move on the slider", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},
 	{Keys: "/", Desc: "model: filter", Group: groupNewAgent, Ctx: ctxNewAgent, Flag: "new_agent_page"},

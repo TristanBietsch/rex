@@ -202,3 +202,20 @@ func TestNATrackThemes(t *testing.T) {
 		})
 	}
 }
+
+// A completed step after the current one (after H) looks done, so the bar
+// shows how far L goes.
+func TestNATrackCompletedAhead(t *testing.T) {
+	t.Cleanup(func() { applyTheme("default") })
+	m := naEnterWalk(t, naOpen(t, naModel(t)), naStepContext, naStepTrust)
+	m = naHL(t, m, "H", naStepContext, naStepTask)
+	st := m.NewAgent
+	for _, name := range []string{"default", "ansi"} {
+		applyTheme(name)
+		withProfile(termenv.TrueColor, func() {
+			done := naTrackStyle(m, st, naStepModel).Render("x")
+			require.Equal(t, done, naTrackStyle(m, st, naStepContext).Render("x"), "%s: context is completed", name)
+			require.NotEqual(t, done, naTrackStyle(m, st, naStepTrust).Render("x"), "%s: trust is not", name)
+		})
+	}
+}

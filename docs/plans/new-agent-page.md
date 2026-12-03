@@ -198,12 +198,15 @@ On every step but the task step:
 |---|---|
 | `enter` | Pick the cursor row and go on (review: open the row, or launch) |
 | `esc` | Go back one step |
+| `H`/`L` | Previous step; next step, only once the current one is done |
 | `j`/`k`, `↑`/`↓` | Move the cursor |
 | `h`/`l`, `←`/`→` | Move on the effort slider |
 | `space` | Toggle a skill, or pick a trust row |
 | `g`/`G` | First and last row |
 | `ctrl+s` | Launch from any step |
 | `?` | Help |
+
+**`H` and `L`** step through the flow like a browser's back and forward (as in Vimium). A step is done once you leave it with `enter`; the steps before the one the page opened on start done, and a draft keeps them. `H` goes to the previous step that applies and never closes the page. `L` goes to the next step that applies, only from a done step, so it never passes a question you have not answered. Picking another agent makes model, effort and skills not done again; picking another model does the same for effort. Done steps after the current one look done on the progress bar. Either key ends a jump from review. While vim runs on the task step it gets these keys like any other.
 
 Keys for one step only: `/` on model; `x`, `ctrl+o`, `p`, `r` and `e` on context; `ctrl+]` on task.
 

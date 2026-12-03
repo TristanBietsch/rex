@@ -67,6 +67,10 @@ type NewAgentState struct {
 	Opened         naStep
 	ReturnToReview bool
 	ReviewRow      int
+	// Done marks the completed steps: left with enter, or before the step
+	// the page opened on. L goes on only from one (naHLStep). Another agent
+	// clears model, effort and skills; another model clears effort.
+	Done [naStepCount]bool
 	// jumpTool is the agent when the review jumped to a step; reviewWalk is
 	// set once enter on the agent step picked another one, so the model,
 	// effort and skills steps come before the review again.
@@ -323,7 +327,7 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 	draftStep := false
 	if d := m.newAgentDraft; d != nil {
 		st.Step, st.Task, st.Trust, st.SkillSel = d.Step, d.Task, d.Trust, d.SkillSel
-		st.TrustFor = d.TrustFor
+		st.TrustFor, st.Done = d.TrustFor, d.Done
 		draftStep = true
 		st.Items, st.ItemIdx, st.PasteSeq = d.Items, d.ItemIdx, d.PasteSeq
 		st.Launching, st.launchGen = d.Launching, d.launchGen
@@ -346,6 +350,7 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 			notice = unavailableNotice(want.Tool, st.choice().Tool)
 		}
 		st.Notice = notice
+		st.undo(naStepModel, naStepEffort, naStepSkills) // a draft's agent is gone
 	}
 	st.Remembered = st.choice()
 	if st.Notice != "" && !draftStep {
@@ -355,6 +360,11 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 		st.Step, _ = naStepFrom(m, st, st.Step, 1)
 	}
 	st.Opened = st.Step
+	if !draftStep {
+		for s := range st.Opened {
+			st.Done[s] = true
+		}
+	}
 	m.NewAgent = st
 	m.newAgentDraft = nil
 	m.Focus = FocusNewAgent

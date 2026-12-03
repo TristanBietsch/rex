@@ -477,6 +477,7 @@ The page opens on the step the kept draft was on. Without a draft it opens on th
 |---|---|
 | `enter` | pick the cursor row and go on to the next step that applies; on `review`, open the row's step, or launch |
 | `esc` | back one step; on the step the page opened on, close the page and keep the draft (the footer says `esc close`); after a jump from `review`, back to `review` (`esc back to review`) |
+| `H` / `L` | previous / next step that applies, like a browser's back and forward. `H` never closes the page. `L` goes on only from a done step: one you left with `enter`, or one before the step the page opened on. Picking another agent makes model, effort and skills not done again, and another model does the same for effort. Done steps after the current one look done on the progress bar. Either key ends a jump from `review`; while vim runs, it gets them |
 | `j` / `k`, `↓` / `↑`, `gg` / `G` | move the cursor; first / last row |
 | `h` / `l`, `←` / `→` | move on the effort slider |
 | `/` | filter the model list |
