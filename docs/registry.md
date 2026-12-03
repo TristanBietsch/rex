@@ -41,12 +41,13 @@ State detection (`detect`) selects an adapter that classifies PTY output into se
 ## Merge rules
 
 1. Embedded `builtin.yaml` always loads.
-2. User file at `-tools` / `~/.config/rex/tools.yaml` merges when present. Missing file is OK.
-3. Merge is by tool `id`. User fields replace builtin scalars when non-empty.
-4. Models merge by model `id` (replace or append).
-5. `enabled_by_default` is **not** merged from user YAML; it applies only on builtin entries.
-6. `trust_prompt`, `trust_args`, `skip_permissions_args`, `skill_args`, `resume`, `status_env`, `models_cmd`, `model_arg_template`, `model_effort`, `prompt_args`, `prompt_paste`, `login_regex` and `install_hint` replace the builtin value when set (`prompt_args` and `prompt_paste` replace each other); an empty value cannot clear it. To stop auto-trust, empty `auto_trust_dirs` instead. A `resume` overlay replaces the whole block (no field-by-field merge).
-7. A partial overlay of a retired built-in tool (`codex`, `gemini`, `ollama`, `grok`, `deepseek`, `kimi`) that has no built-in entry and is not a complete tool definition is dropped with a warning instead of failing the load. The daemon logs the warning at start and on reload, and the TUI splash shows it. Define the tool fully in `tools.yaml` to keep it. Any other invalid tool still fails the load.
+2. `tools.update.yaml`, next to `tools.yaml` (`~/.config/rex/tools.update.yaml`), merges next when present. rex's daily update agent owns this file; do not edit it. Missing file is OK.
+3. User file at `-tools` / `~/.config/rex/tools.yaml` merges last when present, so it wins over both. Missing file is OK.
+4. Merge is by tool `id`, the same for each overlay. Overlay fields replace builtin scalars when non-empty.
+5. Models merge by model `id` (replace or append).
+6. `enabled_by_default` is **not** merged from user YAML; it applies only on builtin entries.
+7. `trust_prompt`, `trust_args`, `skip_permissions_args`, `skill_args`, `resume`, `status_env`, `models_cmd`, `model_arg_template`, `model_effort`, `prompt_args`, `prompt_paste`, `login_regex` and `install_hint` replace the builtin value when set (`prompt_args` and `prompt_paste` replace each other); an empty value cannot clear it. To stop auto-trust, empty `auto_trust_dirs` instead. A `resume` overlay replaces the whole block (no field-by-field merge).
+8. A partial overlay of a retired built-in tool (`codex`, `gemini`, `ollama`, `grok`, `deepseek`, `kimi`) that has no built-in entry and is not a complete tool definition is dropped with a warning instead of failing the load. The daemon logs the warning at start and on reload, and the TUI splash shows it. Define the tool fully in `tools.yaml` to keep it. Any other invalid tool still fails the load.
 
 Duplicate tool or model ids are rejected at load time.
 
@@ -149,7 +150,7 @@ models_cmd:
   parse: lines                 # lines (default) | json
   id_regex: "\\(([^)]+)\\)\\s*$"   # lines: capture group 1 is the id; a line that does not match is skipped
   skip_header: 1               # lines: leading lines to drop (0-20)
-  # json_path: "models[].id"   # json: dot-separated keys, "key[]" walks an array
+  # json_path: "models[].id"   # json: dot-separated keys, "key[]" walks an array, "key[field=value]" keeps only elements whose string field equals value
   timeout_ms: 5000             # 100-30000, default 5000
 model_arg_template: ["--model", "{model}"]
 ```

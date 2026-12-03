@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -84,4 +85,65 @@ func TestValidate_HeuristicWithInvalidDoneRegex(t *testing.T) {
 	err := validate(tools)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "done_regex")
+}
+
+const effortYAML = `tools:
+  - id: claude
+    models:
+      - id: opus
+        name: Opus
+        effort:
+          options: [low, medium, high]
+          default: %s
+          arg_template: "--effort={value}"
+`
+
+func writeFile(t *testing.T, path, body string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+}
+
+func opusDefault(t *testing.T, reg *Registry) string {
+	t.Helper()
+	_, m, ok := reg.FindModel("claude", "opus")
+	require.True(t, ok)
+	return m.Effort.Default
+}
+
+func TestLoadWithOverlay_Order(t *testing.T) {
+	dir := t.TempDir()
+	upd, usr := filepath.Join(dir, "u.yaml"), filepath.Join(dir, "t.yaml")
+	writeFile(t, upd, fmt.Sprintf(effortYAML, "high"))
+	writeFile(t, usr, fmt.Sprintf(effortYAML, "low"))
+
+	base, err := LoadWithOverlay("", "")
+	require.NoError(t, err)
+	require.Equal(t, "medium", opusDefault(t, base))
+
+	reg, err := LoadWithOverlay(upd, "")
+	require.NoError(t, err)
+	require.Equal(t, "high", opusDefault(t, reg))
+
+	reg, err = LoadWithOverlay(upd, usr)
+	require.NoError(t, err)
+	require.Equal(t, "low", opusDefault(t, reg))
+}
+
+func TestLoad_ReadsSiblingUpdateOverlay(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "tools.yaml"), "tools: []\n")
+	writeFile(t, filepath.Join(dir, UpdateOverlayName), "tools:\n  - id: claude\n    models:\n      - id: fable2\n        name: Fable 2\n        args: [\"--model\", \"fable2\"]\n")
+
+	reg, err := Load(filepath.Join(dir, "tools.yaml"))
+	require.NoError(t, err)
+	_, _, ok := reg.FindModel("claude", "fable2")
+	require.True(t, ok)
+}
+
+func TestLoadWithOverlay_MissingUpdateFile(t *testing.T) {
+	dir := t.TempDir()
+	reg, err := LoadWithOverlay(filepath.Join(dir, "nope.yaml"), filepath.Join(dir, "nada.yaml"))
+	require.NoError(t, err)
+	_, ok := reg.Find("claude")
+	require.True(t, ok)
 }

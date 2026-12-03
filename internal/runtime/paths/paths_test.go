@@ -62,6 +62,9 @@ func TestAccessors_UnderHome(t *testing.T) {
 		{"TUIStateFile", paths.TUIStateFile, j(".local", "state", "rex", "tui-state.json")},
 		{"ModelsCacheFile", paths.ModelsCacheFile, j(".local", "state", "rex", "models-cache.json")},
 		{"SoundClaimsDir", paths.SoundClaimsDir, j(".local", "state", "rex", "sound-claims")},
+		{"UpdateOverlayFile", paths.UpdateOverlayFile, j(".config", "rex", "tools.update.yaml")},
+		{"UpdateStateFile", paths.UpdateStateFile, j(".local", "state", "rex", "update-state.json")},
+		{"UpdateStagingDir", paths.UpdateStagingDir, j(".local", "state", "rex", "update")},
 		{"CacheDir", paths.CacheDir, j(".cache", "rex")},
 		{"Socket", paths.Socket, j(".cache", "rex", "rex.sock")},
 	}
@@ -125,7 +128,7 @@ func TestAccessors_NoHome(t *testing.T) {
 		"Home": paths.Home, "ConfigDir": paths.ConfigDir, "ConfigFile": paths.ConfigFile,
 		"ToolsFile": paths.ToolsFile, "LuaInitFile": paths.LuaInitFile, "LuaConfigFile": paths.LuaConfigFile, "LuaModuleDir": paths.LuaModuleDir, "SkillsDir": paths.SkillsDir, "ThemesDir": paths.ThemesDir, "DataDir": paths.DataDir, "OnboardedFile": paths.OnboardedFile,
 		"SessionsDir": paths.SessionsDir, "SnapshotsDir": paths.SnapshotsDir, "DaemonLock": paths.DaemonLock, "ExportsDir": paths.ExportsDir, "UsageLedger": paths.UsageLedger, "LogDir": paths.LogDir,
-		"DaemonLog": paths.DaemonLog, "TUIStateFile": paths.TUIStateFile, "ModelsCacheFile": paths.ModelsCacheFile, "SoundClaimsDir": paths.SoundClaimsDir, "CacheDir": paths.CacheDir,
+		"DaemonLog": paths.DaemonLog, "TUIStateFile": paths.TUIStateFile, "ModelsCacheFile": paths.ModelsCacheFile, "SoundClaimsDir": paths.SoundClaimsDir, "UpdateOverlayFile": paths.UpdateOverlayFile, "UpdateStateFile": paths.UpdateStateFile, "UpdateStagingDir": paths.UpdateStagingDir, "CacheDir": paths.CacheDir,
 		"Socket": paths.Socket,
 	}
 	for _, home := range []string{"", "relative/home", "."} {
@@ -172,4 +175,11 @@ func TestExpandHome(t *testing.T) {
 	got, err = paths.ExpandHome("/abs")
 	require.NoError(t, err, "a path without ~/ never needs the home directory")
 	require.Equal(t, "/abs", got)
+}
+
+func TestLayout_UpdatePaths(t *testing.T) {
+	l := paths.ForHome("/h")
+	require.Equal(t, "/h/.config/rex/tools.update.yaml", l.UpdateOverlayFile)
+	require.Equal(t, "/h/.local/state/rex/update-state.json", l.UpdateStateFile)
+	require.Equal(t, "/h/.local/state/rex/update", l.UpdateStagingDir)
 }

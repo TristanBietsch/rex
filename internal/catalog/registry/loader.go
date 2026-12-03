@@ -3,6 +3,7 @@ package registry
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -55,37 +56,57 @@ func (r *Registry) FindModel(toolID, modelID string) (Tool, Model, bool) {
 	return t, Model{}, false
 }
 
-// Load reads the built-in registry and merges userPath (if non-empty and exists).
+// UpdateOverlayName is the rex-owned overlay the update agent writes next to
+// tools.yaml. It merges between the built-ins and the user's file, so the user
+// always wins.
+const UpdateOverlayName = "tools.update.yaml"
+
+// Load reads the built-in registry and merges the sibling tools.update.yaml
+// and userPath (if non-empty; a missing file is skipped).
 func Load(userPath string) (*Registry, error) {
+	if userPath == "" {
+		return LoadWithOverlay("", "")
+	}
+	return LoadWithOverlay(filepath.Join(filepath.Dir(userPath), UpdateOverlayName), userPath)
+}
+
+// LoadWithOverlay merges the built-ins, then updatePath, then userPath. An
+// empty or missing path is skipped.
+func LoadWithOverlay(updatePath, userPath string) (*Registry, error) {
 	var built File
 	if err := yaml.Unmarshal(BuiltinBytes(), &built); err != nil {
 		return nil, fmt.Errorf("parse builtin registry: %w", err)
 	}
-	return loadWith(built.Tools, userPath)
+	return loadWith(built.Tools, updatePath, userPath)
 }
 
-// loadWith is Load over an explicit built-in tool list.
-func loadWith(builtin []Tool, userPath string) (*Registry, error) {
+// loadWith is LoadWithOverlay over an explicit built-in tool list.
+func loadWith(builtin []Tool, overlays ...string) (*Registry, error) {
 	if err := validate(builtin); err != nil {
 		return nil, fmt.Errorf("validate builtin registry: %w", err)
 	}
 
-	if userPath == "" {
-		return &Registry{Tools: builtin}, nil
-	}
-	raw, err := os.ReadFile(userPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return &Registry{Tools: builtin}, nil
+	merged := builtin
+	var warnings []string
+	for _, path := range overlays {
+		if path == "" {
+			continue
 		}
-		return nil, fmt.Errorf("read user registry %s: %w", userPath, err)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return nil, fmt.Errorf("read user registry %s: %w", path, err)
+		}
+		var over File
+		if err := yaml.Unmarshal(raw, &over); err != nil {
+			return nil, fmt.Errorf("parse user registry %s: %w", path, err)
+		}
+		var w []string
+		merged, w = merge(merged, over.Tools)
+		warnings = append(warnings, w...)
 	}
-	var user File
-	if err := yaml.Unmarshal(raw, &user); err != nil {
-		return nil, fmt.Errorf("parse user registry %s: %w", userPath, err)
-	}
-
-	merged, warnings := merge(builtin, user.Tools)
 	if err := validate(merged); err != nil {
 		return nil, fmt.Errorf("validate merged registry: %w", err)
 	}
