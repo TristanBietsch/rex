@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   paste on the task step goes to the editor; add pastes meant as items on
   the context step. `enter` on the trust step picks the row. `H` and `L`
   go to the previous and next step; `L` only from a step already done.
+  `n` opens on the first step, agent, with your last agent picked.
   Removed: the
   `1-7` step jumps, `tab` / `shift+tab`, `ctrl+g`, `ctrl+t` and `ctrl+a`,
   `ctrl+e` (`e` edits a paste item), and the `@` path completion. The review ends in a
