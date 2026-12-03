@@ -8,7 +8,10 @@ func bellCatalog() map[string][]burst {
 		EventStartup: {
 			{tones: []tone{{880, 24, 18}}},
 		},
+		// Create: the closest to Fantastical's event-added sound — an airy
+		// swoosh that darkens as it lands, then one soft blip.
 		EventCreate: {
+			{air: []whoosh{{from: 3500, to: 1500, durMs: 170, attackMs: 130, decayMs: 25}}},
 			{tones: []tone{{988, 8, 5}}},
 		},
 		EventDone: {

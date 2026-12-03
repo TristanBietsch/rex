@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A new agent swooshes in.** The new-session sound in every soundset now
+  opens with an airy whoosh, after Fantastical's event-added sound, and
+  each set lands it its own way: factorio on a latch and a thunk,
+  evangelion on its uplink chirp, bell on one soft blip (the closest to
+  Fantastical), chiptune on a crushed 8-bit swoosh and the coin pickup.
+
 - **The new-agent page has eight steps, and the task is written in vim on
   the page.** The steps are agent, model, effort, skills, task, context,
   trust and review, one question each under a progress bar with no step

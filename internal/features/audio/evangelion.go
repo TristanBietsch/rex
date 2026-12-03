@@ -11,8 +11,10 @@ func evangelionCatalog() map[string][]burst {
 			{tones: []tone{{784, 50, 30}}},
 			{tones: []tone{{1047, 90, 55}, {2093, 50, 25}}},
 		},
-		// Uplink chirp: tight perfect-fifth pair (data engaged).
+		// Uplink: a bright high swoosh resolves into the tight perfect-fifth
+		// chirp (data engaged).
 		EventCreate: {
+			{air: []whoosh{{from: 1600, to: 5000, durMs: 110, attackMs: 80, decayMs: 25}}},
 			{tones: []tone{{1568, 20, 14}, {3136, 12, 6}}},
 			{tones: []tone{{2349, 26, 16}, {4699, 14, 7}}},
 		},
