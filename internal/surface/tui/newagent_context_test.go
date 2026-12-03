@@ -353,6 +353,20 @@ func TestEditor_CtrlENotAnAlias(t *testing.T) {
 	}
 }
 
+// e on a file row starts no editor and changes nothing; it says why.
+func TestEditor_EOnFileRowRefused(t *testing.T) {
+	m := naAt(naOpen(t, naModel(t)), naStepContext)
+	m.NewAgent.Items = []spawnctx.Item{{Kind: spawnctx.File, Name: "main.go", Bytes: 3}}
+	m.NewAgent.ItemIdx = 0
+	items := slices.Clone(m.NewAgent.Items)
+	m, cmd := naKey(m, key("e"))
+	require.Nil(t, cmd)
+	st := m.NewAgent
+	require.Equal(t, naStepContext, st.Step)
+	require.Equal(t, items, st.Items)
+	require.Equal(t, "! only a paste can be edited here; a file is edited in its own editor", st.Err)
+}
+
 func TestPreview_ScrollAndBack(t *testing.T) {
 	m := naOpen(t, naModel(t))
 	m.Width, m.Height = 80, 24
