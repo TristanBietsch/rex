@@ -143,7 +143,7 @@ func TestNewAgent_NoticeWhenItsDefaultToolIsHidden(t *testing.T) {
 	m = quickModel(t, "qwen", "qwen")
 	m, _ = executeCommand(m, "new")
 	require.Empty(t, m.NewAgent.Notice)
-	require.Equal(t, naStepTask, m.NewAgent.Step)
+	require.Equal(t, naStepAgent, m.NewAgent.Step, "a fresh page opens on the agent step")
 }
 
 // ToolsChanged while on the model step: the model the cursor was on may have

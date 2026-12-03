@@ -317,7 +317,7 @@ func openNewAgentPage(m Model) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	st := &NewAgentState{Step: naStepTask, Tools: visible, Missing: missing}
+	st := &NewAgentState{Step: naStepAgent, Tools: visible, Missing: missing}
 	if m.featureOn("spawn_skills") {
 		st.SkillsOn = true
 		st.Skills = loadWizardSkills()

@@ -19,7 +19,7 @@ import (
 func naEditing(t *testing.T, mode string) Model {
 	t.Helper()
 	naFakeEditor(t, mode)
-	m := naUpdate(naModel(t), key("n"))
+	m := naUpdateOpen(naModel(t))
 	require.Equal(t, FocusNewAgent, m.Focus)
 	require.Equal(t, naStepTask, m.NewAgent.Step)
 	require.NotNil(t, m.NewAgent.Editor, "the task step starts the editor")
@@ -301,7 +301,7 @@ func TestNATaskPasteWithoutEditor(t *testing.T) {
 	t.Run("terminal too small", func(t *testing.T) {
 		naFakeEditor(t, "hang")
 		m := naUpdate(naModel(t), tea.WindowSizeMsg{Width: 60, Height: 8})
-		m = naUpdate(m, key("n"))
+		m = naUpdateOpen(m)
 		st := m.NewAgent
 		naStopAtEnd(t, st)
 		require.Equal(t, naStepTask, st.Step)
@@ -327,7 +327,7 @@ func TestNATaskTinyTerminal(t *testing.T) {
 
 	naFakeEditor(t, "hang")
 	m := naUpdate(naModel(t), tea.WindowSizeMsg{Width: 40, Height: 8})
-	m = naUpdate(m, key("n"))
+	m = naUpdateOpen(m)
 	st := m.NewAgent
 	require.NotNil(t, st)
 	naStopAtEnd(t, st)
@@ -433,7 +433,7 @@ func TestNATaskMouseOff(t *testing.T) {
 	m := naModel(t)
 	m.mouseOn = wantMouse(m)
 	require.True(t, m.mouseOn)
-	m = naUpdate(m, key("n"))
+	m = naUpdateOpen(m)
 	naStopAtEnd(t, m.NewAgent)
 	require.NotNil(t, m.NewAgent.Editor)
 	require.False(t, m.mouseOn, "off while the editor runs")

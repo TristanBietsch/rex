@@ -214,7 +214,7 @@ Removed: digit jumps (K1), `tab` and `shift+tab`, `ctrl+g`, `ctrl+t`, `ctrl+a`, 
 
 **`esc`** goes back one step. On the step the page opened on, it closes the page and keeps the draft, and the footer says `esc close`. After a jump from review it returns to review, and the footer says `esc back to review`. The editor's "goes back" (`:q`) follows the same rules.
 
-**Where `n` opens.** As today (`openNewAgentPage`). A draft opens on its step. Otherwise the page opens on the task step, with the agent, model and effort from the last launch in this rex process (`m.lastSpawn`), else from the `default_spawn_*` settings, and no skills on. The progress bar shows the steps before the task as done. When that agent is no longer offered, the page opens on the agent step with the notice. This keeps today's fast path: `n`, write the task, `:wq`, `ctrl+s`.
+**Where `n` opens.** As today (`openNewAgentPage`). A draft opens on its step. Otherwise the page opens on the first step, agent, with the agent, model and effort from the last launch in this rex process (`m.lastSpawn`), else from the `default_spawn_*` settings, and no skills on. When that agent is no longer offered, the agent step shows the notice. (Changed after release review: the user wants every page to start at step 1.)
 
 ## What the builder changes
 
@@ -250,7 +250,7 @@ The user confirmed all seven.
 4. Trust is skipped when there is nothing to choose.
 5. `ctrl+]` is the one key rex keeps from the editor.
 6. Narrow terminals show only the current step's name over the bar.
-7. `esc` (and `:q`) on the step the page opened on closes the page. Since `n` opens on the task step, `:q` there closes the page, and earlier steps are reached through review.
+7. `esc` (and `:q`) on the step the page opened on closes the page. Since `n` opens on the agent step, `esc` there closes the page.
 
 Settled after a builder review, from today's code:
 

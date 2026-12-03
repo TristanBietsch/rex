@@ -42,7 +42,51 @@ func naModel(t *testing.T) Model {
 // naKey sends k through updateKey and returns the command too.
 func naKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) { return updateKey(m, k) }
 
+// naOpen presses n. A fresh page (no draft, no notice) opens on the agent
+// step; most tests are about the task and later steps, so naOpen then
+// stands it on the task as if the steps before it were answered, and the
+// task is the step it opened on. naOpenFresh leaves it on the agent step.
 func naOpen(t *testing.T, m Model) Model {
+	t.Helper()
+	fresh := m.newAgentDraft == nil
+	m = naOpenFresh(t, m)
+	if fresh {
+		naStandOnTask(m)
+	}
+	return m
+}
+
+// naStandOnTask moves a page that opened on the agent step (no notice) to
+// the task, as if the steps before it were answered there and the page had
+// opened on it.
+func naStandOnTask(m Model) {
+	st := m.NewAgent
+	if st == nil || st.Notice != "" || st.Step != naStepAgent {
+		return
+	}
+	naGo(m, naStepTask)
+	st.Opened = naStepTask
+	for s := range naStepTask {
+		st.Done[s] = true
+	}
+}
+
+// naNoop is a message Update ignores; sending it runs the per-message arms
+// (the task step's editor starts).
+type naNoop struct{}
+
+// naUpdateOpen is n through Update, stood on the task (naStandOnTask), and
+// one more message so the editor arms as it would on a page opened there.
+func naUpdateOpen(m Model) Model {
+	fresh := m.newAgentDraft == nil
+	m = naUpdate(m, key("n"))
+	if fresh {
+		naStandOnTask(m)
+	}
+	return naUpdate(m, naNoop{})
+}
+
+func naOpenFresh(t *testing.T, m Model) Model {
 	t.Helper()
 	m, _ = naKey(m, key("n"))
 	require.Equal(t, FocusNewAgent, m.Focus)
@@ -114,7 +158,7 @@ func TestNewAgent_NOpensPageAndCommandNewToo(t *testing.T) {
 	on, _ := naKey(m, key("n"))
 	require.Equal(t, FocusNewAgent, on.Focus)
 	require.NotNil(t, on.NewAgent)
-	require.Equal(t, naStepTask, on.NewAgent.Step, "the page opens on the task")
+	require.Equal(t, naStepAgent, on.NewAgent.Step, "the page opens on the first step")
 	cmdOn, _ := executeCommand(m, "new")
 	require.Equal(t, FocusNewAgent, cmdOn.Focus)
 }
