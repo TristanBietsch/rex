@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-03
+
+### Added
+
+- **`tools.update.yaml` registry overlay and a `json_path` filter.**
+  `~/.config/rex/tools.update.yaml` merges over the built-in registry and
+  under your `tools.yaml`, which still wins; it is reserved for rex's
+  coming update agent, so do not edit it. In `models_cmd`, `json_path`
+  accepts `key[field=value]` to keep only array elements whose string
+  field equals value. See [docs/registry.md](docs/registry.md#merge-rules).
+
 ### Changed
 
 - **A new agent swooshes in.** The new-session sound in every soundset now
@@ -2060,7 +2071,8 @@ Baseline release: `rex` CLI and TUI, `rex-daemon` PTY supervisor, JSONL
 protocol over a Unix socket, tool registry, Lua hooks, and native Windows
 support (ConPTY).
 
-[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/TristanBietsch/rex/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/TristanBietsch/rex/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/TristanBietsch/rex/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/TristanBietsch/rex/compare/v2.0.0...v2.1.0
