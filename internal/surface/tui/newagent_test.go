@@ -492,3 +492,18 @@ func TestNARequestUsesTaskString(t *testing.T) {
 	require.Equal(t, "fix the login", req.Title)
 	require.Contains(t, req.InitialPrompt, "fix the login\nkeep the session\nadd a test")
 }
+
+// Blank lines before the task are not its first line: the title and the
+// review row take the first line with text, and the line count skips them.
+func TestNATaskLeadingBlankLines(t *testing.T) {
+	m := naOpen(t, naModel(t))
+	m.NewAgent.Task = "\n  \n\nfix the bug\nadd a test"
+	req, err := m.NewAgent.request(spawnCWD(m), nil)
+	require.NoError(t, err)
+	require.Equal(t, "fix the bug", req.Title)
+	require.Contains(t, req.InitialPrompt, "fix the bug\nadd a test")
+	require.NotContains(t, req.InitialPrompt, "\n\nfix the bug", "the prompt drops the leading blank lines")
+	m = naAt(m, naStepReview)
+	m.Width, m.Height = 120, 40
+	require.Equal(t, "task       fix the bug +1 line", naReviewRowText(m, "task"))
+}

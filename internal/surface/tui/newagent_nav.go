@@ -13,17 +13,19 @@ import (
 //
 //   - enter picks the cursor's row and goes to the next step that applies;
 //     on the task it never launches (the review is the launch point);
-//   - esc closes the innermost thing (the @ list, a filter, the picker, the
-//     preview) first, then goes back (naBack): to the review after a jump
-//     from it, closing the page on the step it opened on, else one step
-//     back (also before the opened step), and on the first step it closes
-//     the page;
+//   - esc closes the innermost thing (the import picker, a rename, the
+//     preview, the model filter) first, then goes back (naBack): to the
+//     review after a jump from it, closing the page on the step it opened
+//     on, else one step back (also before the opened step), and on the
+//     first step it closes the page;
 //   - j/k, gg/G, ctrl+d/ctrl+u move the step's list with the shared
 //     navigator (nav.go); on the effort step they and h/l, ←/→ move along
-//     the levels.
+//     the levels;
+//   - H goes back a step without ever closing the page, L goes on only
+//     from a completed step (naHLStep).
 //
 // ctrl+s launches from any step but the task; ctrl+o opens the import
-// picker on the task and context steps.
+// picker on the context step.
 
 // naSkipped reports whether step s does not apply: the model step for an
 // agent with no models, the effort step for a model with no effort options,
@@ -111,6 +113,7 @@ func naAdvance(m Model) (Model, tea.Cmd) {
 		}
 		st.Notice = "" // confirming the agent clears the open-time notice
 	}
+	st.Done[st.Step] = true
 	next, ok := naStepFrom(m, st, st.Step, 1)
 	if st.ReturnToReview {
 		if st.Step == naStepAgent && st.choice().Tool != st.jumpTool {
@@ -123,6 +126,22 @@ func naAdvance(m Model) (Model, tea.Cmd) {
 	}
 	if ok {
 		naGo(m, next)
+	}
+	return m, nil
+}
+
+// naHLStep is H (dir -1) and L (dir 1): the step dir away that applies. H
+// never closes the page; L goes only from a completed step (st.Done), so
+// it never passes a step not yet answered. Either ends a jump from the
+// review, and esc is one step back again.
+func naHLStep(m Model, dir int) (Model, tea.Cmd) {
+	st := m.NewAgent
+	if dir > 0 && !st.Done[st.Step] {
+		return m, nil
+	}
+	if s, ok := naStepFrom(m, st, st.Step, dir); ok {
+		st.ReturnToReview, st.reviewWalk = false, false
+		naGo(m, s)
 	}
 	return m, nil
 }
@@ -166,6 +185,12 @@ func naBack(m Model) (Model, tea.Cmd) {
 // armNAEditor starts the editor again; with no error (the box does not fit)
 // enter goes on. esc goes back.
 func naTaskKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
+	switch {
+	case isRune(k, 'H'):
+		return naHLStep(m, -1)
+	case isRune(k, 'L'):
+		return naHLStep(m, 1)
+	}
 	switch k.Type {
 	case tea.KeyEsc:
 		return naEsc(m)
@@ -194,6 +219,10 @@ func naStepKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		return closeNewAgent(m, true), nil
 	case "?":
 		return openNewAgentHelp(m), nil
+	case "H":
+		return naHLStep(m, -1)
+	case "L":
+		return naHLStep(m, 1)
 	case "ctrl+o":
 		if st.Step == naStepContext {
 			return openImport(m), nil

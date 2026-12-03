@@ -39,13 +39,17 @@ func naTrackX(w int) (x0, colW int) {
 }
 
 // naTrackStyle is step s's name in the progress bar: the current step
-// accent and bold, earlier ones dim, later and skipped ones muted.
+// accent and bold, earlier and completed ones dim, later and skipped ones
+// muted. Where dim and muted are both faint (the ansi theme), earlier and
+// completed ones are primary, so a skipped step never looks done.
 func naTrackStyle(m Model, st *NewAgentState, s naStep) lipgloss.Style {
 	switch {
 	case s == st.Step:
 		return styleAccent.Bold(true)
-	case naSkipped(m, st, s), s > st.Step:
+	case naSkipped(m, st, s), s > st.Step && !st.Done[s]:
 		return styleMuted
+	case faintTones:
+		return stylePrimary
 	}
 	return styleDim
 }

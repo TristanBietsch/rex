@@ -48,7 +48,7 @@
                                                                                 
   ␛[1m∴ REX␛[0m␛[2m › NEW AGENT␛[0m    ␛[2m~/dev/rex␛[0m                                                
 ␛[2m────────────────────────────────────────────────────────────────────────────────␛[0m
-      ␛[2magent␛[0m    ␛[2mmodel␛[0m   ␛[2meffort␛[0m   ␛[2mskills␛[0m    ␛[2mtask␛[0m    ␛[2mcontext␛[0m   ␛[2mtrust␛[0m   ␛[1;35mreview␛[0m      
+      agent    model   effort   skills    task    context   trust   ␛[1;35mreview␛[0m      
     ␛[35m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━␛[0m␛[2m␛[0m    
                                                                                 
         ␛[1mReady to launch␛[0m                                                         

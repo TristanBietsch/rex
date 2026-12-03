@@ -61,6 +61,14 @@ func (st *NewAgentState) setModel(i int) {
 	c.Model = st.selection().selectedTool().Models[i].ID
 	st.choose(c)
 	st.ModelIdx = i // choose finds the first of duplicate ids
+	st.undo(naStepEffort)
+}
+
+// undo marks steps as not completed: a change on an earlier step reset them.
+func (st *NewAgentState) undo(steps ...naStep) {
+	for _, s := range steps {
+		st.Done[s] = false
+	}
 }
 
 // setTool selects tool i: its remembered model when it is the tool the page
@@ -73,6 +81,7 @@ func (st *NewAgentState) setTool(i int) {
 	st.choose(c)
 	st.Filter, st.Filtering = "", false
 	st.SkillCur = 0
+	st.undo(naStepModel, naStepEffort, naStepSkills)
 }
 
 // refilter keeps the model cursor on the same id while it still matches,
