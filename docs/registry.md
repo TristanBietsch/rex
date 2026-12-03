@@ -149,7 +149,7 @@ models_cmd:
   parse: lines                 # lines (default) | json
   id_regex: "\\(([^)]+)\\)\\s*$"   # lines: capture group 1 is the id; a line that does not match is skipped
   skip_header: 1               # lines: leading lines to drop (0-20)
-  # json_path: "models[].id"   # json: dot-separated keys, "key[]" walks an array
+  # json_path: "models[].id"   # json: dot-separated keys, "key[]" walks an array, "key[field=value]" keeps only elements whose string field equals value
   timeout_ms: 5000             # 100-30000, default 5000
 model_arg_template: ["--model", "{model}"]
 ```

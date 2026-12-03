@@ -13,7 +13,8 @@ type ModelsCmd struct {
 	Args  []string `yaml:"args"`            // appended to Command[0]
 	Parse string   `yaml:"parse,omitempty"` // "lines" (default) | "json"
 	// JSONPath picks the ids out of JSON output (parse: json), as
-	// JSONPath-lite: dot-separated keys where "key[]" walks an array, for
+	// JSONPath-lite: dot-separated keys where "key[]" walks an array and
+	// "key[field=value]" walks only the elements whose string field equals value, for
 	// example "models[].id".
 	JSONPath string `yaml:"json_path,omitempty"`
 	// IDRegex (parse: lines) pulls the id from a line: capture group 1. A line
@@ -87,12 +88,35 @@ func (t Tool) ModelArgsFor(id string) []string {
 	return out
 }
 
-var jsonPathSeg = regexp.MustCompile(`^(\[\]|[A-Za-z0-9_-]+(\[\])?)$`)
+// jsonPathSeg matches one segment: "key", "key[]", "[]", or an array filter
+// "key[field=value]". Groups: 1 key, 2 "[...]" present, 3 field, 4 value.
+var jsonPathSeg = regexp.MustCompile(`^([A-Za-z0-9_-]*)(\[(?:([A-Za-z0-9_.-]+)=([A-Za-z0-9_.-]+))?\])?$`)
+
+// splitJSONPath splits p on dots outside "[...]" (a filter value may hold dots).
+func splitJSONPath(p string) []string {
+	var segs []string
+	depth, start := 0, 0
+	for i, r := range p {
+		switch r {
+		case '[':
+			depth++
+		case ']':
+			depth--
+		case '.':
+			if depth == 0 {
+				segs = append(segs, p[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(segs, p[start:])
+}
 
 // validJSONPath reports whether p is well-formed JSONPath-lite.
 func validJSONPath(p string) bool {
-	for _, seg := range strings.Split(p, ".") {
-		if !jsonPathSeg.MatchString(seg) {
+	for _, seg := range splitJSONPath(p) {
+		m := jsonPathSeg.FindStringSubmatch(seg)
+		if m == nil || (m[1] == "" && m[2] == "") {
 			return false
 		}
 	}

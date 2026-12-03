@@ -440,3 +440,29 @@ func TestCorruptCacheIgnored(t *testing.T) {
 	require.Empty(t, CachedModels([]Tool{{ID: "x"}}, cache, time.Now(), true))
 	require.Empty(t, CachedModels([]Tool{{ID: "x"}}, "", time.Now(), true))
 }
+
+func TestParseModelIDs_JSONFilter(t *testing.T) {
+	out, err := os.ReadFile(filepath.Join("testdata", "codex-debug-models.json"))
+	require.NoError(t, err)
+	ids, err := ParseModelIDs(ModelsCmd{Parse: "json", JSONPath: "models[visibility=list].slug"}, out)
+	require.NoError(t, err)
+	require.Equal(t, []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"}, ids)
+	for _, hidden := range []string{"codex-auto-review", "gpt-reserve", "gpt-daybreak-blue-latest"} {
+		require.NotContains(t, ids, hidden)
+	}
+}
+
+func TestParseModelIDs_JSONFilterAllHidden(t *testing.T) {
+	_, err := ParseModelIDs(ModelsCmd{Parse: "json", JSONPath: "models[visibility=list].slug"},
+		[]byte(`{"models":[{"slug":"a","visibility":"hide"},{"slug":"b"}]}`))
+	require.ErrorIs(t, err, ErrNoModels)
+}
+
+func TestValidJSONPath_Filter(t *testing.T) {
+	for _, p := range []string{"models[visibility=list].slug", "[kind=x].id", "m[a=v1.2].id"} {
+		require.True(t, validJSONPath(p), p)
+	}
+	for _, p := range []string{"models[visibility=].slug", "models[=list].slug", "models[a=b=c].slug", "models[a b=c].slug"} {
+		require.False(t, validJSONPath(p), p)
+	}
+}

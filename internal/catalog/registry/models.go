@@ -51,7 +51,7 @@ func ParseModelIDs(mc ModelsCmd, out []byte) ([]string, error) {
 		if err := json.Unmarshal(out, &doc); err != nil {
 			return nil, fmt.Errorf("parse json: %w", err)
 		}
-		raw = jsonPathStrings(doc, strings.Split(mc.JSONPath, "."))
+		raw = jsonPathStrings(doc, splitJSONPath(mc.JSONPath))
 	default:
 		var re *regexp.Regexp
 		if mc.IDRegex != "" {
@@ -104,9 +104,11 @@ func jsonPathStrings(doc any, segs []string) []string {
 		}
 		return nil
 	}
-	seg := segs[0]
-	isArray := strings.HasSuffix(seg, "[]")
-	key := strings.TrimSuffix(seg, "[]")
+	m := jsonPathSeg.FindStringSubmatch(segs[0])
+	if m == nil {
+		return nil
+	}
+	key, isArray, field, want := m[1], m[2] != "", m[3], m[4]
 	if key != "" {
 		obj, ok := doc.(map[string]any)
 		if !ok {
@@ -123,6 +125,11 @@ func jsonPathStrings(doc any, segs []string) []string {
 	}
 	var out []string
 	for _, el := range arr {
+		if field != "" {
+			if obj, ok := el.(map[string]any); !ok || obj[field] != want {
+				continue
+			}
+		}
 		out = append(out, jsonPathStrings(el, segs[1:])...)
 	}
 	return out
