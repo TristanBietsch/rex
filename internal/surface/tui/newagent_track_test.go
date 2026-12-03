@@ -169,10 +169,10 @@ func TestNATrackNamesCutoff(t *testing.T) {
 	require.Equal(t, "effort", strings.TrimSpace(ansi.Strip(naTrack(m, st, 71)[0])), "71 columns")
 }
 
-// Under high-contrast the current, done and later/skipped names and the two
-// bar halves each have their own SGR; under ansi the current name and the
-// bar halves do. (In ansi dim and muted are both faint, so a done name looks
-// like a later or skipped one: not pinned here.)
+// Under high-contrast and ansi the current, done and later/skipped names
+// and the two bar halves each have their own SGR. In ansi dim and muted are
+// both faint, so a done name is primary there: a skipped step before the
+// current one must not look done.
 func TestNATrackThemes(t *testing.T) {
 	t.Cleanup(func() { applyTheme("default") })
 	m := naSkippedEffort(t, naStepTask)
@@ -182,20 +182,23 @@ func TestNATrackThemes(t *testing.T) {
 		applyTheme(name)
 		withProfile(termenv.TrueColor, func() {
 			lines := naTrack(m, st, 120)
-			cur := styleAccent.Bold(true).Render("task")
-			require.Contains(t, lines[0], cur, name)
-			require.Contains(t, lines[0], styleDim.Render("model"), "%s: done", name)
-			require.Contains(t, lines[0], styleMuted.Render("effort"), "%s: skipped", name)
-			require.Contains(t, lines[0], styleMuted.Render("review"), "%s: later", name)
-			require.NotEqual(t, sgr(cur), sgr(styleDim.Render("model")), "%s: current vs done", name)
-			require.NotEqual(t, sgr(cur), sgr(styleMuted.Render("review")), "%s: current vs later", name)
-
-			done, rest := styleAccent.Render(strings.Repeat("━", 5*12)), styleBorderFg.Render(strings.Repeat("─", 3*12))
-			require.Contains(t, lines[1], done+rest, name)
-			require.NotEqual(t, sgr(done), sgr(rest), "%s: bar halves", name)
-			if name == "high-contrast" {
-				require.NotEqual(t, sgr(styleDim.Render("x")), sgr(styleMuted.Render("x")), "high-contrast: done vs later")
+			doneSt := styleDim
+			if name == "ansi" {
+				doneSt = stylePrimary
 			}
+			cur, done := styleAccent.Bold(true).Render("task"), doneSt.Render("model")
+			skipped, later := styleMuted.Render("effort"), styleMuted.Render("review")
+			require.Contains(t, lines[0], cur, name)
+			require.Contains(t, lines[0], done, "%s: done", name)
+			require.Contains(t, lines[0], skipped, "%s: skipped", name)
+			require.Contains(t, lines[0], later, "%s: later", name)
+			require.NotEqual(t, sgr(cur), sgr(done), "%s: current vs done", name)
+			require.NotEqual(t, sgr(cur), sgr(later), "%s: current vs later", name)
+			require.NotEqual(t, sgr(done), sgr(skipped), "%s: done vs skipped", name)
+
+			bar, rest := styleAccent.Render(strings.Repeat("━", 5*12)), styleBorderFg.Render(strings.Repeat("─", 3*12))
+			require.Contains(t, lines[1], bar+rest, name)
+			require.NotEqual(t, sgr(bar), sgr(rest), "%s: bar halves", name)
 		})
 	}
 }

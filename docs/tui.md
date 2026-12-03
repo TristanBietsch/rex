@@ -451,7 +451,7 @@ The dialog never changes a file until you confirm:
 
 `n` or `:new` opens one full-screen page that walks **eight steps**, one question each, in this order: `agent`, `model`, `effort`, `skills`, `task`, `context`, `trust`, `review`. `:new!` opens it with the kept draft cleared.
 
-A progress bar runs across the top, under the header, in two rows: each step's name, then a bar drawn `━` up to and including the current step and `─` after it. The current name is bold in the accent color, earlier names are dim, later and skipped ones muted. There is no step count. When the bar is too narrow for every name (a span under about 72 columns), only the current step's name shows over it. Under the bar comes the step's question in bold, then its choices, one per row, in a centered column at most 64 wide. The cursor row gets a selection bar and an accent `▸`; single-choice lists mark the chosen row `●` and the others `○`.
+A progress bar runs across the top, under the header, in two rows: each step's name, then a bar drawn `━` up to and including the current step and `─` after it. The current name is bold in the accent color, earlier names are dim, later and skipped ones muted. In the `ansi` theme, where dim and muted are both faint, earlier names are drawn in the normal text color, so a skipped step never looks done. There is no step count. When the page is under 72 columns wide, too narrow for every name, only the current step's name shows over it. Under the bar comes the step's question in bold, then its choices, one per row, in a centered column at most 64 wide. The cursor row gets a selection bar and an accent `▸`; single-choice lists mark the chosen row `●` and the others `○`.
 
 ```
   ∴ REX › NEW AGENT    ~/dev/rex

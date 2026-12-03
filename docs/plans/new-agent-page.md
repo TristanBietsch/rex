@@ -52,7 +52,7 @@ A step is skipped when it has nothing to decide (see each step). A skipped step 
 
 The header and footer stay as they are (`pageHeader` and `pageFooter` in `page.go`): `∴ REX › NEW AGENT` on the left, the folder on the right, the key hints at the bottom. No step count anywhere.
 
-**Progress bar.** It starts on the first row under the header rule. Its span is `rw = min(width - 8, 96)` columns, centered, cut into eight equal columns, one per step. Row 1 has each step's name, centered in its column. Row 2 is a bar under all eight columns: `━` in the accent color up to and including the current step, `─` in the border color after it. The current step's name is accent and bold, earlier names are dim, later and skipped names are muted.
+**Progress bar.** It starts on the first row under the header rule. Its span is `rw = min(width - 8, 96)` columns, centered, cut into eight equal columns, one per step. Row 1 has each step's name, centered in its column. Row 2 is a bar under all eight columns: `━` in the accent color up to and including the current step, `─` in the border color after it. The current step's name is accent and bold, earlier names are dim, later and skipped names are muted. In the `ansi` theme dim and muted are both faint, so earlier names use the primary text color there (#14).
 
 When a column is narrower than the longest name plus one (`context`, so 8 columns: a page under 72 columns wide, whose span is under 64), row 1 shows only the current step's name, centered over its column. The bar row is drawn in full at every width. (My call.)
 
