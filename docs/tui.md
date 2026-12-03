@@ -471,7 +471,7 @@ A progress bar runs across the top, under the header, in two rows: each step's n
 
 A step with nothing to decide is skipped: `effort` when the model has no effort levels, `skills` when skills are not available, `trust` when there is nothing to choose (see each step). A skipped step stays on the bar, muted, and the flow passes over it in both directions.
 
-The page opens on the step the kept draft was on. Without a draft it opens on the `task` step, with the agent, model and effort you launched last in this rex (else `default_spawn_tool` / `_model` / `_effort`) and no skills; the bar shows the steps before the task as done. When that agent is no longer offered, the page opens on the `agent` step with a notice under the question. The fast path is `n`, write the task, `:wq`, `ctrl+s`.
+The page opens on the step the kept draft was on. Without a draft it opens on the first step, `agent`, with the cursor on the agent you launched last in this rex and that agent's model and effort (else `default_spawn_tool` / `_model` / `_effort`), and no skills. When that agent is no longer offered, a notice sits under the question. The fast path is `n`, `enter` through the steps you keep, write the task, `:wq`, `ctrl+s`.
 
 | Key | Action |
 |---|---|
