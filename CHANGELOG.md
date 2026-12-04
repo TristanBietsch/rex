@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The built-in model lists name the newest models.** Claude Code offers
+  Opus 5.5, Fable 5.2 (new), Sonnet 5.5 and Haiku 5.5. Codex offers the
+  eight models its own picker shows, gpt-6.2-sol first. Antigravity
+  offers Gemini 4 Hydrogen, the only model `agy models` lists; its old
+  Gemini 3.8 Flash, Claude 4.6 and GPT-OSS entries are gone, and the
+  settings page shows Gemini 4 Hydrogen for a saved default that named
+  one of them. The lists are
+  hardcoded for now, until they come from the tools themselves.
+
 ## [2.3.0] - 2026-12-03
 
 ### Added
