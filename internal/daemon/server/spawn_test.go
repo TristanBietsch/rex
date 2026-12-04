@@ -64,10 +64,10 @@ func TestBuildArgvGoldenEveryBuiltin(t *testing.T) {
 func TestBuildArgvLiterals(t *testing.T) {
 	reg, err := registry.Load("")
 	require.NoError(t, err)
-	tool, model, ok := reg.FindModel("codex", "gpt-5.5")
+	tool, model, ok := reg.FindModel("codex", "gpt-6.2-sol")
 	require.True(t, ok)
 	require.Equal(t,
-		[]string{"codex", "--model", "gpt-5.5", "-c", "model_reasoning_effort=high"},
+		[]string{"codex", "--model", "gpt-6.2-sol", "-c", "model_reasoning_effort=high"},
 		buildArgv(spawnSpec{Tool: tool, Model: model, Effort: "high"}))
 
 	tool, model, ok = reg.FindModel("claude", "opus")

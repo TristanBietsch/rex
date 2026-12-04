@@ -77,7 +77,7 @@ func TestRunSetup_SpawnDefaultsRefused(t *testing.T) {
 		want string
 	}{
 		{[]string{"-tool", "nope"}, `unknown tool "nope" (valid: claude`},
-		{[]string{"-tool", "claude", "-model", "gpt-9"}, "valid: opus, sonnet, haiku"},
+		{[]string{"-tool", "claude", "-model", "gpt-9"}, "valid: opus, fable, sonnet, haiku"},
 		{[]string{"-tool", "claude", "-model", "opus", "-effort", "turbo"}, "valid: low, medium, high, xhigh, max"},
 	}
 	for _, tc := range cases {
@@ -96,11 +96,11 @@ func TestRunSetup_SpawnDefaultsRefused(t *testing.T) {
 func TestRunSetup_SpawnDefaultsWritten(t *testing.T) {
 	_, cfg := setupHome(t)
 	require.NoError(t, RunSetup([]string{"-yes", "-no-shell", "-config", cfg,
-		"-tool", "antigravity", "-model", "claude-opus-4-6", "-effort", "high"}))
+		"-tool", "antigravity", "-model", "gemini-4-hydrogen", "-effort", "high"}))
 	st := settings.NewStore()
 	require.NoError(t, st.Load(cfg))
 	require.Equal(t, "antigravity", st.String("default_spawn_tool"))
-	require.Equal(t, "claude-opus-4-6", st.String("default_spawn_model"))
+	require.Equal(t, "gemini-4-hydrogen", st.String("default_spawn_model"))
 	require.Equal(t, "high", st.String("default_spawn_effort"))
 }
 

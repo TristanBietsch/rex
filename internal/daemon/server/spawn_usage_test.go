@@ -28,7 +28,7 @@ func TestStatusLineFor(t *testing.T) {
 	reg, err := registry.Load("")
 	require.NoError(t, err)
 	claude, _, _ := reg.FindModel("claude", "opus")
-	codex, _, _ := reg.FindModel("codex", "gpt-5.5")
+	codex, _, _ := reg.FindModel("codex", "gpt-6.2-sol")
 
 	var gotID string
 	srv := &Server{cfg: Config{UsageTap: func(id string) string { gotID = id; return "tap" }}}

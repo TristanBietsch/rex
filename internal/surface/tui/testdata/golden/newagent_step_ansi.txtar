@@ -8,7 +8,7 @@
         Ready to launch                                                         
                                                                                 
          agent      ✻ Claude Code                                               
-         model      Opus 4.7                                                    
+         model      Opus 5.5                                                    
          effort     max                                                         
          skills     go-testing                                                  
          task       the auth test is flaky on CI, see the paste. fix it…        
@@ -33,7 +33,7 @@
       Ready to launch                             
                                                   
        agent      ✻ Claude Code                   
-       model      Opus 4.7                        
+       model      Opus 5.5                        
        effort     max                             
        skills     go-testing                      
        task       the auth test is flaky on…      
@@ -54,7 +54,7 @@
         ␛[1mReady to launch␛[0m                                                         
                                                                                 
          ␛[2magent      ␛[0m␛[1;38;2;217;119;87m✻ ␛[0mClaude Code                                               
-         ␛[2mmodel      ␛[0mOpus 4.7                                                    
+         ␛[2mmodel      ␛[0mOpus 5.5                                                    
          ␛[2meffort     ␛[0mmax                                                         
          ␛[2mskills     ␛[0mgo-testing                                                  
          ␛[2mtask       ␛[0mthe auth test is flaky on CI, see the paste. fix it…        
@@ -79,7 +79,7 @@
       ␛[1mReady to launch␛[0m                             
                                                   
        ␛[2magent      ␛[0m␛[1;38;2;217;119;87m✻ ␛[0mClaude Code                   
-       ␛[2mmodel      ␛[0mOpus 4.7                        
+       ␛[2mmodel      ␛[0mOpus 5.5                        
        ␛[2meffort     ␛[0mmax                             
        ␛[2mskills     ␛[0mgo-testing                      
        ␛[2mtask       ␛[0mthe auth test is flaky on…      
