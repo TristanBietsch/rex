@@ -88,9 +88,9 @@ func TestBuiltinAntigravity(t *testing.T) {
 	require.Equal(t, `\? for shortcuts`, agy.Detect.PromptRegex)
 	require.Equal(t, "esc to cancel", agy.Detect.BusyRegex)
 
-	_, flash, ok := reg.FindModel("antigravity", "gemini-3.8-flash")
+	_, flash, ok := reg.FindModel("antigravity", "gemini-4-hydrogen")
 	require.True(t, ok)
-	require.Equal(t, "--model=gemini-3.8-flash-{value}", flash.Effort.ArgTemplate, "effort picks the slug")
+	require.Equal(t, "--model=gemini-4-hydrogen-{value}", flash.Effort.ArgTemplate, "effort picks the slug")
 }
 
 func TestValidateTrustArgs(t *testing.T) {
