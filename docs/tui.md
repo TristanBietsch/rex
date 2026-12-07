@@ -252,7 +252,7 @@ With `mouse_enabled` on (the default) rex captures the mouse once the board is u
 
 Overlays (help, settings, stats, failures) and bottom-bar prompts swallow mouse events, so a click never changes the selection behind them; in settings the wheel moves the cursor and in help it scrolls.
 
-Capturing the mouse turns off the terminal's own text selection. Hold Option (iTerm2/Terminal.app) or Shift (Ghostty/kitty) while dragging to select text natively, or turn `mouse_enabled` off in settings (`S`). The toggle applies immediately.
+Capturing the mouse turns off the terminal's own text selection. Hold Option (iTerm2), Fn (Terminal.app) or Shift (Ghostty/kitty) while dragging to select text natively, or turn `mouse_enabled` off in settings (`S`). The toggle applies immediately.
 
 ## ATTACH
 
@@ -306,7 +306,11 @@ The agent's terminal is one row shorter while the banner shows, as for any resiz
 
 ### Mouse
 
-The popup shares the board's mouse capture (`mouse_enabled`). Wheel events over the agent's screen go to the agent as mouse reports when it enabled mouse tracking — Claude Code in fullscreen mode scrolls its own history this way. Agents on the alternate screen without mouse tracking get the wheel as arrow keys (what terminals do natively). Hold Option (iTerm2/Terminal.app) or Shift (Ghostty/kitty) to select text natively while attached.
+The popup shares the board's mouse capture (`mouse_enabled`). Wheel events over the agent's screen go to the agent as mouse reports when it enabled mouse tracking — Claude Code in fullscreen mode scrolls its own history this way. Agents on the alternate screen without mouse tracking get the wheel as arrow keys (what terminals do natively).
+
+Clicks and drags go to an agent that enabled mouse tracking. Claude Code's fullscreen view uses them to select text and copies the selection when you let go. A drag that starts on the agent's screen keeps reaching the agent when the pointer leaves it (onto the padding, border, footer or banner), held at the nearest edge cell, until you let go, as a terminal does at its window edge. A press or wheel off the agent's screen never reaches it.
+
+To use the terminal's own selection instead, hold Option (iTerm2), Fn (Terminal.app) or Shift (Ghostty/kitty) while dragging; a selection over several lines picks up the popup's border too.
 
 The popup subscribes with `mode_sync`, so it learns which terminal modes the agent switched on before the popup opened.
 

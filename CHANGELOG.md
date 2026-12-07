@@ -53,6 +53,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `rex ls -short`, `rex ls -show-archived` and `rex new -no-attach` still do
   nothing, but now say so on stderr (`rex: -short is deprecated and has no
   effect`). They stay accepted and out of help.
+- **Selecting text in Claude Code from the attach window copies it.** Claude
+  Code's fullscreen view selects text itself and copies it when you let go of
+  the mouse. A drag that ended on the popup's padding, border or footer lost
+  its release, so nothing was copied and Claude was left mid-selection. A
+  drag that starts on the agent now keeps reaching it, held at the nearest
+  edge cell, until you let go. The docs now name `Fn` (not Option) as
+  Terminal.app's key for its own selection.
+
 - **Wide characters (CJK, emoji) take two columns in the attach window and
   the task box.** Text after one used to shift a column left (`😀 x` showed
   as `😀x`) and the cursor sat a column off. The screen a reattached client
