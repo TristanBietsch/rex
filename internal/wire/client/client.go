@@ -685,7 +685,7 @@ func (c *Client) Reload() error {
 	return c.send(protocol.IntentReload, "", struct{}{})
 }
 
-// FocusFilter sets the cosmetic tool filter.
+// FocusFilter sends the FocusFilter intent. The daemon accepts and ignores it.
 func (c *Client) FocusFilter(toolID string) error {
 	return c.send(protocol.IntentFocusFilter, "", protocol.FocusFilter{ToolID: toolID})
 }

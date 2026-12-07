@@ -132,4 +132,4 @@ rex reload            # Reload request over the socket: every layer, with a repo
 
 ## BUGS
 
-Summarizer and Lua load failures at startup are logged; the daemon still serves sessions unless registry load fails entirely.
+An `init.lua` that fails to load at daemon start is only logged (`daemon: lua load failed`); the daemon keeps serving, and `rex reload` reports the error. An unreachable summarizer is already shown in the board header (`SummarizerHealth`).

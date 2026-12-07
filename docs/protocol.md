@@ -315,4 +315,4 @@ Paste one intent line; read one event line per response phase.
 
 ## BUGS
 
-`FocusFilter` is documented in protocol comments as per-client filter state; the server accepts and ignores it. Board filtering is client-side (TUI).
+None known.

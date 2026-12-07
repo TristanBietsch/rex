@@ -25,7 +25,7 @@ Commands run in the TUI process. Some call the daemon over the TUI's socket; a f
 | `bg`, `detach` | — | Save TUI state and exit |
 | `help` | — | Help page |
 | `settings` | — | Settings page |
-| `reload` | — | Reload now, whatever `live_reload` says: sends a `Reload` request to the daemon (it re-reads `tools.yaml`, then `config.yaml`), and the TUI re-reads `config.yaml` and the theme files itself and applies what changed. A `config.yaml` that fails to parse keeps the previous values and says so on the status line |
+| `reload` | — | Reload now, whatever `live_reload` says: sends a `Reload` request to the daemon (it re-reads `tools.yaml`, then `config.yaml` and `config.lua`, then `init.lua`; an `init.lua` that fails keeps the previous handlers and the error shows on the status line), and the TUI re-reads `config.yaml` and the theme files itself and applies what changed. A `config.yaml` that fails to parse keeps the previous values and says so on the status line |
 | `accent` | `[color]` | Set `accent_color`: `theme` (the theme's own), a color name such as `very-peri`, `#rrggbb`, `rgb(...)`, `hsl(...)`, `cmyk(...)` or `oklch(...)`. It applies at once and is saved; a color adjusted for contrast or close to a state color gets a notice. No value: the next name. See [themes.md](themes.md#accent-color) |
 | `theme` | `[name]` | Set the theme: a built-in, `auto`, or one of your theme files. It applies at once and is saved to `config.yaml`. No name: the next theme in the list. An unknown name is an error that lists the names. See [themes.md](themes.md) |
 | `border` | `[on\|off\|next\|random\|<color>\|#rrggbb]` | The window border for this run only (never saved; `window_border` and `window_border_color` are the lasting choice). No argument toggles it; `next` steps to the next color; `random` picks one per project folder; a color name or `#rrggbb` sets it. The status line says what is shown, and why it is hidden on a terminal too small for it |
@@ -90,7 +90,7 @@ Unknown verbs set the error `unknown command: x (try :help)` on the command line
 
 ## BUGS
 
-`:reload` does not reload `init.lua`. Restart the daemon for that.
+None known.
 
 ## Inside an attached session
 

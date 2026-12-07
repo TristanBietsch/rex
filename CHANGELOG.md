@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Docs match the daemon on `:reload` and `FocusFilter`.** `:reload` already
+  reloads `init.lua` (a failing file keeps the previous handlers); the
+  slash, protocol and daemon docs said otherwise. `FocusFilter` is documented
+  as accepted and ignored: board filtering is client-side.
+
 - **A new agent swooshes in.** The new-session sound in every soundset now
   opens with an airy whoosh, after Fantastical's event-added sound, and
   each set lands it its own way: factorio on a latch and a thunk,

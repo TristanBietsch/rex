@@ -865,10 +865,10 @@ func TestLoad_SkipsBadFilesAndPrunesOld(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(rg.dir, "loop-bbbbbbbb.json"), []byte(`{"version":1,"id":"loop-cccccccc"}`), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(rg.dir, "notes.txt"), []byte("x"), 0o600))
 	d := rg.def("old", nil, "")
-	old := State{ID: "loop-dddddddd", Def: d, State: protocol.LoopDone, StartedAt: time.Now().Add(-30 * 24 * time.Hour), UpdatedAt: time.Now().Add(-30 * 24 * time.Hour)}
+	old := State{ID: "loop-dddddddd", Def: d, State: protocol.LoopDone, StartedAt: rg.now().Add(-30 * 24 * time.Hour), UpdatedAt: rg.now().Add(-30 * 24 * time.Hour)}
 	require.NoError(t, writeState(rg.dir, old))
 	require.NoError(t, os.WriteFile(LogPath(rg.dir, old.ID), []byte("x"), 0o600))
-	fresh := State{ID: "loop-eeeeeeee", Def: d, State: protocol.LoopDone, StartedAt: time.Now(), UpdatedAt: time.Now()}
+	fresh := State{ID: "loop-eeeeeeee", Def: d, State: protocol.LoopDone, StartedAt: rg.now(), UpdatedAt: rg.now()}
 	require.NoError(t, writeState(rg.dir, fresh))
 	rg.enable()
 	got := rg.r.Summaries()
