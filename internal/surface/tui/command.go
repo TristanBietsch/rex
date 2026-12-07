@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/tristanbietsch/rex/internal/runtime/daemonctl"
+	"github.com/tristanbietsch/rex/internal/surface/cli/core"
 	"github.com/tristanbietsch/rex/internal/wire/client"
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
@@ -105,38 +107,29 @@ func commandTarget(m *Model, verb string, args []string) (string, bool) {
 	return m.SelectedID, true
 }
 
-// resolveLocal resolves a selector against the board: full id, then slug,
-// then short id (the CLI's order). It returns the session id, or "" and a
-// status-line message. Slugs shared by several sessions (restored from an
-// older daemon) are reported as ambiguous rather than resolved to the first.
+// resolveLocal resolves a selector against the board with the CLI's own
+// resolver (core.ResolveInSnapshot): full id, slug, short id or id prefix.
+// It returns the session id, or "" and a status-line message. Ambiguous
+// selectors (a slug shared with an older daemon's session, a slug that is
+// another session's id prefix) are reported, never resolved to the first.
 // On a workspace board only that workspace's sessions match.
 func resolveLocal(m Model, sel string) (id, errMsg string) {
 	sessions := scopedSessions(m) // a workspace board names only its own
 	for _, s := range sessions {
-		if s.ID == sel {
+		if s.ID == sel { // an id that is not a v4 UUID (old state)
 			return s.ID, ""
 		}
 	}
-	var slugHits []string
-	for _, s := range sessions {
-		if s.Slug == sel {
-			slugHits = append(slugHits, s.ShortID)
-			id = s.ID
+	s, err := core.ResolveInSnapshot(sessions, sel)
+	if err != nil {
+		slog.Warn("tui: selector not resolved", "selector", sel, "err", err)
+		var ec core.ExitCoder
+		if errors.As(err, &ec) && ec.ExitCode() == core.ExitSelectorNotFound {
+			return "", "no match for " + sel
 		}
+		return "", err.Error()
 	}
-	switch {
-	case len(slugHits) == 1:
-		return id, ""
-	case len(slugHits) > 1:
-		slog.Warn("tui: ambiguous selector", "selector", sel, "matches", slugHits)
-		return "", "ambiguous: " + sel + " matches " + strings.Join(slugHits, ", ") + "; use short id"
-	}
-	for _, s := range sessions {
-		if s.ShortID == sel {
-			return s.ID, ""
-		}
-	}
-	return "", "no match for " + sel
+	return s.ID, ""
 }
 
 // renameCmd sends the slug change. A rejection (slug in use, bad format)
