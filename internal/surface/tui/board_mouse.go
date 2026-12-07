@@ -13,7 +13,7 @@ import (
 // the board handoff onward: a click selects a row, a double-click opens it, the
 // wheel moves the selection, and clicks on the filter chips act like t. The attach popup shares the same capture (attach_mouse.go).
 // Capturing means the terminal no longer does native text selection; users
-// hold Option (iTerm2/Terminal.app) or Shift (Ghostty/kitty) to bypass it.
+// hold Option (iTerm2), Fn (Terminal.app) or Shift (Ghostty/kitty) to bypass it.
 
 // doubleClickWindow is the longest gap between two clicks on the same row
 // that still counts as a double-click.
