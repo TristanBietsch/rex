@@ -20,6 +20,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   reloads `init.lua` (a failing file keeps the previous handlers); the
   slash, protocol and daemon docs said otherwise. `FocusFilter` is documented
   as accepted and ignored: board filtering is client-side.
+- **The built-in model lists name the newest models.** Claude Code offers
+  Opus 5.5, Fable 5.2 (new), Sonnet 5.5 and Haiku 5.5. Codex offers the
+  eight models its own picker shows, gpt-6.2-sol first. Antigravity
+  offers Gemini 4 Hydrogen, the only model `agy models` lists; its old
+  Gemini 3.8 Flash, Claude 4.6 and GPT-OSS entries are gone, and the
+  settings page shows Gemini 4 Hydrogen for a saved default that named
+  one of them. The lists are
+  hardcoded for now, until they come from the tools themselves.
+
+## [2.3.0] - 2026-12-03
+
+### Added
+
+- **`tools.update.yaml` registry overlay and a `json_path` filter.**
+  `~/.config/rex/tools.update.yaml` merges over the built-in registry and
+  under your `tools.yaml`, which still wins; it is reserved for rex's
+  coming update agent, so do not edit it. In `models_cmd`, `json_path`
+  accepts `key[field=value]` to keep only array elements whose string
+  field equals value. See [docs/registry.md](docs/registry.md#merge-rules).
+
+### Changed
 
 - **A new agent swooshes in.** The new-session sound in every soundset now
   opens with an airy whoosh, after Fantastical's event-added sound, and
@@ -2089,7 +2110,8 @@ Baseline release: `rex` CLI and TUI, `rex-daemon` PTY supervisor, JSONL
 protocol over a Unix socket, tool registry, Lua hooks, and native Windows
 support (ConPTY).
 
-[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/TristanBietsch/rex/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/TristanBietsch/rex/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/TristanBietsch/rex/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/TristanBietsch/rex/compare/v2.0.0...v2.1.0

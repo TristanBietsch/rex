@@ -8,7 +8,7 @@
         Ready to launch                                                         
                                                                                 
          agent      ✻ Claude Code                                               
-         model      Opus 4.7                                                    
+         model      Opus 5.5                                                    
          effort     max                                                         
          skills     go-testing                                                  
          task       the auth test is flaky on CI, see the paste. fix it…        
@@ -33,7 +33,7 @@
         ␛[1;38;2;255;255;255mReady to launch␛[0m                                                         
                                                                                 
          ␛[38;2;154;154;154magent      ␛[0m␛[1;38;2;217;119;87m✻ ␛[0m␛[38;2;255;255;255mClaude Code␛[0m                                               
-         ␛[38;2;154;154;154mmodel      ␛[0m␛[38;2;255;255;255mOpus 4.7␛[0m                                                    
+         ␛[38;2;154;154;154mmodel      ␛[0m␛[38;2;255;255;255mOpus 5.5␛[0m                                                    
          ␛[38;2;154;154;154meffort     ␛[0m␛[38;2;255;255;255mmax␛[0m                                                         
          ␛[38;2;154;154;154mskills     ␛[0m␛[38;2;255;255;255mgo-testing␛[0m                                                  
          ␛[38;2;154;154;154mtask       ␛[0m␛[38;2;255;255;255mthe auth test is flaky on CI, see the paste. fix it…␛[0m        

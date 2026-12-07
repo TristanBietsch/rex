@@ -33,10 +33,10 @@ func loadSettings(t *testing.T, cfg string) *settings.Store {
 
 func TestApplyDefaults_WritesSpawnDefaults(t *testing.T) {
 	cfg := spawnConfig(t, "")
-	require.NoError(t, ApplyDefaultsNonInteractive(cfg, "", "antigravity", "claude-opus-4-6", "high", "", true))
+	require.NoError(t, ApplyDefaultsNonInteractive(cfg, "", "antigravity", "gemini-4-hydrogen", "high", "", true))
 	st := loadSettings(t, cfg)
 	require.Equal(t, "antigravity", st.String("default_spawn_tool"))
-	require.Equal(t, "claude-opus-4-6", st.String("default_spawn_model"))
+	require.Equal(t, "gemini-4-hydrogen", st.String("default_spawn_model"))
 	require.Equal(t, "high", st.String("default_spawn_effort"))
 }
 
@@ -45,7 +45,7 @@ func TestApplyDefaults_ToolAloneRepairsModelAndEffort(t *testing.T) {
 	require.NoError(t, ApplyDefaultsNonInteractive(cfg, "", "antigravity", "", "", "", true))
 	st := loadSettings(t, cfg)
 	require.Equal(t, "antigravity", st.String("default_spawn_tool"))
-	require.Equal(t, "gemini-3.8-flash", st.String("default_spawn_model"))
+	require.Equal(t, "gemini-4-hydrogen", st.String("default_spawn_model"))
 	require.Equal(t, "high", st.String("default_spawn_effort"))
 }
 

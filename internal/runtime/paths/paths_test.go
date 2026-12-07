@@ -179,7 +179,7 @@ func TestExpandHome(t *testing.T) {
 
 func TestLayout_UpdatePaths(t *testing.T) {
 	l := paths.ForHome("/h")
-	require.Equal(t, "/h/.config/rex/tools.update.yaml", l.UpdateOverlayFile)
-	require.Equal(t, "/h/.local/state/rex/update-state.json", l.UpdateStateFile)
-	require.Equal(t, "/h/.local/state/rex/update", l.UpdateStagingDir)
+	require.Equal(t, filepath.Join("/h", ".config", "rex", "tools.update.yaml"), l.UpdateOverlayFile)
+	require.Equal(t, filepath.Join("/h", ".local", "state", "rex", "update-state.json"), l.UpdateStateFile)
+	require.Equal(t, filepath.Join("/h", ".local", "state", "rex", "update"), l.UpdateStagingDir)
 }
