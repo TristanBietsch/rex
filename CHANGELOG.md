@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A broken `init.lua` now shows in the TUI.** When it fails to load at
+  daemon start, a warning line with the file and line appears in the board
+  header instead of only in the daemon log. A later `:reload` that loads
+  it cleanly clears the line. Old clients ignore the new
+  `startup_warnings` snapshot field and `StartupWarnings` event.
+
 ### Changed
 
 - **Docs match the daemon on `:reload` and `FocusFilter`.** `:reload` already

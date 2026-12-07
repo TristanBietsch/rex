@@ -84,6 +84,7 @@ func handleHello(c *client, env protocol.Envelope) (outcome, error) {
 	snap.DaemonPID = os.Getpid()
 	snap.DaemonBuild = c.srv.cfg.Build
 	snap.DaemonStartedAt = c.srv.cfg.StartedAt
+	snap.StartupWarnings = c.srv.StartupWarnings()
 	if p.Client == protocol.ClientTUI {
 		c.joinBoard()
 		c.out.setBoardInfo(protocol.BoardInfo{PID: p.PID, Build: p.Build})

@@ -220,6 +220,13 @@ func (c *client) subscribeBoard() {
 			}
 			c.boardEvent(func() { c.sendEvent(protocol.EventSummarizerHealth, "", h) })
 		}),
+		c.srv.SubscribeStartupWarnings(func(w protocol.StartupWarnings) {
+			if c.subscribed.Load() { // fast path: no closure once live
+				c.sendEvent(protocol.EventStartupWarnings, "", w)
+				return
+			}
+			c.boardEvent(func() { c.sendEvent(protocol.EventStartupWarnings, "", w) })
+		}),
 		c.srv.SubscribeOverview(func(o protocol.Overview) {
 			if c.subscribed.Load() { // fast path: no closure once live
 				c.sendEvent(protocol.EventOverview, "", o)

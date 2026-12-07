@@ -151,6 +151,7 @@ func adoptConnection(m Model, c *client.Client, snap *protocol.Snapshot) Model {
 	m = adoptSessionsSeen(m, snap.Sessions)
 	m.Overview = snap.Overview
 	m.Usage = snap.Usage
+	m.StartupWarnings = snap.StartupWarnings
 	m = adoptSnapshotTools(m, snap.Tools)
 	m = adoptWorkspaceTagging(m, snap)
 	m = adoptLoops(m, snap)

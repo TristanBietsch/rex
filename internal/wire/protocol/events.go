@@ -205,6 +205,11 @@ type Snapshot struct {
 	DaemonPID       int       `json:"daemon_pid,omitempty"`
 	DaemonBuild     string    `json:"daemon_build,omitempty"`
 	DaemonStartedAt time.Time `json:"daemon_started_at,omitzero"`
+	// StartupWarnings are problems the daemon met that the user should see
+	// on the board, such as an init.lua that failed to load. Absent when
+	// there are none and from daemons that predate it; a later change is
+	// sent as StartupWarnings.
+	StartupWarnings []string `json:"startup_warnings,omitempty"`
 }
 
 // EventSwap asks a board to re-exec into its installed binary (rex
@@ -301,6 +306,16 @@ type SessionOutput struct {
 	// Repaint marks the SessionOutput that answers Subscribe.Repaint: Bytes
 	// redraw the session's current screen instead of carrying new output.
 	Repaint bool `json:"repaint,omitempty"`
+}
+
+// EventStartupWarnings carries the daemon's startup warnings again when they
+// change (a reload fixed or broke init.lua). Payload: StartupWarnings.
+const EventStartupWarnings = "StartupWarnings"
+
+// StartupWarnings is the whole current list, replacing what a client holds;
+// empty clears it.
+type StartupWarnings struct {
+	Warnings []string `json:"warnings"`
 }
 
 // SummarizerHealth signals AI summary backend availability changes.

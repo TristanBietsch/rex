@@ -3,12 +3,15 @@ package boot
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/tristanbietsch/rex/internal/catalog/registry"
+	"github.com/tristanbietsch/rex/internal/daemon/server"
 	"github.com/tristanbietsch/rex/internal/daemon/state"
 )
 
@@ -29,7 +32,7 @@ func TestLuaHostReload(t *testing.T) {
 	store := state.NewStore()
 	out := make(chan sent, 8)
 	path := writeInitLua(t, `rex.on("session_added", function(s) rex.send(s.id, "v1") end)`)
-	rt, stop := startLua(path, store, testOptions(store, out))
+	rt, stop, _ := startLua(path, store, testOptions(store, out))
 	h := &LuaHost{path: path, store: store, opts: testOptions(store, out), rt: rt, stop: stop}
 	t.Cleanup(h.Close)
 
@@ -77,4 +80,29 @@ func TestLuaHostReloadAfterClose(t *testing.T) {
 		t.Fatalf("a closed host ran a handler: %v", got)
 	case <-time.After(100 * time.Millisecond):
 	}
+}
+
+// A broken init.lua at startup becomes a startup warning (it reaches the
+// board in the Snapshot); fixing the file and reloading clears it.
+func TestLuaHostStartupWarning(t *testing.T) {
+	store := state.NewStore()
+	srv, err := server.New(server.Config{Socket: filepath.Join(t.TempDir(), "s.sock"), Registry: &registry.Registry{}, Store: store})
+	require.NoError(t, err)
+	path := writeInitLua(t, "rex.on(\n  oops oops\n")
+	hub, _ := newHub(t, "lua_config_path: "+path+"\n", time.Now().Add(-time.Hour))
+
+	h := StartLuaHost(srv, store, hub.Current())
+	t.Cleanup(h.Close)
+	got := srv.StartupWarnings()
+	require.Len(t, got, 1)
+	require.Contains(t, got[0], "init.lua failed to load")
+	require.Contains(t, got[0], "init.lua:", "names file:line")
+
+	require.NoError(t, os.WriteFile(path, []byte(`rex.on("session_added", function() end)`), 0o600))
+	require.NoError(t, h.Reload())
+	require.Empty(t, srv.StartupWarnings(), "a good reload clears it")
+
+	require.NoError(t, os.WriteFile(path, []byte("rex.on(\n  oops oops\n"), 0o600))
+	require.Error(t, h.Reload())
+	require.Len(t, srv.StartupWarnings(), 1, "a later bad reload warns again")
 }

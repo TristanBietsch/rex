@@ -89,6 +89,11 @@ func renderHeaderRest(m Model, out string, width int) string {
 		out += "\n" + padLine(banner, width)
 	}
 
+	for _, w := range m.StartupWarnings {
+		// daemon-supplied: one line, no escapes
+		out += "\n" + padLine(styleWarn.Render("  ! "+protocol.FlattenDisplayText(w)), width)
+	}
+
 	return out
 }
 

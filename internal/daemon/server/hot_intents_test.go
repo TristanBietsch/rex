@@ -275,3 +275,25 @@ func TestRestartingRefusesSpawnAndResume(t *testing.T) {
 		}
 	}
 }
+
+// Startup warnings ride in the Snapshot, and a change reaches boards that
+// are already connected; an empty list clears it.
+func TestStartupWarningsSnapshotAndEvent(t *testing.T) {
+	srv, _ := newHotTestServer(t, state.NewStore(), nil)
+	srv.SetStartupWarnings([]string{"init.lua failed to load: boom"})
+
+	conn := dialTest(t, srv.cfg.Socket)
+	w, r := protocol.NewWriter(conn), protocol.NewReader(conn)
+	require.NoError(t, w.WriteIntent(protocol.IntentHello, "h", protocol.Hello{ClientVersion: "v1", Client: protocol.ClientTUI, PID: 5, Build: "b"}))
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+	env, err := r.Read()
+	require.NoError(t, err)
+	var snap protocol.Snapshot
+	require.NoError(t, json.Unmarshal(env.Data, &snap))
+	require.Equal(t, []string{"init.lua failed to load: boom"}, snap.StartupWarnings)
+
+	srv.SetStartupWarnings(nil)
+	var sw protocol.StartupWarnings
+	require.NoError(t, json.Unmarshal(readUntilType(t, r, protocol.EventStartupWarnings).Data, &sw))
+	require.Empty(t, sw.Warnings)
+}

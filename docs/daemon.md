@@ -129,7 +129,3 @@ rex reload            # Reload request over the socket: every layer, with a repo
 - [registry.md](registry.md)
 - [paths.md](paths.md)
 - [cli.md](cli.md) — `rex daemon`
-
-## BUGS
-
-An `init.lua` that fails to load at daemon start is only logged (`daemon: lua load failed`); the daemon keeps serving, and `rex reload` reports the error. An unreachable summarizer is already shown in the board header (`SummarizerHealth`).

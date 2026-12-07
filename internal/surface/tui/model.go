@@ -235,6 +235,11 @@ type Model struct {
 	BackendUnavailable       bool
 	BackendUnavailableReason string
 
+	// StartupWarnings are the daemon's board-visible warnings (an init.lua
+	// that failed to load), from the Snapshot and StartupWarnings events.
+	// The header shows each; an empty list clears them.
+	StartupWarnings []string
+
 	// DaemonTools is the daemon's tool list (installed, merged models) from
 	// the Snapshot and ToolsChanged; toolsKnown says it was sent at all (not
 	// from a daemon that predates it: then every tool counts as installed).
@@ -458,6 +463,7 @@ func (m Model) applyEvent(env protocol.Envelope) Model {
 			m = adoptSessionsSeen(m, snap.Sessions)
 			m.Overview = snap.Overview
 			m.Usage = snap.Usage
+			m.StartupWarnings = snap.StartupWarnings
 			m = adoptSnapshotTools(m, snap.Tools)
 			m = adoptWorkspaceTagging(m, &snap)
 			m = adoptLoops(m, &snap)
@@ -494,6 +500,12 @@ func (m Model) applyEvent(env protocol.Envelope) Model {
 			// A rejected spawn will never produce SessionAdded.
 			m.PendingSelectSlug = ""
 			m.PendingSpawn = pendingSpawn{}
+		}
+	case protocol.EventStartupWarnings:
+		var w protocol.StartupWarnings
+		if err := json.Unmarshal(env.Data, &w); err == nil {
+			m.StartupWarnings = w.Warnings
+			slog.Info("tui: startup_warnings", "count", len(w.Warnings))
 		}
 	case protocol.EventSummarizerHealth:
 		var h protocol.SummarizerHealth
