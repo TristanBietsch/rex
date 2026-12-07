@@ -89,6 +89,7 @@ func RunNew(args []string) error {
 	if err != nil {
 		return err
 	}
+	core.Out().WarnDeprecatedFlags(fs)
 	skillNames := f.skills
 	if *wait <= 0 {
 		return core.NewExitError(core.ExitInvalidArgs, fmt.Sprintf("new: -wait %s: must be positive", *wait))

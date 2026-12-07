@@ -308,7 +308,7 @@ List sessions.
 rex ls [-socket path] [-state dir] [-tool id] [-model id] [-show-archived] [-short] [-wide] [-o FORMAT] [--agent] [-json]
 ```
 
-`-show-archived` and `-short` are deprecated: they are accepted but have no effect.
+`-show-archived` and `-short` are deprecated: they are accepted, have no effect and warn on stderr.
 
 `-wide` adds `STARTED` and `ENDED` columns before `NAME` (local `2006-01-02 15:04`, `-` when unset; a finished session from an older daemon shows its last event as the end). In `txt` that keeps `NAME` last; in `text` they are dropped below 100 columns; `agent` lines get `started=` and `ended=` (RFC 3339 UTC, `""` when unset) before `name`. `-o json` already carries `started_at` and `ended_at`. With the `resume` feature on, `-wide` also adds a `RESUME ID` column (the full id, `-` when unknown; `text` drops it below 140 columns; agent key `resume_id`). The `timestamps` feature (Settings → Features) switches the columns off.
 
@@ -342,7 +342,7 @@ Without `-slug` the slug is derived from the prompt (`session` if none) and suff
 
 `-wait` (default `5s`) is how long to wait for the daemon to confirm the spawn. If it does not, `rex new` exits 1 with `daemon did not confirm the spawn within 5s; check \`rex ls\``: the session may still appear.
 
-`-no-attach` is deprecated: it is accepted but has no effect.
+`-no-attach` is deprecated: it is accepted, has no effect and warns on stderr.
 
 ---
 
@@ -871,4 +871,4 @@ See [paths.md](paths.md).
 
 ## BUGS
 
-`rex ls -short`, `rex ls -show-archived` and `rex new -no-attach` are deprecated no-ops.
+None known.

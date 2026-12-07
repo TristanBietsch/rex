@@ -666,4 +666,4 @@ When the daemon hot-restarts, boards reconnect by themselves and an open attach 
 
 ## BUGS
 
-Help text in `rex --help` may mention selector forms the TUI does not implement. TUI local resolution accepts session id, `slug`, or `short_id` only; a duplicate slug is reported as ambiguous.
+None known.

@@ -37,6 +37,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **TUI selectors match the CLI's.** `:rm`, `:done`, `:undo`, `:rename` and
+  the other commands that take a session now resolve it with the CLI's own
+  resolver: full id, slug, short id (4+ hex, any case) or id prefix. A slug
+  that is also another session's id prefix is reported as ambiguous, as
+  `rex rm` does.
+- `rex ls -short`, `rex ls -show-archived` and `rex new -no-attach` still do
+  nothing, but now say so on stderr (`rex: -short is deprecated and has no
+  effect`). They stay accepted and out of help.
 - **Wide characters (CJK, emoji) take two columns in the attach window and
   the task box.** Text after one used to shift a column left (`😀 x` showed
   as `😀x`) and the cursor sat a column off. The screen a reattached client

@@ -333,14 +333,14 @@ func TestSpinner_RearmsWhenSessionStartsWorking(t *testing.T) {
 func TestCommand_NameDoneComplete(t *testing.T) {
 	fn := &fakeNamer{}
 	fr := &fakeRetirer{}
-	m := boardModel(protocol.SessionSummary{ID: "a", ShortID: "aa", Slug: "s", State: protocol.StateDone})
+	m := boardModel(protocol.SessionSummary{ID: "a", ShortID: "aaaa", Slug: "s", State: protocol.StateDone})
 	m.namer, m.retirer = fn, fr
 
 	_, cmd := executeCommand(m, "name  my  task ")
 	runCmd(cmd)
 	require.Equal(t, []string{"a=my  task"}, fn.calls, "daemon normalizes; TUI sends trimmed text")
 
-	_, cmd = executeCommand(m, "done aa")
+	_, cmd = executeCommand(m, "done aaaa")
 	runCmd(cmd)
 	require.Equal(t, []string{"a"}, fr.retired)
 
