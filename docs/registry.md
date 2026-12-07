@@ -247,7 +247,7 @@ Shipped ids include: `echo` (test), `claude`, `codex`, `antigravity`, `qwen`, `c
 - `qwen` asks before it applies a change; `skip_permissions` adds `--dangerously-skip-permissions`.
 - rex never answers the folder-trust dialog of `grok` or `cursor` and never passes `--trust` (it is saved globally by those agents). A new folder shows "needs you" until you press the key once. `auto_trust_dirs` does not apply to them. `qwen` has a session-only switch (`trust_args`), so it is the only one of the three that `auto_trust_dirs` covers.
 
-`antigravity` runs the Antigravity CLI (`agy`), Google's successor to Gemini CLI, which was retired on 2026-06-18. `gemini` stays built in but hidden (`enabled_by_default: false`), so an existing install, a partial `gemini` overlay in `tools.yaml`, or a saved `default_spawn_tool: gemini` keeps working. The Gemini model's effort picks its slug (`--model=gemini-3.8-flash-<effort>`); the other models take `--effort`. Model slugs come from `agy models` and depend on your account.
+`antigravity` runs the Antigravity CLI (`agy`), Google's successor to Gemini CLI, which was retired on 2026-06-18. `gemini` stays built in but hidden (`enabled_by_default: false`), so an existing install, a partial `gemini` overlay in `tools.yaml`, or a saved `default_spawn_tool: gemini` keeps working. The built-in list holds Gemini 4 Hydrogen, whose effort picks its slug (`--model=gemini-4-hydrogen-<effort>`). Model slugs come from `agy models` and depend on your account.
 
 ### Agent icons
 

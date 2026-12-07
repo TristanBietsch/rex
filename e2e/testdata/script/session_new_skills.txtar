@@ -36,7 +36,7 @@ stderr 'duplicate skill'
 # cannot load skills (Antigravity has no per-session plugin flag).
 exitcode 5 rex new x --tool echo --model short --slug sk2 -skill nope
 stderr 'spawn failed: skills: skill "nope" not found in the library'
-exitcode 5 rex new x --tool antigravity --model gemini-3.8-flash --slug sk3 -skill review
+exitcode 5 rex new x --tool antigravity --model gemini-4-hydrogen --slug sk3 -skill review
 stderr 'spawn failed: tool antigravity cannot load skills per session'
 
 # With the feature off: -skill and rex skills exit 5 with the Features

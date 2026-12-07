@@ -254,13 +254,13 @@ func TestModelStep_FilterMatchesName(t *testing.T) {
 	m := naModelOpen(t, naModel(t))
 	m = naPickTool(t, m, "claude")
 	m, _ = naKey(m, key("/"))
-	m = naType(m, "opus 4")
+	m = naType(m, "opus 5")
 	got := m.NewAgent.filteredModels()
 	require.Len(t, got, 1)
 	require.Equal(t, "opus", got[0].ID)
 	// Control characters never reach the filter.
 	m, _ = naKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("\x1b[31m\n")})
-	require.Equal(t, "opus 4[31m", m.NewAgent.Filter)
+	require.Equal(t, "opus 5[31m", m.NewAgent.Filter)
 }
 
 func TestEffortStep_EffortBracketed(t *testing.T) {
