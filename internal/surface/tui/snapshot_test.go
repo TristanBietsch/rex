@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/tristanbietsch/rex/internal/catalog/registry"
 	"github.com/tristanbietsch/rex/internal/catalog/settings"
+	"github.com/tristanbietsch/rex/internal/testutil/golden"
 	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
@@ -167,4 +169,24 @@ func TestOrderedSessions_IncludesFailedAndCrashed(t *testing.T) {
 		ids = append(ids, s.ID)
 	}
 	require.ElementsMatch(t, []string{"w1", "f1", "c1", "d1"}, ids)
+}
+
+func TestHeaderShowsStartupWarning(t *testing.T) {
+	warn := "init.lua failed to load: /x/init.lua:2: boom"
+	m := Model{Store: settings.NewStore(), StartupWarnings: []string{warn}}
+	out := renderHeader(m, 120)
+	require.Contains(t, out, "! "+warn)
+	golden.Check(t, "testdata/header_startup_warning.txtar", golden.Section{Name: "header", Body: out + "\n"})
+
+	// The Snapshot sets it; a StartupWarnings event with none clears it
+	// (a later :reload fixed init.lua).
+	raw, err := json.Marshal(protocol.Snapshot{StartupWarnings: []string{"w1"}})
+	require.NoError(t, err)
+	m = m.applyEvent(protocol.Envelope{Type: protocol.EventSnapshot, Data: raw})
+	require.Equal(t, []string{"w1"}, m.StartupWarnings)
+	raw, err = json.Marshal(protocol.StartupWarnings{})
+	require.NoError(t, err)
+	m = m.applyEvent(protocol.Envelope{Type: protocol.EventStartupWarnings, Data: raw})
+	require.Empty(t, m.StartupWarnings)
+	require.NotContains(t, renderHeader(m, 120), "init.lua")
 }

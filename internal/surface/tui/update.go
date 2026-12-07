@@ -339,6 +339,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m = adoptSessionsSeen(m, msg.Snap.Sessions)
 		m.Overview = msg.Snap.Overview
 		m.Usage = msg.Snap.Usage
+		m.StartupWarnings = msg.Snap.StartupWarnings
 		m = adoptSnapshotTools(m, msg.Snap.Tools)
 		m = adoptWorkspaceTagging(m, msg.Snap)
 		m = adoptLoops(m, msg.Snap)
