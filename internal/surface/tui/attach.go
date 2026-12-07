@@ -60,6 +60,9 @@ type AttachState struct {
 	wheelNotches      int
 	wheelFlushPending bool
 	wheelSeq          int
+	// mouseHeld: a press reached the agent and its release has not, so the
+	// drag keeps reaching the agent when it leaves the agent's cells.
+	mouseHeld bool
 
 	// Local scrollback (see attach_scroll.go). ScrollOff > 0 is scroll mode:
 	// the view sits that many lines above live output. scrollNew counts lines

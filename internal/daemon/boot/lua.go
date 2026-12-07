@@ -17,18 +17,20 @@ import (
 )
 
 // startLua is StartLuaHost's start after the config path and callbacks are known.
-func startLua(cfgPath string, store *state.Store, opts lua.Options) (*lua.Runtime, func()) {
+// loadErr is the init.lua load failure (the runtime still runs, for reloads).
+func startLua(cfgPath string, store *state.Store, opts lua.Options) (rt *lua.Runtime, stop func(), loadErr error) {
 	rt, err := lua.New(opts)
 	if err != nil {
 		slog.Error("daemon: lua init failed", "err", err)
-		return nil, nil
+		return nil, nil, fmt.Errorf("init.lua: %w", err)
 	}
 
 	if err := rt.LoadFile(cfgPath); err != nil {
 		slog.Error("daemon: lua load failed; runtime still active for future reloads", "path", cfgPath, "err", err)
+		loadErr = luaFileError(err)
 	}
 
-	return rt, subscribeLua(rt, store)
+	return rt, subscribeLua(rt, store), loadErr
 }
 
 // subscribeLua feeds store events to rt through a dispatcher; the returned
@@ -93,6 +95,7 @@ type LuaHost struct {
 	mu    sync.Mutex
 	path  string
 	store *state.Store
+	srv   *server.Server // shows load failures on the board; nil in tests
 	opts  lua.Options
 	rt    *lua.Runtime
 	stop  func()
@@ -103,7 +106,7 @@ type LuaHost struct {
 // StartLuaHost is StartLuaRuntime behind a LuaHost. It never fails: with no
 // path the host holds nothing and Reload does nothing.
 func StartLuaHost(srv *server.Server, store *state.Store, st *settings.Store) *LuaHost {
-	h := &LuaHost{path: luaConfigPathFrom(st), store: store, opts: lua.Options{
+	h := &LuaHost{path: luaConfigPathFrom(st), store: store, srv: srv, opts: lua.Options{
 		Sender: func(sessionID, text string) error {
 			return srv.SendRaw(sessionID, []byte(text), lua.DefaultSendTimeout)
 		},
@@ -113,8 +116,23 @@ func StartLuaHost(srv *server.Server, store *state.Store, st *settings.Store) *L
 		slog.Info("daemon: lua disabled (no config path)")
 		return h
 	}
-	h.rt, h.stop = startLua(h.path, store, h.opts)
+	var loadErr error
+	h.rt, h.stop, loadErr = startLua(h.path, store, h.opts)
+	h.warn(loadErr)
 	return h
+}
+
+// warn puts a failed init.lua load on the board (Snapshot.startup_warnings
+// and the StartupWarnings event); nil clears it.
+func (h *LuaHost) warn(err error) {
+	if h.srv == nil {
+		return
+	}
+	if err == nil {
+		h.srv.SetStartupWarnings(nil)
+		return
+	}
+	h.srv.SetStartupWarnings([]string{"init.lua failed to load: " + err.Error()})
 }
 
 // Path is init.lua's path, "" when Lua is off.
@@ -133,7 +151,9 @@ func (h *LuaHost) Reload() error {
 	}
 	if err := rt.LoadFile(h.path); err != nil {
 		rt.Close()
-		return luaFileError(err)
+		err = luaFileError(err)
+		h.warn(err)
+		return err
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -152,6 +172,7 @@ func (h *LuaHost) Reload() error {
 	h.rt = rt
 	h.stop = subscribeLua(rt, h.store)
 	slog.Info("daemon: init.lua reloaded", "path", h.path)
+	h.warn(nil)
 	return nil
 }
 

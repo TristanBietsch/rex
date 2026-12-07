@@ -210,7 +210,8 @@ type Delete struct {
 	SessionID string `json:"session_id"`
 }
 
-// FocusFilter is a cosmetic intent stored per-client.
+// FocusFilter is accepted for compatibility and ignored: the daemon keeps no
+// filter state. Board filtering is client-side (the TUI).
 type FocusFilter struct {
 	ToolID string `json:"tool_id"` // "all" or a tool id
 }

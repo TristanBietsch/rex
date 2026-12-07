@@ -297,6 +297,12 @@ type Server struct {
 	overview     *protocol.Overview
 	overviewSubs state.Subs[func(protocol.Overview)]
 
+	// startupWarn is the board-visible warnings list (memory only), with a
+	// global fan-out like SummarizerHealth. startupWarnMu guards all three.
+	startupWarnMu   sync.RWMutex
+	startupWarn     []string
+	startupWarnSubs state.Subs[func(protocol.StartupWarnings)]
+
 	// toolsSubs is the global fan-out for ToolsChanged.
 	toolsSubsMu sync.RWMutex
 	toolsSubs   state.Subs[func(protocol.ToolsChanged)]
@@ -832,6 +838,42 @@ func (s *Server) BroadcastSummarizerHealth(available bool, reason string) {
 	defer s.summarizerHealthMu.RUnlock()
 	slog.Debug("server: broadcast SummarizerHealth", "available", available, "reason", reason, "subscribers", s.summarizerHealthSubs.Len())
 	s.summarizerHealthSubs.Each(func(fn func(protocol.SummarizerHealth)) { fn(payload) })
+}
+
+// SetStartupWarnings replaces the board-visible warnings and sends the new
+// list to every client that has said Hello; nil or empty clears it. An
+// unchanged list sends nothing.
+func (s *Server) SetStartupWarnings(w []string) {
+	s.startupWarnMu.Lock()
+	defer s.startupWarnMu.Unlock()
+	if slices.Equal(s.startupWarn, w) {
+		return
+	}
+	s.startupWarn = slices.Clone(w)
+	slog.Info("server: startup warnings changed", "count", len(w))
+	msg := protocol.StartupWarnings{Warnings: slices.Clone(w)}
+	s.startupWarnSubs.Each(func(fn func(protocol.StartupWarnings)) { fn(msg) })
+}
+
+// StartupWarnings returns the current warnings (a copy).
+func (s *Server) StartupWarnings() []string {
+	s.startupWarnMu.RLock()
+	defer s.startupWarnMu.RUnlock()
+	return slices.Clone(s.startupWarn)
+}
+
+// SubscribeStartupWarnings registers a global callback for warning changes
+// and returns its cancel func. fn follows the SubscribeOverview contract: no
+// blocking, no I/O, no (un)subscribing from inside it.
+func (s *Server) SubscribeStartupWarnings(fn func(protocol.StartupWarnings)) func() {
+	s.startupWarnMu.Lock()
+	defer s.startupWarnMu.Unlock()
+	id := s.startupWarnSubs.Add(fn)
+	return func() {
+		s.startupWarnMu.Lock()
+		defer s.startupWarnMu.Unlock()
+		s.startupWarnSubs.Remove(id)
+	}
 }
 
 // SetOverview stores o as the current overview and sends it to every client

@@ -55,10 +55,24 @@ func updateAttachMouse(m Model, msg tea.MouseMsg) (Model, tea.Cmd) {
 	if a == nil || !mouseEnabled(m) {
 		return m, nil
 	}
+	held := a.mouseHeld
+	if msg.Action == tea.MouseActionRelease {
+		a.mouseHeld = false
+	}
 	ox, oy := attachInnerOrigin(m)
 	cx, cy := msg.X-ox, msg.Y-oy
 	if cx < 0 || cy < 0 || cx >= a.Cols || cy >= a.Rows {
-		return m, nil
+		// A drag the agent saw start still owes it motion and release
+		// (Claude Code copies its selection on release), clamped to the edge
+		// cell as a real terminal does at its window edge. frame.go's
+		// translateMouse clamps the same way for the frame.
+		if !held || (msg.Action != tea.MouseActionMotion && msg.Action != tea.MouseActionRelease) {
+			return m, nil
+		}
+		cx, cy = clampInt(cx, 0, a.Cols-1), clampInt(cy, 0, a.Rows-1)
+		if msg.Action == tea.MouseActionRelease {
+			slog.Debug("tui: attach drag released off the agent, clamped", "session", a.SessionID, "x", msg.X, "y", msg.Y, "cx", cx, "cy", cy)
+		}
 	}
 	a.Term.Lock()
 	mode := a.Term.Mode()
@@ -126,6 +140,9 @@ func updateAttachMouse(m Model, msg tea.MouseMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if seq := encodeMouse(msg, cx, cy, mode); len(seq) > 0 {
+		if msg.Action == tea.MouseActionPress {
+			a.mouseHeld = true
+		}
 		if err := a.Client.SendInput(a.SessionID, seq); err != nil {
 			m.Err = "attach: " + err.Error()
 		}

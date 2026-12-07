@@ -6,8 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A broken `init.lua` now shows in the TUI.** When it fails to load at
+  daemon start, a warning line with the file and line appears in the board
+  header instead of only in the daemon log. A later `:reload` that loads
+  it cleanly clears the line. Old clients ignore the new
+  `startup_warnings` snapshot field and `StartupWarnings` event.
+
 ### Changed
 
+- **Docs match the daemon on `:reload` and `FocusFilter`.** `:reload` already
+  reloads `init.lua` (a failing file keeps the previous handlers); the
+  slash, protocol and daemon docs said otherwise. `FocusFilter` is documented
+  as accepted and ignored: board filtering is client-side.
 - **The built-in model lists name the newest models.** Claude Code offers
   Opus 5.5, Fable 5.2 (new), Sonnet 5.5 and Haiku 5.5. Codex offers the
   eight models its own picker shows, gpt-6.2-sol first. Antigravity
@@ -53,6 +65,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   prompt size. See [docs/tui.md](docs/tui.md#new-agent-page).
 
 ### Fixed
+
+- **TUI selectors match the CLI's.** `:rm`, `:done`, `:undo`, `:rename` and
+  the other commands that take a session now resolve it with the CLI's own
+  resolver: full id, slug, short id (4+ hex, any case) or id prefix. A slug
+  that is also another session's id prefix is reported as ambiguous, as
+  `rex rm` does.
+- `rex ls -short`, `rex ls -show-archived` and `rex new -no-attach` still do
+  nothing, but now say so on stderr (`rex: -short is deprecated and has no
+  effect`). They stay accepted and out of help.
+- **Selecting text in Claude Code from the attach window copies it.** Claude
+  Code's fullscreen view selects text itself and copies it when you let go of
+  the mouse. A drag that ended on the popup's padding, border or footer lost
+  its release, so nothing was copied and Claude was left mid-selection. A
+  drag that starts on the agent now keeps reaching it, held at the nearest
+  edge cell, until you let go. The docs now name `Fn` (not Option) as
+  Terminal.app's key for its own selection.
 
 - **Wide characters (CJK, emoji) take two columns in the attach window and
   the task box.** Text after one used to shift a column left (`😀 x` showed

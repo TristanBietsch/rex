@@ -65,7 +65,7 @@ func TestStartLua_RunawayHandlerDoesNotBlockStore(t *testing.T) {
 	path := writeInitLua(t, `
 rex.on("session_added", function(s) rex.send(s.id, "spinning"); while true do end end)
 `)
-	rt, stop := startLua(path, store, testOptions(store, out))
+	rt, stop, _ := startLua(path, store, testOptions(store, out))
 	require.NotNil(t, rt)
 
 	within(t, 500*time.Millisecond, "store.Add", func() {
@@ -88,7 +88,7 @@ func TestStartLua_RunawayTopLevelTimesOut(t *testing.T) {
 		stop func()
 	)
 	within(t, 2*time.Second, "startLua", func() {
-		rt, stop = startLua(path, store, testOptions(store, make(chan sent, 1)))
+		rt, stop, _ = startLua(path, store, testOptions(store, make(chan sent, 1)))
 	})
 	require.NotNil(t, rt, "a failed load keeps the runtime for later reloads")
 	stop()
@@ -104,7 +104,7 @@ rex.on("session_added", function(s) rex.send(s.id, "added") end)
 rex.on("session_updated", function(s) if s.state == "done" then rex.send(s.id, "done") end end)
 rex.on("session_removed", function(s) rex.send(s.session_id, "removed") end)
 `)
-	rt, stop := startLua(path, store, testOptions(store, out))
+	rt, stop, _ := startLua(path, store, testOptions(store, out))
 	t.Cleanup(func() { stop(); rt.Close() })
 
 	require.NoError(t, store.Add(newSession("s1")))

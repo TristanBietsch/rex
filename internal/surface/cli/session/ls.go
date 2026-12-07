@@ -26,6 +26,7 @@ func RunLs(args []string) error {
 	if _, err := out.Parse(fs, args); err != nil {
 		return err
 	}
+	core.Out().WarnDeprecatedFlags(fs)
 	_ = showArchived
 	_ = short
 

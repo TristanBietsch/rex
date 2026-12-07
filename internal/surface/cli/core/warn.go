@@ -1,6 +1,10 @@
 package core
 
-import "fmt"
+import (
+	"flag"
+	"fmt"
+	"strings"
+)
 
 // Warn writes one warning line to stderr; stdout stays the result only. The
 // format follows the Printer: `rex: msg` in txt and md, a styled ! line in
@@ -33,4 +37,14 @@ func (p *Printer) Progress(msg string) {
 		return
 	}
 	_, _ = fmt.Fprintln(p.Err, p.ErrStyles.Dim.Render(p.Glyphs.Info+" "+flat(msg)))
+}
+
+// WarnDeprecatedFlags warns once per flag the user set whose usage starts
+// with "(deprecated": they still parse, do nothing, and stay out of help.
+func (p *Printer) WarnDeprecatedFlags(fs *flag.FlagSet) {
+	fs.Visit(func(f *flag.Flag) {
+		if strings.HasPrefix(f.Usage, "(deprecated") {
+			p.Warn("-" + f.Name + " is deprecated and has no effect")
+		}
+	})
 }

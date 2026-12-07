@@ -129,7 +129,3 @@ rex reload            # Reload request over the socket: every layer, with a repo
 - [registry.md](registry.md)
 - [paths.md](paths.md)
 - [cli.md](cli.md) — `rex daemon`
-
-## BUGS
-
-Summarizer and Lua load failures at startup are logged; the daemon still serves sessions unless registry load fails entirely.
