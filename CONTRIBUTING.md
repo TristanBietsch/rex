@@ -5,8 +5,8 @@ Docs start at [docs/index.md](docs/index.md).
 ## Prerequisites
 
 - Go 1.26.11 or newer (`go.mod` pins the minimum).
-- Linux: ALSA headers for the TUI's sound support (oto links ALSA via cgo).
-  On Debian or Ubuntu, `sudo apt-get install libasound2-dev`.
+- Linux: nothing extra to build. The TUI loads `libasound.so.2` at runtime
+  for sound, so install `libasound2` (or `libasound2t64`) only to hear it.
 - `make` and a POSIX shell. Lint and vulnerability tools run through
   `go run` at pinned versions, so there is nothing else to install.
 

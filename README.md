@@ -47,7 +47,8 @@ The installer downloads the latest
 [release](https://github.com/TristanBietsch/rex/releases) for your OS and
 arch, checks it against `SHA256SUMS`, and installs `rex` and `rex-daemon`
 into `~/.local/bin` (`PREFIX=/some/dir` for another place). No sudo. It never
-edits your shell profile. On Linux, sound needs ALSA (`libasound2`).
+edits your shell profile. On Linux, `rex` runs without ALSA; for sound,
+install `libasound2` (`libasound2t64` on Debian 13 and Ubuntu 24.04+).
 
 `rex onboard` is a five-step tour for a new user: it checks the install,
 lists the coding agents on your `PATH` (with an install hint for each

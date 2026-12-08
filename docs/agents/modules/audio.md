@@ -1,7 +1,7 @@
 # audio
 
 **Path:** `internal/features/audio`
-**Depends on:** (none) | external: `github.com/ebitengine/oto/v3`, standard library
+**Depends on:** (none) | external: `github.com/ebitengine/oto/v3` (macOS, Windows), `github.com/ebitengine/purego` (Linux), standard library
 **Depended on by:** `internal/surface/tui`
 **Entry points:** `New`, `(*Player).Play`, event/soundset constants
 
@@ -25,6 +25,7 @@ Soundsets: `SoundsetFactorio`, `SoundsetEvangelion`, `SoundsetBell`, `SoundsetCh
 ## Internal structure
 
 - `audio.go` — `Player`; `device` seam (`otoDevice` in production, a fake in tests via `newPlayer`); playback goroutine.
+- `device_oto.go` (not Linux): `otoDevice`. `device_linux.go`: `alsaDevice` loads `libasound.so.2` at runtime and mixes the playing samples into one ALSA stream. Without libasound, `New` returns a muted player, so Linux `rex` starts without ALSA.
 - `synth.go` — tone generation, plus `whoosh` (band-passed noise with a gliding center, fixed seed); every set's `EventCreate` opens with one, after Fantastical's event-added swoosh.
 - `factorio.go`, `evangelion.go`, `bell.go`, `chiptune.go` — event→burst catalogs.
 - `audio_test.go`
