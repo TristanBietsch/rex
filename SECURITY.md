@@ -287,10 +287,12 @@ filesystem permissions.
   folder, never its parent. Every CLI path that changes a trust setting
   (`skip_permissions`, `auto_trust_dirs`) works only at a terminal: adding
   with `rex trust`, `rex config set` and `reset`, and `rex setup
-  -auto-trust` (agent mode, `-o` and pipes exit 6, `needs_terminal`), and
-  so does a session trust with `rex new -trust`. This
-  is a speed bump for agents, not a boundary, since anything running as you
-  can edit `config.yaml` or `config.lua` directly. For sessions there,
+  -auto-trust` (agent mode, `-o`, pipes and an agent's environment such as
+  `CLAUDECODE` exit 6, `needs_terminal`), and so does a session trust with
+  `rex new -trust`. This is a speed bump for agents, not a sandbox: a pty
+  wrapper such as `script` with the agent's variables cleared gets past it,
+  and anything running as you can edit `config.yaml` or `config.lua`
+  directly. For sessions there,
   rex starts the agent with the folder trusted (Antigravity, for that
   session only) or answers its "trust this folder" dialog (Claude Code),
   so the repository's own agent settings apply without that prompt. The

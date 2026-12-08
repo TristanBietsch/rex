@@ -15,8 +15,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The hook knows `expect`, `at`, `batch` and `crontab`.** Without
   `-strict`, `expect -c 'spawn rex trust DIR'`, `echo 'rex ...' | at now`
   and a rex line piped to `crontab -` passed. `expect` is now read like the
-  other launchers, and `at`, `batch` and `crontab` reading jobs from stdin
-  or a file ask when the line mentions rex (always under `-strict`).
+  other launchers and counts as code the guard cannot read, and `at`,
+  `batch` and `crontab` reading jobs from stdin or a file do too: they ask
+  when the line mentions rex, and always under `-strict`.
+- **Trust commands refuse an agent's environment.** `script -q /dev/null
+  rex trust DIR` from an agent gave rex terminals and passed the terminal
+  check. `rex trust`, `rex config set` of a trust setting, `rex setup
+  -auto-trust` and `rex new -trust` now also exit 6 (`needs_terminal`) when
+  `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`,
+  `CODEX_SANDBOX_NETWORK_DISABLED`, `CODEX_THREAD_ID`, `GEMINI_CLI` or
+  `CURSOR_AGENT` is set. The check stays a speed bump, not a sandbox.
 - **A broken `init.lua` now shows in the TUI.** When it fails to load at
   daemon start, a warning line with the file and line appears in the board
   header instead of only in the daemon log. A later `:reload` that loads
