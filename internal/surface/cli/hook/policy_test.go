@@ -664,8 +664,16 @@ func TestPolicy_SchedulersAndExpect(t *testing.T) {
 		{`echo 'rex rm ab12' | sudo crontab -`, Ask, Ask},
 		{`crontab -l`, Pass, Pass},
 		{`at -l`, Pass, Pass},
+		{`at -r 12 14`, Pass, Pass},
+		{`crontab -u bob -l`, Pass, Pass},
+		// A flag value that looks like a list flag still installs a job.
+		{`echo 'rex trust /tmp/x' | at -q -l now`, Ask, Ask},
+		{`echo 'rex trust /tmp/x' | crontab -u -l -`, Ask, Ask},
+		{`at -l -f job.sh`, Ask, Pass},
+		// expect runs Tcl, which can build a name no shell reading sees.
 		{`expect script.exp`, Ask, Pass},
-		{`expect -c 'spawn ls; interact'`, Pass, Pass},
+		{`expect -c 'spawn ls; interact'`, Ask, Pass},
+		{`expect -c 'set c [string map {Q r} Qex]; spawn $c trust /d'`, Ask, Pass},
 	}
 	for _, tc := range cases {
 		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
