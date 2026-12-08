@@ -32,7 +32,7 @@ build-all:
 	go build -ldflags '$(VERSION_LDFLAGS)' -o rex ./cmd/rex
 
 # dist builds the release archives and SHA256SUMS into dist/ for the
-# targets this host can build (see tools/release/build.sh).
+# release targets (see tools/release/build.sh).
 # Example: make dist VERSION=v2.0.0
 dist:
 	tools/release/build.sh $(VERSION)

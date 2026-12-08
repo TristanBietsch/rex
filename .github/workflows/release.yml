@@ -6,8 +6,8 @@ name: release
 # windows/amd64, writes SHA256SUMS, and creates the release with notes from
 # docs/releases/<tag>.md (or the CHANGELOG section for the version).
 #
-# Linux rex links ALSA through cgo (oto), so each linux arch builds on its
-# own runner. ubuntu-22.04 keeps the glibc floor low (2.35).
+# Linux rex loads ALSA at runtime and builds with CGO_ENABLED=0, so the
+# runner split below is not required. ubuntu-22.04 keeps the glibc floor low.
 
 on:
   push:

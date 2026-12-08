@@ -1,4 +1,6 @@
-// Package audio synthesizes event sounds and plays them via oto.
+// Package audio synthesizes event sounds and plays them via oto on macOS and
+// Windows, and via libasound loaded at runtime on Linux (device_linux.go), so
+// a Linux host without ALSA still runs rex, muted.
 //
 // Catalogs (soundsets) live in sibling files (factorio.go, bell.go, …) and
 // expose a map[event][]burst. The Player bakes the active catalog to PCM at
@@ -9,12 +11,8 @@
 package audio
 
 import (
-	"bytes"
 	"log/slog"
 	"sync"
-	"time"
-
-	"github.com/ebitengine/oto/v3"
 )
 
 // Event names.
@@ -79,7 +77,7 @@ type Player struct {
 	mu       sync.Mutex
 }
 
-// device plays one baked sample at a gain. The oto context implements it;
+// device plays one baked sample at a gain. The platform driver implements it;
 // tests use a fake.
 type device interface {
 	play(event string, pcm []byte, gain float64)
@@ -87,7 +85,7 @@ type device interface {
 
 // New initializes a Player. Returns a non-nil *Player even on init failure; it
 // just no-ops in degraded mode.
-func New(cfg Config) *Player { return newPlayer(cfg, openOto) }
+func New(cfg Config) *Player { return newPlayer(cfg, openOutput) }
 
 func newPlayer(cfg Config, open func() (device, error)) *Player {
 	if cfg.Soundset == "" {
@@ -120,39 +118,6 @@ func (p *Player) openDevice() {
 	}
 	p.dev = dev
 	slog.Info("audio: player ready", "soundset", p.cfg.Soundset, "volume", p.cfg.Volume, "boot_voice", p.cfg.BootVoice)
-}
-
-// openOto opens the process's one oto context.
-func openOto() (device, error) {
-	op := &oto.NewContextOptions{
-		SampleRate:   sampleRate,
-		ChannelCount: channels,
-		Format:       oto.FormatSignedInt16LE,
-	}
-	ctx, ready, err := oto.NewContext(op)
-	if err != nil {
-		return nil, err
-	}
-	<-ready
-	return otoDevice{ctx}, nil
-}
-
-// otoDevice plays samples on an oto context.
-type otoDevice struct{ ctx *oto.Context }
-
-// play is fire-and-forget: a goroutine keeps the oto player alive until the
-// sample ends.
-func (d otoDevice) play(event string, pcm []byte, gain float64) {
-	go func() {
-		pl := d.ctx.NewPlayer(bytes.NewReader(pcm))
-		pl.SetVolume(gain)
-		pl.Play()
-		// Keep the player alive until playback finishes; oto v3.4+ auto-cleans on GC.
-		for pl.IsPlaying() {
-			time.Sleep(10 * time.Millisecond)
-		}
-		slog.Debug("audio: playback finished", "event", event)
-	}()
 }
 
 // SetVolume adjusts playback volume (0.0–1.0).
