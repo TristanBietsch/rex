@@ -25,7 +25,7 @@ func ansiC(s string) string {
 	}
 	// digits reads up to max digits in base from s[from:] and returns
 	// their value and count.
-	digits := func(from, max, base int) (rune, int) {
+	digits := func(from, max int, base rune) (rune, int) {
 		var n rune
 		k := 0
 		for ; k < max && from+k < len(s); k++ {
@@ -33,7 +33,7 @@ func ansiC(s string) string {
 			if d < 0 || d >= base {
 				break
 			}
-			n = n*rune(base) + rune(d)
+			n = n*base + d
 		}
 		return n, k
 	}
@@ -65,7 +65,7 @@ func ansiC(s string) string {
 			b.WriteByte(c)
 		case '0', '1', '2', '3', '4', '5', '6', '7':
 			n, k := digits(i, 3, 8)
-			b.WriteByte(byte(n))
+			b.WriteByte(byte(n)) //nolint:gosec // bash keeps the low 8 bits (\777)
 			i += k - 1
 		case 'x', 'u', 'U':
 			width := map[byte]int{'x': 2, 'u': 4, 'U': 8}[c]
@@ -75,7 +75,7 @@ func ansiC(s string) string {
 				b.WriteByte('\\')
 				b.WriteByte(c)
 			case c == 'x':
-				b.WriteByte(byte(n))
+				b.WriteByte(byte(n)) //nolint:gosec // two hex digits fit a byte
 			default:
 				b.WriteRune(n)
 			}
@@ -100,14 +100,14 @@ func ansiC(s string) string {
 }
 
 // digitVal is a hex digit's value, or -1.
-func digitVal(c byte) int {
+func digitVal(c byte) rune {
 	switch {
 	case c >= '0' && c <= '9':
-		return int(c - '0')
+		return rune(c - '0')
 	case c >= 'a' && c <= 'f':
-		return int(c-'a') + 10
+		return rune(c-'a') + 10
 	case c >= 'A' && c <= 'F':
-		return int(c-'A') + 10
+		return rune(c-'A') + 10
 	}
 	return -1
 }
