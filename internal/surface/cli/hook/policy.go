@@ -289,7 +289,7 @@ func rawText(w *syntax.Word) string {
 			case *syntax.Lit:
 				b.WriteString(p.Value)
 			case *syntax.SglQuoted:
-				b.WriteString(p.Value)
+				b.WriteString(sglText(p))
 			case *syntax.DblQuoted:
 				parts(p.Parts)
 			}
@@ -654,7 +654,7 @@ func wordText(w *syntax.Word) string {
 			case *syntax.Lit:
 				b.WriteString(unescape(p.Value, quoted))
 			case *syntax.SglQuoted:
-				b.WriteString(p.Value)
+				b.WriteString(sglText(p))
 			case *syntax.DblQuoted:
 				parts(p.Parts, true)
 			default:

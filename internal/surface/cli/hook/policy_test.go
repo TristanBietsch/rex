@@ -587,3 +587,57 @@ func TestPolicy_StrictBackstop(t *testing.T) {
 		}
 	}
 }
+
+// ANSI-C quoting ($'...') is decoded the way bash and zsh decode it, so
+// an escaped rex is still rex, with or without -strict.
+func TestPolicy_ANSICQuoting(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{`$'\x72ex' rm -all`, Ask, Ask},
+		{`$'r\145x' trust`, Deny, Deny},
+		{`$'rex' daemon stop`, Deny, Deny},
+		{`$'\x72ex' daemon stop`, Deny, Deny},
+		{`$'rex' daemon stop`, Deny, Deny},
+		{`$'\U00000072ex' daemon stop`, Deny, Deny},
+		{`$'\x72ex\0junk' daemon stop`, Deny, Deny}, // bash ends the word at NUL
+		{`$'\x72ex' send other "yes"`, Ask, Ask},
+		{`script -q /dev/null $'\x72ex' trust /dir`, Deny, Deny},
+		{`cat <<< $'\x72ex rm ab12'`, Ask, Pass},
+		{`echo $'a\tb'`, Pass, Pass},
+		{`$'\x72ex' ls`, Pass, Pass},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}
+
+func TestAnsiC(t *testing.T) {
+	for in, want := range map[string]string{
+		`rex`:            "rex",
+		`\x72ex`:         "rex",
+		`r\145x`:         "rex",
+		`r\U00000065x`:   "rex",
+		`a\tb\n`:         "a\tb\n",
+		`\\\'\"\?`:       `\'"?`,
+		`\e\E\a\b\f\r\v`: "\x1b\x1b\a\b\f\r\v",
+		`\cA\c[`:         "\x01\x1b",
+		`\q`:             `\q`,
+		`\x`:             `\x`,
+		`re\0x`:          "re",
+		`\x72\x657`:      "re7",
+	} {
+		if got := ansiC(in); got != want {
+			t.Errorf("ansiC(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
