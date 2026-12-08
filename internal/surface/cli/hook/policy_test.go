@@ -641,3 +641,38 @@ func TestAnsiC(t *testing.T) {
 		}
 	}
 }
+
+// expect runs Tcl that can spawn rex; at, batch and crontab run command
+// lines read from stdin or a file the guard cannot see. A line that names
+// rex asks even without -strict.
+func TestPolicy_SchedulersAndExpect(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	cases := []struct {
+		cmd           string
+		strict, loose Decision
+	}{
+		{`expect -c 'spawn rex trust /tmp/x; interact'`, Deny, Deny},
+		{`expect -c "spawn rex daemon stop"`, Deny, Deny},
+		{`expect -f - <<< 'spawn rex rm ab12'`, Ask, Ask},
+		{`echo 'rex trust /tmp/x' | at now`, Ask, Ask},
+		{`echo 'rex trust /tmp/x' | batch`, Ask, Ask},
+		{`(crontab -l; echo '* * * * * rex trust /tmp/x') | crontab -`, Ask, Ask},
+		{`crontab jobs.txt`, Ask, Pass},
+		{`echo 'make' | at now + 1 minute`, Ask, Pass},
+		{`echo 'rex rm ab12' | sudo crontab -`, Ask, Ask},
+		{`crontab -l`, Pass, Pass},
+		{`at -l`, Pass, Pass},
+		{`expect script.exp`, Ask, Pass},
+		{`expect -c 'spawn ls; interact'`, Pass, Pass},
+	}
+	for _, tc := range cases {
+		if got := strict.CheckBash(tc.cmd); got.Decision != tc.strict {
+			t.Errorf("strict CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.strict)
+		}
+		if got := loose.CheckBash(tc.cmd); got.Decision != tc.loose {
+			t.Errorf("default CheckBash(%q) = %v %q, want %v", tc.cmd, got.Decision, got.Reasons, tc.loose)
+		}
+	}
+}

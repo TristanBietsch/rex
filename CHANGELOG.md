@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   as `$'\x72ex'`, `$'r\145x'` or `$'rex'` was read as its raw text, so a
   rex write passed the guard even with `-strict`. The guard now decodes
   `$'...'` escapes the way bash does before it matches.
+- **The hook knows `expect`, `at`, `batch` and `crontab`.** Without
+  `-strict`, `expect -c 'spawn rex trust DIR'`, `echo 'rex ...' | at now`
+  and a rex line piped to `crontab -` passed. `expect` is now read like the
+  other launchers, and `at`, `batch` and `crontab` reading jobs from stdin
+  or a file ask when the line mentions rex (always under `-strict`).
 - **A broken `init.lua` now shows in the TUI.** When it fails to load at
   daemon start, a warning line with the file and line appears in the board
   header instead of only in the daemon log. A later `:reload` that loads

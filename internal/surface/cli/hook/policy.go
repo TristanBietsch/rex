@@ -108,7 +108,14 @@ var launchers = map[string]bool{
 	"ssh": true, "xargs": true, "find": true, "parallel": true, "su": true, "runuser": true,
 	"setsid": true, "ionice": true, "chrt": true, "taskset": true, "unshare": true, "chroot": true,
 	"systemd-run": true, "strace": true, "ltrace": true, "busybox": true, "tmux": true, "screen": true,
-	"firejail": true, "pkexec": true, "xvfb-run": true,
+	"firejail": true, "pkexec": true, "xvfb-run": true, "expect": true,
+}
+
+// jobReaders run command lines read from stdin or a file the guard cannot
+// see (echo 'rex ...' | at now), except with a flag that only lists,
+// shows or removes jobs.
+var jobReaders = map[string][]string{
+	"at": {"-l", "-r", "-d", "-c"}, "batch": {}, "crontab": {"-l", "-r"},
 }
 var appendsArgs = map[string]bool{"xargs": true, "find": true, "parallel": true, "watch": true, "ssh": true}
 
@@ -363,7 +370,15 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		}
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
+	case jobReaders[name] != nil:
+		if !slices.ContainsFunc(args, func(a string) bool { return slices.Contains(jobReaders[name], a) }) {
+			c.unreadable(name + " runs commands from stdin or a file the guard cannot read")
+		}
 	case launchers[name]:
+		// expect without -c runs a script file or stdin.
+		if name == "expect" && !slices.Contains(args, "-c") {
+			c.unreadable("expect runs a script the guard cannot read")
+		}
 		// Both readings count: the argv one below and, for a launcher that
 		// hands a shell one string, at least an ask when rex is in it.
 		if shellString(name, args) && mentionRex(args) {
@@ -539,7 +554,7 @@ func knownProgram(w string) bool {
 	}
 	b := filepath.Base(w)
 	return b == "rex" || b == "rex-daemon" || b == "pkill" || b == "killall" || b == "eval" ||
-		shells[b] || sourcing[b] || launchers[b]
+		shells[b] || sourcing[b] || launchers[b] || jobReaders[b] != nil
 }
 
 // rex decides one rex invocation; args excludes the program name.
@@ -729,11 +744,11 @@ func mentionRex(args []string) bool {
 }
 
 // shellString reports whether a launcher joins its arguments into one
-// string that a shell splits again (ssh, watch, script, parallel, su,
+// string that a shell or Tcl splits again (ssh, watch, script, parallel, su, expect,
 // env -S, flock -c), so no single argument shows what runs.
 func shellString(name string, args []string) bool {
 	switch name {
-	case "ssh", "watch", "script", "parallel", "su", "runuser":
+	case "ssh", "watch", "script", "parallel", "su", "runuser", "expect":
 		return true
 	case "env":
 		for _, a := range args {
