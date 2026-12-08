@@ -312,7 +312,6 @@ Paste one intent line; read one event line per response phase.
 
 - [daemon.md](daemon.md)
 - [paths.md](paths.md) — socket path
-- [agents/data/schemas.md](agents/data/schemas.md) — field-level mirror for agents
 
 ## BUGS
 

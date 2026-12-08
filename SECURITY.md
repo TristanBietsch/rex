@@ -253,8 +253,7 @@ filesystem permissions.
   is a manual step: `install.sh`, `install.ps1` and `rex update` do not run
   it. It trusts the same workflow, so it has the same limit. The release
   workflow builds only tags whose commit is on `master`. Signing by the
-  maintainer is planned in
-  [docs/plans/release-signing.md](docs/plans/release-signing.md). Reports of the
+  maintainer is planned. Reports of the
   updater writing outside the install folder, installing a file that does
   not match `SHA256SUMS`, following a downgrade without `-force`, or
   leaking the token are in scope.

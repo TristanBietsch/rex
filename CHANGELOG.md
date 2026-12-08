@@ -390,7 +390,7 @@ Details for every change follow the summary.
   (`tools/release/tag_on_master.sh`). `SECURITY.md` and `README.md` now say
   what a release check proves: the download matches what GitHub published,
   and nothing about who controls the account or the release workflow.
-  Signing is planned in `docs/plans/release-signing.md`.
+  Signing is planned.
 
 - **The daemon records which process drove a session.** It reads each
   connecting process's executable path (`/proc/<pid>/exe` on Linux; on macOS
