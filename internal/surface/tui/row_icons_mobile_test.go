@@ -101,7 +101,7 @@ func TestLegend_RowIcons(t *testing.T) {
 	base := []string{
 		"✦ finished since you last looked",
 		"? asks waiting on your answer",
-		"sh 42s waiting on a shell (web, sub)",
+		"$ 42s waiting on a shell (web, sub)",
 	}
 	m := helpModel(120, 60)
 	require.NoError(t, m.Store.Set("loops", false))
@@ -135,7 +135,7 @@ func TestLegend_RowIcons(t *testing.T) {
 
 	require.NoError(t, m.Store.Set("row_icons", false))
 	off := strings.Join(legendKeys(m), "\n")
-	for _, gone := range []string{"finished since you last looked", "asks", "review", "sh 42s", "loop turn", "spend so far"} {
+	for _, gone := range []string{"finished since you last looked", "asks", "review", "$ 42s", "loop turn", "spend so far"} {
 		require.NotContains(t, off, gone)
 	}
 }
