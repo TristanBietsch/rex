@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`rex send` to a session that just ended fails.** For a moment after a
+  session went done or failed, the daemon still queued input for it, so
+  `rex send` right after `rex wait -until done` could exit 0 with the bytes
+  lost. The session now stops taking input before its end state goes out.
 - **A broken `init.lua` now shows in the TUI.** When it fails to load at
   daemon start, a warning line with the file and line appears in the board
   header instead of only in the daemon log. A later `:reload` that loads

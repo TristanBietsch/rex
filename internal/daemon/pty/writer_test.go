@@ -225,6 +225,36 @@ func TestSupervisor_OSCQueryInTheGapIsAnsweredAfterTheUnit(t *testing.T) {
 	<-runDone
 }
 
+// The writer is gone before the exit state is published, so a client that
+// sees done and sends input is refused instead of having it queued to a
+// dead child (e2e session_io: `rex send` after `rex wait -until done`).
+func TestSupervisor_WriterGoneBeforeExitState(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	store := state.NewStore()
+	sess := &state.Session{ID: "wx1", ShortID: "wx1", ToolID: "echo", Slug: "wx",
+		State: protocol.StateQueued, StartedAt: time.Now().UTC()}
+	require.NoError(t, store.Add(sess))
+	var unregistered, atExit atomic.Bool
+	sawExit := make(chan struct{})
+	var once sync.Once
+	store.Subscribe(func(e state.Event) {
+		if e.NewState != nil && *e.NewState == protocol.StateDone {
+			atExit.Store(unregistered.Load())
+			once.Do(func() { close(sawExit) })
+		}
+	})
+	sup := New(SupervisorConfig{
+		StateDir: t.TempDir(), Store: store, Command: []string{"sh", "-c", "exit 0"},
+		RegisterWriter:   func(UnitWriter) {},
+		UnregisterWriter: func() { unregistered.Store(true) },
+	})
+	require.NoError(t, sup.Run(context.Background(), sess))
+	<-sawExit
+	require.True(t, atExit.Load(), "done was published while the writer still took input")
+}
+
 // A caller that gave up (its timeout passed) never has its unit written
 // later: not when it was still queued behind a stalled write, and not the
 // Enter of a unit whose gap outlived the caller.

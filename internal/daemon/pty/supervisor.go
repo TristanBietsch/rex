@@ -210,10 +210,19 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 	pw := newPTYWriter(f, writerDone, func(err error) {
 		slog.Debug("pty: write to child failed; writer exiting", "session", sess.ID, "err", err)
 	})
+	// dropWriter takes the writer back before a terminal state is published:
+	// input sent once a client sees done/failed must be refused, not queued
+	// to a dead child. Once only, so a later call cannot drop a resumed
+	// session's new writer.
+	dropWriter := func() {}
 	if s.cfg.RegisterWriter != nil {
 		s.cfg.RegisterWriter(unitWriter(pw))
 		if s.cfg.UnregisterWriter != nil {
-			defer s.cfg.UnregisterWriter()
+			dropWriter = sync.OnceFunc(func() {
+				s.cfg.UnregisterWriter()
+				slog.Debug("pty: writer unregistered", "session", sess.ID)
+			})
+			defer dropWriter()
 		}
 	}
 	slog.Info("pty: started", append([]any{"session", sess.ID, "pid", cmd.Process.Pid, "cols", cols, "rows", rows},
@@ -672,6 +681,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 				slog.Info("pty: session deleted; skipping failed transition", "session", sess.ID)
 				return ctx.Err()
 			}
+			dropWriter()
 			_ = s.cfg.Store.Transition(sess.ID, protocol.StateFailed)
 			return ctx.Err()
 		case <-s.cfg.CompleteCh:
@@ -684,6 +694,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 			captured := captureResumeID()
 			clearAgents()
 			clearReason()
+			dropWriter()
 			sess.SetExit(protocol.StateDone, nil)
 			if err := state.WriteMeta(s.cfg.StateDir, sess); err != nil {
 				return fmt.Errorf("write final meta: %w", err)
@@ -704,6 +715,7 @@ func (s *Supervisor) Run(ctx context.Context, sess *state.Session) error {
 			captured := captureResumeID()
 			// Update in-memory state first (under the session lock) so the
 			// persisted meta reflects the terminal state.
+			dropWriter()
 			sess.SetExit(final, exitCode)
 			clearAgents()
 			clearReason()
