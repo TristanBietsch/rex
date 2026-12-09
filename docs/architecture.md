@@ -57,8 +57,6 @@ flowchart LR
 | Optional summarizer | Descriptions must not block core kanban |
 | Silent audio fallback | Headless and SSH environments still run the board |
 
-Detail: [agents/DECISIONS.md](agents/DECISIONS.md).
-
 ## Invariants
 
 1. One JSON object per line on the socket; `v` must equal `1`.
@@ -86,4 +84,3 @@ Additive changes (new optional fields, new intents, new patch keys) do not bump 
 - [STRUCTURE.md](STRUCTURE.md) — repository layout
 - [protocol.md](protocol.md) — JSONL reference
 - [paths.md](paths.md) — files and environment
-- [agents/ARCHITECTURE.md](agents/ARCHITECTURE.md) — dependency graph for agents

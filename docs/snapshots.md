@@ -58,7 +58,7 @@ Every git call runs the `git` binary with an explicit environment: `GIT_DIR` the
 
 A capture is `git add -A` into the session's index and `git write-tree`: a tree id, no commits. Each capture is kept alive by a ref `refs/rex/<session>/<n>` in the shadow repository.
 
-The ledger line is `{"session_id", "turn", "phase", "tree", "at", "files_changed"}`. `phase` is `start`, `end`, `safety` or `pre-redo` for a capture, and `undo`, `redo` or `removed` for an operation. See [schemas](agents/data/schemas.md#turn-snapshot-ledger).
+The ledger line is `{"session_id", "turn", "phase", "tree", "at", "files_changed"}`. `phase` is `start`, `end`, `safety` or `pre-redo` for a capture, and `undo`, `redo` or `removed` for an operation.
 
 ## Retention
 

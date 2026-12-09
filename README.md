@@ -261,15 +261,13 @@ Every change: [CHANGELOG.md](CHANGELOG.md).
 | [CHANGELOG.md](CHANGELOG.md) | Every change, by release |
 | [SECURITY.md](SECURITY.md) | Threat model and reporting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-| [docs/agents/](docs/agents/README.md) | Guide for contributors and coding agents |
 
 Go source wins when a doc disagrees with behavior.
 
 ## Contributing
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). Coding agents start with
-[docs/agents/README.md](docs/agents/README.md). Build, test and release
-commands are in [docs/agents/WORKFLOWS.md](docs/agents/WORKFLOWS.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Build, test and release
+commands are in its Make targets table.
 
 ```sh
 make build        # ./rex and ./rex-daemon
