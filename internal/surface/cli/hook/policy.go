@@ -255,6 +255,14 @@ func (c *checker) source(src string, depth int) error {
 	var inner error
 	fed := map[*syntax.CallExpr]bool{}
 	syntax.Walk(f, func(n syntax.Node) bool {
+		if q, ok := n.(*syntax.SglQuoted); ok && q.Dollar && ctrlEscape(q.Value) {
+			d := Ask
+			if c.p.Strict {
+				d = Deny
+			}
+			c.v.add(d, `a $'...' word uses \c, which bash versions decode differently`)
+			return true
+		}
 		if st, ok := n.(*syntax.Stmt); ok {
 			c.redirects(st, fed)
 			return true
