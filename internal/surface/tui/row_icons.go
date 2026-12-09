@@ -247,7 +247,7 @@ func reasonText(m Model, s protocol.SessionSummary) (string, lipgloss.Style) {
 	}
 	if kind := waitingKindOf(m, s); kind != "" && isWaiting(s, m.now()) {
 		label := map[string]string{
-			protocol.WaitShell: "sh", protocol.WaitWeb: "web", protocol.WaitSubagent: "sub",
+			protocol.WaitShell: "$", protocol.WaitWeb: "web", protocol.WaitSubagent: "sub",
 		}[kind]
 		if label == "" {
 			label = kind

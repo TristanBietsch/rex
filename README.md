@@ -15,7 +15,7 @@ question or finishes, and lets you jump in with one key.
    ⚑  dark-mode                           ✦  ? asks           $0.31           4m
    ⚑  release-notes                                           $2.10          11m
   WAITING  2
-   ◷  invoice-rounding-tests                 sh 42s           $0.84  ▴ 12m   40s
+   ◷  invoice-rounding-tests                 $ 42s            $0.84  ▴ 12m   40s
   WORKING  3
  ▸ ⠋  payment-migration-v2                             ⋔ 3    $4.92  ▴ 45m    1m
    ⠋  docs-sweep                                                              7s
@@ -261,15 +261,13 @@ Every change: [CHANGELOG.md](CHANGELOG.md).
 | [CHANGELOG.md](CHANGELOG.md) | Every change, by release |
 | [SECURITY.md](SECURITY.md) | Threat model and reporting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-| [docs/agents/](docs/agents/README.md) | Guide for contributors and coding agents |
 
 Go source wins when a doc disagrees with behavior.
 
 ## Contributing
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). Coding agents start with
-[docs/agents/README.md](docs/agents/README.md). Build, test and release
-commands are in [docs/agents/WORKFLOWS.md](docs/agents/WORKFLOWS.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Build, test and release
+commands are in its Make targets table.
 
 ```sh
 make build        # ./rex and ./rex-daemon

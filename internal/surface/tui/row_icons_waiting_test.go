@@ -41,6 +41,6 @@ func TestRowIcons_WaitingSpinner(t *testing.T) {
 		require.Contains(t, keys, "⣉", "ascii %v: legend shows the still glyph", ascii)
 		require.NotContains(t, keys, waitingGlyph, "ascii %v", ascii)
 		require.Contains(t, keys, iconGlyph(m, "unseen"), "ascii %v: legend keeps the strip icons", ascii)
-		require.Contains(t, keys, "sh 42s", "ascii %v: legend keeps the why slot", ascii)
+		require.Contains(t, keys, "$ 42s", "ascii %v: legend keeps the why slot", ascii)
 	}
 }

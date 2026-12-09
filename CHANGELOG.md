@@ -12,6 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   session went done or failed, the daemon still queued input for it, so
   `rex send` right after `rex wait -until done` could exit 0 with the bytes
   lost. The session now stops taking input before its end state goes out.
+- **`rex hook pre-tool-use` reads ANSI-C quoting.** A command name written
+  as `$'\x72ex'`, `$'r\145x'` or `$'rex'` was read as its raw text, so a
+  rex write passed the guard even with `-strict`. The guard now decodes
+  `$'...'` escapes the way bash does before it matches.
+- **The hook knows `expect`, `at`, `batch` and `crontab`.** Without
+  `-strict`, `expect -c 'spawn rex trust DIR'`, `echo 'rex ...' | at now`
+  and a rex line piped to `crontab -` passed. `expect` is now read like the
+  other launchers and counts as code the guard cannot read, and `at`,
+  `batch` and `crontab` reading jobs from stdin or a file do too: they ask
+  when the line mentions rex, and always under `-strict`.
+- **Trust commands refuse an agent's environment.** `script -q /dev/null
+  rex trust DIR` from an agent gave rex terminals and passed the terminal
+  check. `rex trust`, `rex config set` of a trust setting, `rex setup
+  -auto-trust` and `rex new -trust` now also exit 6 (`needs_terminal`) when
+  `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`,
+  `CODEX_SANDBOX_NETWORK_DISABLED`, `CODEX_THREAD_ID`, `GEMINI_CLI` or
+  `CURSOR_AGENT` is set. The check stays a speed bump, not a sandbox.
 - **A broken `init.lua` now shows in the TUI.** When it fails to load at
   daemon start, a warning line with the file and line appears in the board
   header instead of only in the daemon log. A later `:reload` that loads
@@ -20,6 +37,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The board's shell wait label is `$ 42s`, not `sh 42s`.** Same slot, same
+  Cyber Yellow; only the label text changes.
 - **Docs match the daemon on `:reload` and `FocusFilter`.** `:reload` already
   reloads `init.lua` (a failing file keeps the previous handlers); the
   slash, protocol and daemon docs said otherwise. `FocusFilter` is documented
@@ -394,7 +413,7 @@ Details for every change follow the summary.
   (`tools/release/tag_on_master.sh`). `SECURITY.md` and `README.md` now say
   what a release check proves: the download matches what GitHub published,
   and nothing about who controls the account or the release workflow.
-  Signing is planned in `docs/plans/release-signing.md`.
+  Signing is planned.
 
 - **The daemon records which process drove a session.** It reads each
   connecting process's executable path (`/proc/<pid>/exe` on Linux; on macOS
