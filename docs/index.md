@@ -12,7 +12,7 @@ Go source wins when docs disagree with code.
 | Operator | [cli.md](cli.md), [tui.md](tui.md), [daemon.md](daemon.md), [howto/](howto/) |
 | Integrator | [protocol.md](protocol.md) |
 | Contributor | [STRUCTURE.md](STRUCTURE.md), [architecture.md](architecture.md) |
-| AI agent | [agents/](agents/) |
+| AI agent | [howto/agents.md](howto/agents.md) |
 
 ## Reference
 
@@ -53,7 +53,6 @@ Go source wins when docs disagree with code.
 |----------|---------|
 | [architecture.md](architecture.md) | Processes, flows, decisions, invariants |
 | [STRUCTURE.md](STRUCTURE.md) | Repository layout; where to add code |
-| [agents/](agents/) | Agent-oriented module map |
 
 ## Undocumented behavior
 

@@ -10,7 +10,7 @@
     ⚑  release-notes                                                                                  $2.10          11m
 
   WAITING  2                                                                                                            
-    ◷  invoice-rounding-tests                                              sh 42s                     $0.84  ▴ 12m   40s
+    ◷  invoice-rounding-tests                                              $ 42s                      $0.84  ▴ 12m   40s
     ◷  api-research                                                        sub 3m              ⋔ 2    $1.07           2m
 
   WORKING  3                                                                                                            

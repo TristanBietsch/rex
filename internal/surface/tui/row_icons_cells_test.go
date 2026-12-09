@@ -36,7 +36,7 @@ func TestReasonCell(t *testing.T) {
 	require.Equal(t, "? asks  ", plainCell(m, s, slotReason, 8))
 
 	w := protocol.SessionSummary{State: protocol.StateWorking, WaitingOn: "shell", WaitingSince: cellNow.Add(-42 * time.Second)}
-	require.Equal(t, "sh 42s  ", plainCell(m, w, slotReason, 8))
+	require.Equal(t, "$ 42s   ", plainCell(m, w, slotReason, 8))
 	w.WaitingOn = "web"
 	require.Equal(t, "web 42s ", plainCell(m, w, slotReason, 8))
 	w.WaitingOn = "subagent"
@@ -111,7 +111,7 @@ func TestRowIconLegend_ShAndSpendMatchBoard(t *testing.T) {
 		for _, r := range rowIconLegend(m) {
 			keys[ansi.Strip(r.Key)] = r.Key
 		}
-		require.Equal(t, styleCyber.Render("sh 42s"), keys["sh 42s"])
+		require.Equal(t, styleCyber.Render("$ 42s"), keys["$ 42s"])
 		require.Equal(t, styleCyber.Render("$0.42"), keys["$0.42"])
 	})
 }
@@ -120,9 +120,9 @@ func TestReasonStyle_ShellIsCyber(t *testing.T) {
 	m := cellModel(t, "waiting_section", true)
 	w := protocol.SessionSummary{State: protocol.StateWorking, WaitingOn: "shell", WaitingSince: cellNow.Add(-42 * time.Second)}
 	text, style := reasonText(m, w)
-	require.Equal(t, "sh 42s", text)
+	require.Equal(t, "$ 42s", text)
 	require.Equal(t, styleCyber, style)
-	require.NotEqual(t, styleWorking, style, "sh and sub no longer share a color")
+	require.NotEqual(t, styleWorking, style, "$ and sub no longer share a color")
 	for _, kind := range []string{"web", "subagent"} {
 		w.WaitingOn = kind
 		_, style = reasonText(m, w)

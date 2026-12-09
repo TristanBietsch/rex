@@ -22,8 +22,7 @@ rex/
 ├── testdata/               # repo-root fixtures (Go convention)
 ├── docs/
 │   ├── STRUCTURE.md        # this file
-│   ├── releases/           # GitHub release notes, one file per tag
-│   └── agents/             # agent-oriented module docs
+│   └── releases/           # GitHub release notes, one file per tag
 ├── tools/
 │   ├── coverage/           # coverage floors (make cover-check)
 │   └── release/            # build.sh: release archives + SHA256SUMS
@@ -100,7 +99,7 @@ Need to…                          → Put it in…
 ────────────────────────────────────────────────────────────
 Add a CLI subcommand                → surface/cli/{family}/  (+ register in cmd/rex/main.go)
 Add TUI key/view/wizard behavior    → surface/tui/
-Change wire message or intent       → wire/protocol/ (+ data/schemas in docs/agents/)
+Change wire message or intent       → wire/protocol/ (+ docs/protocol.md)
 Add daemon session handler          → daemon/server/
 Change PTY or transcript I/O        → daemon/pty/ or daemon/state/
 Add tool/agent to default install   → catalog/registry/builtin.yaml
@@ -164,7 +163,6 @@ Build: `make build` → `./rex`, `./rex-daemon` at repo root.
 | [docs/index.md](index.md) | Humans — documentation map |
 | [docs/STRUCTURE.md](STRUCTURE.md) | Humans + agents — layout contract (this file) |
 | [docs/cli.md](cli.md), [docs/tui.md](tui.md), … | Humans — reference and guides |
-| [docs/agents/](agents/) | Agents — module map; links to human reference |
 
 Go source wins on conflict. See [UNDOCUMENTED.md](UNDOCUMENTED.md) for known gaps.
 
