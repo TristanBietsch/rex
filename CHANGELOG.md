@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`rex rm` returns once the session is gone.** It used to exit 0 as soon
+  as the delete was sent, so a command run right after it could still see
+  the session, its slug and its display name. It now waits for the daemon
+  to confirm and exits non-zero if the delete fails.
 - **A broken `init.lua` now shows in the TUI.** When it fails to load at
   daemon start, a warning line with the file and line appears in the board
   header instead of only in the daemon log. A later `:reload` that loads
