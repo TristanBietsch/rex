@@ -108,8 +108,35 @@ var launchers = map[string]bool{
 	"ssh": true, "xargs": true, "find": true, "parallel": true, "su": true, "runuser": true,
 	"setsid": true, "ionice": true, "chrt": true, "taskset": true, "unshare": true, "chroot": true,
 	"systemd-run": true, "strace": true, "ltrace": true, "busybox": true, "tmux": true, "screen": true,
-	"firejail": true, "pkexec": true, "xvfb-run": true,
+	"firejail": true, "pkexec": true, "xvfb-run": true, "expect": true,
 }
+
+// jobReaders run command lines read from stdin or a file the guard cannot
+// see (echo 'rex ...' | at now), except in a form that only lists, shows
+// or removes jobs (see listsJobs).
+var jobReaders = map[string][]string{
+	"at": {"-l", "-r", "-d", "-c"}, "batch": {}, "crontab": {"-l", "-r"},
+}
+
+// listsJobs reports whether a job reader's arguments are exactly a list,
+// show or remove form: crontab [-u USER] -l|-r, or at -l|-r|-d|-c followed
+// only by job numbers. Anything else (another flag, a flag value that
+// looks like -l, a file) may install a job.
+func listsJobs(name string, args []string) bool {
+	if name == "crontab" && len(args) >= 2 && args[0] == "-u" {
+		args = args[2:]
+	}
+	if len(args) == 0 || !slices.Contains(jobReaders[name], args[0]) {
+		return false
+	}
+	for _, a := range args[1:] {
+		if name == "crontab" || strings.Trim(a, "0123456789") != "" {
+			return false
+		}
+	}
+	return true
+}
+
 var appendsArgs = map[string]bool{"xargs": true, "find": true, "parallel": true, "watch": true, "ssh": true}
 
 // readers take their arguments as data and never run a program or command
@@ -289,7 +316,7 @@ func rawText(w *syntax.Word) string {
 			case *syntax.Lit:
 				b.WriteString(p.Value)
 			case *syntax.SglQuoted:
-				b.WriteString(p.Value)
+				b.WriteString(sglText(p))
 			case *syntax.DblQuoted:
 				parts(p.Parts)
 			}
@@ -363,7 +390,16 @@ func (c *checker) call(words []string, appended bool, depth int) error {
 		}
 	case name == "eval":
 		return c.source(strings.Join(args, " "), depth+1)
+	case jobReaders[name] != nil:
+		if !listsJobs(name, args) {
+			c.unreadable(name + " runs commands from stdin or a file the guard cannot read")
+		}
 	case launchers[name]:
+		// expect runs Tcl (a script, stdin or -c), which can build a
+		// command name the shell reading below never sees.
+		if name == "expect" {
+			c.unreadable("expect runs Tcl the guard cannot read")
+		}
 		// Both readings count: the argv one below and, for a launcher that
 		// hands a shell one string, at least an ask when rex is in it.
 		if shellString(name, args) && mentionRex(args) {
@@ -539,7 +575,7 @@ func knownProgram(w string) bool {
 	}
 	b := filepath.Base(w)
 	return b == "rex" || b == "rex-daemon" || b == "pkill" || b == "killall" || b == "eval" ||
-		shells[b] || sourcing[b] || launchers[b]
+		shells[b] || sourcing[b] || launchers[b] || jobReaders[b] != nil
 }
 
 // rex decides one rex invocation; args excludes the program name.
@@ -654,7 +690,7 @@ func wordText(w *syntax.Word) string {
 			case *syntax.Lit:
 				b.WriteString(unescape(p.Value, quoted))
 			case *syntax.SglQuoted:
-				b.WriteString(p.Value)
+				b.WriteString(sglText(p))
 			case *syntax.DblQuoted:
 				parts(p.Parts, true)
 			default:
@@ -729,11 +765,11 @@ func mentionRex(args []string) bool {
 }
 
 // shellString reports whether a launcher joins its arguments into one
-// string that a shell splits again (ssh, watch, script, parallel, su,
+// string that a shell or Tcl splits again (ssh, watch, script, parallel, su, expect,
 // env -S, flock -c), so no single argument shows what runs.
 func shellString(name string, args []string) bool {
 	switch name {
-	case "ssh", "watch", "script", "parallel", "su", "runuser":
+	case "ssh", "watch", "script", "parallel", "su", "runuser", "expect":
 		return true
 	case "env":
 		for _, a := range args {
