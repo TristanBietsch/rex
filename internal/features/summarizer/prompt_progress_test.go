@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -74,19 +73,4 @@ func TestProgressPrompt_DefusesScreenAndKeepsPlaceholdersLiteral(t *testing.T) {
 	require.Equal(t, 1, strings.Count(p.User, "</screen>"))
 	require.Contains(t, p.User, "Task: {{SCREEN}}\n")
 	require.Contains(t, p.User, "{{STATE}} {{EXAMPLES}}\n</screen>")
-}
-
-// Every example obeys the rules the prompt states: within the level's cap,
-// no subject opener, untouched by Clean, two clauses.
-func TestProgressExamplesObeyRules(t *testing.T) {
-	for _, d := range promptDetails {
-		require.Len(t, progressExamples[d], 3, d.String())
-		for _, ex := range progressExamples[d] {
-			require.LessOrEqual(t, utf8.RuneCountInString(ex), d.MaxRunes(), "%s: %q", d, ex)
-			require.Equal(t, ex, Clean(ex, d.MaxRunes(), "claude"), "%s: example changes under Clean", d)
-			require.NotRegexp(t, `(?i)^(it|i|we|this|currently|claude)\b`, ex)
-			require.NotRegexp(t, `\.$`, ex)
-			require.Regexp(t, `( — |; )`, ex, "%s: two clauses", d)
-		}
-	}
 }

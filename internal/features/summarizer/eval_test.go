@@ -86,7 +86,8 @@ func TestLiveEval(t *testing.T) {
 					if utf8.RuneCountInString(first) > d.MaxRunes() {
 						tooLong++
 					}
-					t.Logf("%-14s %-18s %-9s %-6s raw=%q cleaned=%q", model, name, kind, d, first, Clean(resp, d.MaxRunes(), in.Tool))
+					cleaned := Clean(resp, d.MaxRunes(), in.Tool)
+					t.Logf("%-14s %-18s %-9s %-6s raw=%q cleaned=%q grounded=%v", model, name, kind, d, first, cleaned, grounded(cleaned, in))
 				}
 			}
 		}
