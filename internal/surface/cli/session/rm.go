@@ -1,10 +1,15 @@
 package session
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 
 	"github.com/tristanbietsch/rex/internal/surface/cli/core"
+	"github.com/tristanbietsch/rex/internal/wire/client"
+	"github.com/tristanbietsch/rex/internal/wire/protocol"
 )
 
 // RunRm deletes a session. Without a terminal it needs -force, like prune
@@ -47,7 +52,16 @@ func RunRm(args []string) error {
 		}
 	}
 
-	if err := c.Delete(sess.ID); err != nil {
+	// Wait for the daemon's ack: a fire-and-forget delete let rm exit 0
+	// while the session (and its name and slug) was still in the store.
+	ctx, cancel := context.WithTimeout(context.Background(), deleteTimeout)
+	defer cancel()
+	_, err = c.Do(ctx, protocol.IntentDelete, protocol.Delete{SessionID: sess.ID})
+	if errors.Is(err, client.ErrNoAcks) {
+		err = c.Delete(sess.ID) // daemon too old to acknowledge
+	}
+	if err != nil {
+		slog.Warn("cli: rm failed", "session", sess.ID, "err", err)
 		return core.NewExitError(core.ExitGeneric, err.Error())
 	}
 	return emitAction("rm", refOf(sess), "deleted "+sess.ShortID+" "+sess.Slug, "", sessionFields(sess))

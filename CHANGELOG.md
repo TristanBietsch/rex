@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`rex rm` returns once the session is gone.** It used to exit 0 as soon
+  as the delete was sent, so a command run right after it could still see
+  the session, its slug and its display name. It now waits for the daemon
+  to confirm and exits non-zero if the delete fails.
 - **`rex hook pre-tool-use` reads ANSI-C quoting.** A command name written
   as `$'\x72ex'`, `$'r\145x'` or `$'rex'` was read as its raw text, so a
   rex write passed the guard even with `-strict`. The guard now decodes
