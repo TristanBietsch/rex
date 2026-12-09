@@ -149,7 +149,7 @@ func rowIconLegend(m Model) []helpRow {
 		{Key: styleNeeds.Render(iconGlyph(m, "asks") + " asks"), Desc: "waiting on your answer"},
 	}
 	if m.featureOn("waiting_section") { // the why slot names the tool only on Waiting rows
-		rows = append(rows, helpRow{Key: styleCyber.Render("sh 42s"), Desc: "waiting on a shell (web, sub)"})
+		rows = append(rows, helpRow{Key: styleCyber.Render("$ 42s"), Desc: "waiting on a shell (web, sub)"})
 	}
 	if m.featureOn("loops") {
 		rows = append(rows, helpRow{Key: styleWorking.Render(iconGlyph(m, "loop") + " 3/8"), Desc: "loop turn"})

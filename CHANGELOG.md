@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The board's shell wait label is `$ 42s`, not `sh 42s`.** Same slot, same
+  Cyber Yellow; only the label text changes.
 - **Docs match the daemon on `:reload` and `FocusFilter`.** `:reload` already
   reloads `init.lua` (a failing file keeps the previous handlers); the
   slash, protocol and daemon docs said otherwise. `FocusFilter` is documented

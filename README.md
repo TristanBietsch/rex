@@ -15,7 +15,7 @@ question or finishes, and lets you jump in with one key.
    ⚑  dark-mode                           ✦  ? asks           $0.31           4m
    ⚑  release-notes                                           $2.10          11m
   WAITING  2
-   ◷  invoice-rounding-tests                 sh 42s           $0.84  ▴ 12m   40s
+   ◷  invoice-rounding-tests                 $ 42s            $0.84  ▴ 12m   40s
   WORKING  3
  ▸ ⠋  payment-migration-v2                             ⋔ 3    $4.92  ▴ 45m    1m
    ⠋  docs-sweep                                                              7s
