@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **`rex send` to a session that just ended fails.** For a moment after a
+  session went done or failed, the daemon still queued input for it, so
+  `rex send` right after `rex wait -until done` could exit 0 with the bytes
+  lost. The session now stops taking input before its end state goes out.
 - **`rex hook pre-tool-use` reads ANSI-C quoting.** A command name written
   as `$'\x72ex'`, `$'r\145x'` or `$'rex'` was read as its raw text, so a
   rex write passed the guard even with `-strict`. The guard now decodes
