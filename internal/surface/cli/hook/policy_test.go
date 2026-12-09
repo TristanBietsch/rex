@@ -621,6 +621,41 @@ func TestPolicy_ANSICQuoting(t *testing.T) {
 	}
 }
 
+// bash 3.2 and 5.3 decode \c differently (\c\\, \c?, a trailing \c), and
+// \c@ or \c` end the word at NUL, so $'\c`'$'\x72ex' runs rex. The guard
+// does not guess: any \c asks, and denies under -strict.
+func TestPolicy_ANSICControlEscape(t *testing.T) {
+	strict := policy("mgr-")
+	strict.Strict = true
+	loose := policy("mgr-")
+	for _, cmd := range []string{
+		`$'\c\\x72ex' daemon stop`,
+		`$'\c\\\x72ex' daemon stop`,
+		"$'\\c`'$'\\x72ex' daemon stop",
+		`$'\c@'$'\x72ex' daemon stop`,
+		`$'\c?'rex trust`,
+		`$'rex\c'`,
+		`$'\c€' ls`,
+		`echo $'\cA'`,
+		`rex send other $'\cA'`,
+		`cat <<< $'\c\\\x72ex rm ab12'`,
+		`bash -c "echo \$'\cA'"`,
+	} {
+		if got := strict.CheckBash(cmd); got.Decision != Deny {
+			t.Errorf("strict CheckBash(%q) = %v %q, want Deny", cmd, got.Decision, got.Reasons)
+		}
+		if got := loose.CheckBash(cmd); got.Decision < Ask {
+			t.Errorf("default CheckBash(%q) = %v %q, want Ask or Deny", cmd, got.Decision, got.Reasons)
+		}
+	}
+	// An escaped backslash before c is not \c.
+	for _, cmd := range []string{`echo $'\\c'`, `echo $'a\\cb'`} {
+		if got := strict.CheckBash(cmd); got.Decision != Pass {
+			t.Errorf("strict CheckBash(%q) = %v %q, want Pass", cmd, got.Decision, got.Reasons)
+		}
+	}
+}
+
 func TestAnsiC(t *testing.T) {
 	for in, want := range map[string]string{
 		`rex`:            "rex",
@@ -630,7 +665,8 @@ func TestAnsiC(t *testing.T) {
 		`a\tb\n`:         "a\tb\n",
 		`\\\'\"\?`:       `\'"?`,
 		`\e\E\a\b\f\r\v`: "\x1b\x1b\a\b\f\r\v",
-		`\cA\c[`:         "\x01\x1b",
+		`\cA`:            `\cA`, // not decoded: CheckBash asks on any \c
+		`\\c`:            `\c`,
 		`\q`:             `\q`,
 		`\x`:             `\x`,
 		`re\0x`:          "re",
