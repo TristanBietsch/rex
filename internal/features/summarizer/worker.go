@@ -1,7 +1,6 @@
 package summarizer
 
 import (
-	"bytes"
 	"context"
 	"hash/fnv"
 	"log/slog"
@@ -263,9 +262,10 @@ func (w *Worker) handle(ctx context.Context, id string, req pendingReq) {
 	}()
 
 	tail := w.transcript(id, w.cfg.MaxBytes)
-	if len(bytes.TrimSpace(tail)) == 0 {
-		// Nothing readable yet: a prompt with only the slug makes the model
-		// invent an activity. The board shows the title meanwhile.
+	if !enoughText(string(tail)) {
+		// Nothing readable yet: a prompt with only the slug (or a lone prompt
+		// or key hint) makes the model invent an activity. The board shows
+		// the title meanwhile.
 		slog.Debug("summarizer: skipped_empty_screen", "session", id)
 		return
 	}
@@ -279,7 +279,8 @@ func (w *Worker) handle(ctx context.Context, id string, req pendingReq) {
 		// what is finished plus what is happening now.
 		kind, detail = KindProgress, detail.Up()
 	}
-	prompt, err := BuildPrompt(kind, Input{Tool: snap.ToolID, Task: task, State: snap.State, Text: string(tail)}, detail)
+	in := Input{Tool: snap.ToolID, Task: task, State: snap.State, Text: string(tail)}
+	prompt, err := BuildPrompt(kind, in, detail)
 	if err != nil {
 		slog.Warn("summarizer: build prompt failed", "session", id, "err", err)
 		return
@@ -334,6 +335,10 @@ func (w *Worker) handle(ctx context.Context, id string, req pendingReq) {
 	}
 
 	cleaned := Clean(resp, prompt.MaxRunes, snap.ToolID)
+	if cleaned != "" && !grounded(cleaned, in) {
+		slog.Debug("summarizer: rejected_ungrounded", "session", id)
+		cleaned = ""
+	}
 	slog.Debug("summarizer: response", "session", id, "duration_ms", elapsed.Milliseconds(), "chars_out", len([]rune(cleaned)))
 	if cleaned == "" {
 		// A tick merged into this call got nothing from it: ask once more.

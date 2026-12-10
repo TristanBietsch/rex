@@ -84,7 +84,7 @@ func TestWorkerSkipsIfUnchangedHash(t *testing.T) {
 	cfg := Defaults()
 	cfg.BaseURL = srv.URL
 	cfg.MinInterval = 0
-	w := New(cfg, st, transcriptStub("identical bytes"))
+	w := New(cfg, st, transcriptStub("identical screen bytes"))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() { _ = w.Start(ctx) }()

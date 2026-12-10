@@ -45,7 +45,7 @@ func TestWorker_SetDetailChangesPromptAndCap(t *testing.T) {
 		mu.Lock()
 		reqs = append(reqs, seen{b.System, np})
 		mu.Unlock()
-		_, _ = io.WriteString(w, `{"response":"Editing x.go to verify signatures on every handler in the billing service and then run the whole suite again"}`)
+		_, _ = io.WriteString(w, `{"response":"Editing the handler to verify signatures on every handler in the billing service and then run the whole suite again"}`)
 	}))
 	defer srv.Close()
 

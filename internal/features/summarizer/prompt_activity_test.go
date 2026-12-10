@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -98,19 +97,4 @@ func TestBuildPrompt_TaskIsOneLine(t *testing.T) {
 	p, err = BuildPrompt(KindActivity, Input{Text: "x"}, DetailMedium)
 	require.NoError(t, err)
 	require.Contains(t, p.User, "Task: (none)\n")
-}
-
-// Every example obeys the rules the prompt states: within the level's cap,
-// no subject opener, and untouched by Clean.
-func TestExamplesObeyRules(t *testing.T) {
-	for _, d := range promptDetails {
-		require.Len(t, activityExamples[d], 4, d.String())
-		for _, ex := range activityExamples[d] {
-			require.LessOrEqual(t, utf8.RuneCountInString(ex), d.MaxRunes(), "%s: %q", d, ex)
-			require.Equal(t, ex, Clean(ex, d.MaxRunes(), "claude"), "%s: example changes under Clean", d)
-			require.NotRegexp(t, `(?i)^(it|i|we|this|currently)\b`, ex)
-			require.Regexp(t, `^(?:[A-Z][a-z]+ing\b|Waiting:|Done:|Failed:)`, ex)
-			require.NotRegexp(t, `\.$`, ex)
-		}
-	}
 }
