@@ -235,7 +235,7 @@ Requires a running Ollama instance when enabled. If `summary_model` is not pulle
 | ID | Type | Default | Options |
 |----|------|---------|---------|
 | `sound_enabled` | bool | `true` | |
-| `soundset` | enum | `factorio` | `factorio`, `evangelion`, `bell`, `chiptune`, `off` |
+| `soundset` | enum | `factorio` | `factorio`, `evangelion`, `bell`, `chiptune`, `signal`, `off` |
 | `master_volume` | int | `40` | `0`–`50` |
 | `notify_on_state_change` | bool | `true` | |
 | `boot_voice` | bool | `true` | |
@@ -264,6 +264,29 @@ All audio settings apply at once, on the settings page and from `rex config set`
 - Sounds for your own keys and pages (nav, open, close, command) and boot sounds (startup tone, boot chimes, boot voice) belong to one board and are never deduped.
 - Boards from a build before this one do not take part: they keep playing every sound. Restart them.
 - Off: every board plays every sound.
+
+The `signal` soundset is made for desktop notifications: one sound per session event, so you can tell them apart without looking. Needs you (input or a finished turn): a rising third, twice. Done: a rising arpeggio that resolves. Failed or crashed: two falling low notes. Resume: one soft note. Like every set, it is synthesized when the board starts (no sound files). A board plays the `failed` sound when a session goes into `failed` or `crashed`; the other soundsets have no failed sound and stay silent there, as before.
+
+#### Desktop notifications
+
+| ID | Type | Default | Options |
+|----|------|---------|---------|
+| `notify_desktop` | bool | `false` | |
+| `notify_events` | string list | `input,review,done,failed,crashed` | any of those, comma-separated; empty: none |
+| `notify_quiet_hours` | string | `""` | `HH:MM-HH:MM`, local time; empty: off |
+| `notify_gap` | int | `15` | `0`–`600` seconds |
+| `notify_click_app` | string | `auto` | `auto`, `off`, `ghostty`, `iterm`, `wezterm`, `kitty`, `alacritty`, `warp`, `terminal`, or a bundle id |
+
+With `notify_desktop` on, the daemon posts a desktop notification when a session needs you, with or without a board open. All four apply at once (the daemon follows `config.yaml` and `config.lua`). Test with `rex notify test [event]`.
+
+- Events: `input` (needs input: a question or an approval, or any wait from a tool without hooks), `review` (finished its turn), `done`, `failed` (with the exit code), `crashed`. The title is `rex · <name>` (name, else slug), the subtitle the fleet, the body the reason and `rex attach <id>`. For `input` the reason includes the session's last line, up to 80 characters.
+- Once per change: the daemon waits 0.75 s after a change and notifies only when the event differs from the last one for that session. Going back to working re-arms it. Sessions already there when the daemon starts do not notify.
+- Grouping and rate limit: per fleet (or per session outside a fleet), at most one notification every `notify_gap` seconds. Events in between are folded into one at the end of the gap: `3 updates: api needs input · docs done · tests failed` (5 named at most). `0`: every event.
+- `notify_quiet_hours` drops notifications in that window (`22:00-07:00` crosses midnight). Board sounds are not affected.
+- macOS: `terminal-notifier` when it is installed (on PATH, `/opt/homebrew/bin` or `/usr/local/bin`), which also keeps one notification per fleet in Notification Center; else the built-in `osascript`. osascript notifications belong to Script Editor: allow them in System Settings → Notifications, and a click opens Script Editor. macOS does not tell rex when notifications are denied. If a backend fails to run, the daemon logs it once and tries the next one.
+- Click: `notify_click_app` is the app a click brings to the front (`terminal-notifier -activate`). `auto` picks the first installed of Ghostty (`/Applications/Ghostty.app`), iTerm, WezTerm, kitty, Alacritty, Warp, then Terminal (always present), so on a Mac with Ghostty a click opens Ghostty. A name from that list picks that terminal; a bundle id (`com.mitchellh.ghostty`; find one with `osascript -e 'id of app "Ghostty"'`) picks any app; `off` gives no click action. It is resolved when the setting is read, so an app installed later is picked up on the next change or daemon start. The click needs `terminal-notifier` (`brew install terminal-notifier`): macOS gives an `osascript` notification no click action, and a click there opens Script Editor. A click focuses the app, not the session's window or tab: the body's `rex attach <id>` line opens the session. Ignored on Linux.
+- Linux: `notify-send` when installed (urgency critical for input, failed and crashed); else nothing. Other systems: nothing.
+- The daemon posts no sound; the board plays its own (see `soundset`). `rex notify test` posts the notification and plays the event's sound.
 
 ### Advanced
 

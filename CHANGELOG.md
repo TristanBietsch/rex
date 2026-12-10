@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop notifications.** With `notify_desktop` on, the daemon posts a
+  notification when a session needs input, finishes its turn, is done,
+  fails or crashes, with or without a board open: `terminal-notifier` or
+  `osascript` on macOS, `notify-send` on Linux. `notify_events` picks the
+  events, `notify_quiet_hours` silences a window (`22:00-07:00`), and
+  `notify_gap` folds a fleet's events into one notification every 15 s.
+  With `terminal-notifier`, a click brings `notify_click_app` to the front
+  (`auto`: Ghostty, iTerm, WezTerm, kitty, Alacritty, Warp or Terminal,
+  the first installed). `rex notify test [event]` posts one and plays its
+  sound. Off by default.
+- **`signal` soundset.** One sound per session event: needs you, done,
+  failed, resume. Boards now play a `failed` sound when a session fails or
+  crashes, in soundsets that have one (`signal`).
+
 ### Fixed
 
 - **`rex send` to a session that just ended fails.** For a moment after a

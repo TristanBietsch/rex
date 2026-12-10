@@ -443,8 +443,13 @@ func (m Model) applyEvent(env protocol.Envelope) Model {
 			// soundKey names this patch the same way on every board, so the
 			// boards open at once play its sound once (see playShared).
 			soundKey := patchSoundKey(upd)
+			// failed and crashed play the failed sound; a soundset without
+			// one stays silent. One patch never plays both.
+			broke := audible && hasState && (next == protocol.StateFailed || next == protocol.StateCrashed) && (!known || prevState != next)
 			if completed || (marked && audible) {
 				m = m.playShared(audio.EventDone, soundKey)
+			} else if broke {
+				m = m.playShared(audio.EventFailed, soundKey)
 			}
 			m = m.forgetStaleTurn(upd.SessionID)
 			if audible && known && !hasState {

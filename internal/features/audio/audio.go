@@ -35,6 +35,9 @@ const (
 	EventAttention = "attention"
 	// EventResume: a session went needs_input → working (agent picked back up).
 	EventResume = "resume"
+	// EventFailed: a session went into failed or crashed. Catalogs without
+	// it stay silent.
+	EventFailed = "failed"
 )
 
 // Soundset names.
@@ -43,6 +46,7 @@ const (
 	SoundsetEvangelion = "evangelion"
 	SoundsetBell       = "bell"
 	SoundsetChiptune   = "chiptune"
+	SoundsetSignal     = "signal"
 	SoundsetOff        = "off"
 )
 
@@ -53,6 +57,7 @@ var catalogs = map[string]func() map[string][]burst{
 	SoundsetEvangelion: evangelionCatalog,
 	SoundsetBell:       bellCatalog,
 	SoundsetChiptune:   chiptuneCatalog,
+	SoundsetSignal:     signalCatalog,
 }
 
 // Config tunes playback.

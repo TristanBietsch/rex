@@ -109,3 +109,18 @@ func TestWhooshAudibleAndRepeatable(t *testing.T) {
 	}
 	require.Greater(t, peak, int16(3000), "whoosh too quiet to hear")
 }
+
+// TestSignalHasOneSoundPerSessionEvent checks the signal set gives every
+// session event (needs you, done, failed, resume) its own sound.
+func TestSignalHasOneSoundPerSessionEvent(t *testing.T) {
+	p := &Player{pcm: make(map[string][]byte)}
+	p.bake(SoundsetSignal)
+	seen := map[string]string{}
+	for _, ev := range []string{EventAttention, EventDone, EventFailed, EventResume} {
+		b := p.pcm[ev]
+		require.NotEmpty(t, b, ev)
+		other, dup := seen[string(b)]
+		require.False(t, dup, "%s and %s share a sound", ev, other)
+		seen[string(b)] = ev
+	}
+}

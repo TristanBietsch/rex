@@ -105,6 +105,7 @@ Change PTY or transcript I/O        → daemon/pty/ or daemon/state/
 Add tool/agent to default install   → catalog/registry/builtin.yaml
 Add user-facing setting             → catalog/settings/registry.go only
 Add UI sound                        → features/audio/
+Add desktop notification behavior   → features/notify/ (and daemon/boot/notify.go)
 Add Ollama/summary behavior         → features/summarizer/
 Add Lua hook                        → features/lua/ + daemon/boot/
 Add audit/workspace behavior        → features/audit/, workspace/ (+ daemon/boot/audit.go)

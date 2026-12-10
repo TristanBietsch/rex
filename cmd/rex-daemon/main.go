@@ -22,6 +22,7 @@ import (
 	"github.com/tristanbietsch/rex/internal/daemon/server"
 	"github.com/tristanbietsch/rex/internal/daemon/state"
 	"github.com/tristanbietsch/rex/internal/daemon/termtext"
+	"github.com/tristanbietsch/rex/internal/features/notify"
 	"github.com/tristanbietsch/rex/internal/features/overview"
 	"github.com/tristanbietsch/rex/internal/features/snapshot"
 	"github.com/tristanbietsch/rex/internal/features/summarizer"
@@ -299,6 +300,12 @@ func run(args []string) error {
 	defer auditTrail.Close()
 	auditTrail.Configure(settingsStore)
 	hub.Subscribe(boot.AuditSettingIDs, auditTrail.Applier())
+	// Desktop notifications: inert (no command runs) while notify_desktop is
+	// off.
+	desktop := boot.NewNotify(store, notify.Detect())
+	defer desktop.Close()
+	desktop.Configure(settingsStore)
+	hub.Subscribe(boot.NotifySettingIDs, desktop.Applier())
 	// Workspace tagging and the per-workspace session index: inert while the
 	// workspaces setting is off (no discovery, no registry or index write).
 	// The registry lives in the state dir, so a test daemon never touches

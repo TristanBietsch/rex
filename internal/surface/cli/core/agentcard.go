@@ -21,6 +21,7 @@ write rex new -tool claude -model opus [-cwd D] -- <prompt> -> ok cmd=new id slu
       rex reply <sel> -- <text> (then Enter) | rex send <sel> -- <bytes> (no Enter)
       rex done <sel> | rex resume <sel> | rex rm <sel> -force | rex prune -yes
 never rex (TUI), rex attach, rex setup without -yes, rex onboard without -check: interactive, exit 5 here
+note  with notify_desktop on, the daemon posts a desktop notification on needs_input, done, failed; rex notify test
 more  rex <cmd> -h · rex errors -n 5 · formats: -o json|txt|md
 `
 

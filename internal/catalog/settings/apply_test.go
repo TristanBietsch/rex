@@ -68,6 +68,8 @@ var applyModeOf = map[string]ApplyMode{
 	"extra_agents": ApplyLive, "model_autodetect": ApplyLive, // catalog applier subscribes to both
 	"workspaces": ApplyLive, "audit_trail": ApplyLive, "audit_full_prompt": ApplyLive, "lua_config": ApplyLive,
 	"summary_detail": ApplyLive, "overview_enabled": ApplyLive, "cli_error_log": ApplyLive,
+	// The daemon's notifier subscribes to all five (boot.NotifySettingIDs).
+	"notify_desktop": ApplyLive, "notify_events": ApplyLive, "notify_quiet_hours": ApplyLive, "notify_gap": ApplyLive, "notify_click_app": ApplyLive,
 	// Read once when the daemon starts.
 	"env_passthrough": ApplyDaemonRestart, "summary_enabled": ApplyDaemonRestart, "summary_model": ApplyDaemonRestart, "summary_allow_remote": ApplyDaemonRestart, "lua_config_path": ApplyDaemonRestart,
 }
