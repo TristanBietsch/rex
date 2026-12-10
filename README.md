@@ -22,12 +22,17 @@ question or finishes, and lets you jump in with one key.
   DONE  2
    ✓  test-coverage                       ✦                   $3.40           9m
   ──────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session
-  enter open · i new · cc done · tab next · ? more
+  -- NORMAL -- λ i to insert · hold k for a new session
+  i insert · j k move · tab next · ? more
 ```
 
 The board at 80 columns, trimmed. Top to bottom: sessions that need you,
 sessions busy on a tool, sessions working, finished sessions.
+
+The board opens in NORMAL mode, vim style: you can move, filter and look,
+but no key reaches an agent. `i` switches to INSERT mode, where `enter`
+opens an agent and the other keys act; `esc` locks the board again. Hold
+`k` to type a task for a new session.
 
 Runs on macOS, Linux, and Windows 10 1809+ / 11. Two binaries: `rex` (CLI
 and board) and `rex-daemon` (keeps the agents alive).

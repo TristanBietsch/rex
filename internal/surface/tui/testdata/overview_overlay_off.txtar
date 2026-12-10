@@ -37,5 +37,5 @@
 
   ↳ Done: 48 tests pass                                                                                                 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                                                        
-  enter open · i new · cc done · tab next · ? more                                                                      
+  -- INSERT -- λ hold k to describe a task for a new session                                                            
+  enter open · hold k new · cc done · tab next · ? more                                                                 

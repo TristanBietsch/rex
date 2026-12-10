@@ -52,7 +52,13 @@ type binding struct {
 
 // bindings is the key and gesture table, in help order.
 var bindings = []binding{
-	{Keys: "j k", Desc: "move row selection", Group: groupNavigation, Ctx: ctxBoard, Press: []string{"j", "k"}},
+	// The board mode keys are settings (board_mode.go), so they list no
+	// Press literal. These two rows come first: BoardKeyDesc("esc") is
+	// this row, not the search one.
+	{Keys: "esc", Desc: "NORMAL mode: lock the board until i (clears a search first)", Group: groupModes, Ctx: ctxBoard},
+	{Keys: "i", Desc: "INSERT mode: unlock the board", Group: groupModes, Ctx: ctxBoard, Line: "insert"},
+
+	{Keys: "j k", Desc: "move row selection", Group: groupNavigation, Ctx: ctxBoard, Press: []string{"j", "k"}, Line: "move"},
 	{Keys: "g G", Desc: "top / bottom", Group: groupNavigation, Ctx: ctxBoard, Press: []string{"g", "G"}},
 	{Keys: "tab", Desc: "next Ready session", Group: groupNavigation, Ctx: ctxBoard, Press: []string{"tab"}, Line: "next"},
 	{Keys: sectionKeysLabel, Desc: "jump to Ready / Waiting / Working / Done (4 also folds a long Done column)", Group: groupNavigation, Ctx: ctxBoard, Press: []string{"1", "2", "3", "4"}},
@@ -72,7 +78,7 @@ var bindings = []binding{
 	{Keys: "uc", Desc: "undo done (unmark, or resume an exited session)", Group: groupActions, Ctx: ctxBoard, Press: []string{"u", "c"}, Flag: "undo_complete"},
 	{Keys: "C", Desc: "complete now (kill agent, mark done)", Group: groupActions, Ctx: ctxBoard, Press: []string{"C"}},
 	{Keys: "dd", Desc: "delete selected", Group: groupActions, Ctx: ctxBoard, Press: []string{"d", "d"}},
-	{Keys: "i", Desc: "focus λ prompt (new-session text)", Group: groupActions, Ctx: ctxBoard, Press: []string{"i"}, Line: "new"},
+	{Keys: "hold k", Desc: "λ prompt: type a task, enter spawns a session (board_spawn_key)", Group: groupActions, Ctx: ctxBoard, Line: "new"},
 	{Keys: "S", Desc: "settings", Group: groupActions, Ctx: ctxBoard, Press: []string{"S"}},
 	{Keys: "p", Desc: "pause / resume the selected loop", Group: groupActions, Ctx: ctxBoard, Press: []string{"p"}, Flag: "loops"},
 	{Keys: "x", Desc: "stop the selected loop (asks first)", Group: groupActions, Ctx: ctxBoard, Press: []string{"x"}, Flag: "loops"},
@@ -128,12 +134,19 @@ func BoardKeyDesc(keys string) (desc string, ok bool) {
 	return "", false
 }
 
-// helpLineKeys is the board help line, in order; each is the Keys of a
-// binding that has a Line label.
-var helpLineKeys = []string{"enter", "i", "cc", "tab", "?"}
+// helpLineKeys is the board help line in INSERT mode, in order; each is the
+// Keys of a binding that has a Line label. "i" and "hold k" are drawn as
+// the configured keys.
+var helpLineKeys = []string{"enter", "hold k", "cc", "tab", "?"}
 
-// helpLineKeysMobile is the help line in the mobile layout.
-var helpLineKeysMobile = []string{"enter", "i", "?"}
+// helpLineKeysMobile is the INSERT help line in the mobile layout.
+var helpLineKeysMobile = []string{"enter", "hold k", "?"}
+
+// helpLineKeysNormal is the help line in NORMAL mode, and its mobile form.
+var (
+	helpLineKeysNormal       = []string{"i", "j k", "tab", "?"}
+	helpLineKeysNormalMobile = []string{"i", "?"}
+)
 
 // bindingsIn returns the bindings of one help group as help rows, in table
 // order.
@@ -180,6 +193,7 @@ func (c command) helpKey() string {
 // commands is the `:` command table, in help order within each group.
 var commands = []command{
 	{Names: []string{"new"}, Desc: "new agent", Group: groupSessionCmd, Run: runNew},
+	{Names: []string{"spawn"}, Args: "[text]", Desc: "quick spawn with text as the first prompt (no text: open the λ prompt)", Group: groupSessionCmd, Run: runSpawn},
 	{Names: []string{"name"}, Args: "[text]", Desc: "rename selected (no text: open editor)", Group: groupSessionCmd, Run: runName},
 	{Names: []string{"rename"}, Args: "<s> <slug>", Desc: "change slug", Group: groupSessionCmd, Run: runRename},
 	{Names: []string{"done"}, Args: "[sel]", Desc: "mark done", Group: groupSessionCmd, Run: runDone},
@@ -367,6 +381,16 @@ func runNewFresh(m Model, _ cmdCall) (Model, tea.Cmd) {
 }
 
 func runFail(m Model, _ cmdCall) (Model, tea.Cmd) { return openFail(m) }
+
+// runSpawn is :spawn: the quick spawn without holding a key (the fallback
+// when a terminal's key repeat never fires the hold).
+func runSpawn(m Model, c cmdCall) (Model, tea.Cmd) {
+	text := strings.TrimSpace(strings.TrimPrefix(c.Line, c.Verb))
+	if text == "" {
+		return openQuickPrompt(m), nil
+	}
+	return quickSpawn(m, text)
+}
 
 func runStats(m Model, _ cmdCall) (Model, tea.Cmd) {
 	if m.Focus == FocusStats {

@@ -21,8 +21,8 @@
        porting billing to the new processor — 12/14         
 
 ────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session            
-  enter open · i new · ? more · 4 show · :prune clear       
+  -- INSERT -- λ hold k to describe a task for a new session
+  enter open · hold k new · ? more · 4 show · :prune clear  
 -- plain.80x24 --
 
   ∴ REX    1 ready · 3 working · 4 done  · 2 failed                             
@@ -46,8 +46,8 @@
 
   ↳ draft ready — which feature leads?                                          
 ────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                
-  enter open · i new · cc done · tab next · ? more · 4 show · :prune clear      
+  -- INSERT -- λ hold k to describe a task for a new session                    
+  enter open · hold k new · cc done · tab next · ? more · 4 show · :prune clear 
 -- plain.120x40 --
 
   ∴ REX    1 ready · 3 working · 4 done  · 2 failed                                                                     
@@ -87,8 +87,8 @@
 
   ↳ draft ready — which feature leads?                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                                                        
-  enter open · i new · cc done · tab next · ? more · 4 show · :prune clear                                              
+  -- INSERT -- λ hold k to describe a task for a new session                                                            
+  enter open · hold k new · cc done · tab next · ? more · 4 show · :prune clear                                         
 -- plain.50x30 --
 
   ∴ REX    ⚑ 1  ⠋ 3  ✓ 4  ✗ 2                     
@@ -118,5 +118,5 @@
 
 
 ──────────────────────────────────────────────────
-  λ press i to describe a task for a new session  
-  enter open · i new · ? more · 4 show            
+  -- INSERT -- λ hold k to describe a task for a …
+  enter open · hold k new · ? more · 4 show       

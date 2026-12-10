@@ -22,7 +22,7 @@
   ↳ draft ready — which feature leads?                                          
 ────────────────────────────────────────────────────────────────────────────────
  ? stop loop fix-until-green (3/8)? it ends for good; the agent keeps running —…
-  enter open · i new · cc done · tab next · ? more                              
+  enter open · hold k new · cc done · tab next · ? more                         
 -- plain.120x40 --
 
   ∴ REX    1 ready · 3 working · 1 done  · 2 failed                                                                     
@@ -63,4 +63,4 @@
   ↳ draft ready — which feature leads?                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ? stop loop fix-until-green (3/8)? it ends for good; the agent keeps running — y / N                                   
-  enter open · i new · cc done · tab next · ? more                                                                      
+  enter open · hold k new · cc done · tab next · ? more                                                                 

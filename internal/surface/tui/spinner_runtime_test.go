@@ -337,7 +337,8 @@ func TestSpinner_RuntimeHeadlessProgram(t *testing.T) {
 		v := rawLineVariants(rec.since(start), marker)
 		require.GreaterOrEqual(t, len(v), 2, "%s: cursor frozen", phase)
 	}
-	send(key("i"))
+	// The board starts in NORMAL: i unlocks it; :spawn opens the prompt.
+	send(key("i"), key(":"), key("spawn"), key("enter"))
 	cursorBlinks("quick-spawn prompt", "type then enter")
 	send(key("esc"))
 	waitIdleChain("prompt closed")
@@ -397,7 +398,8 @@ func TestWantsSpinnerTick(t *testing.T) {
 // working starts the chain (cursor blink); closing it lets the chain stop.
 func TestSpinner_UpdateArmsOnFocusChange(t *testing.T) {
 	m := boardModel(protocol.SessionSummary{ID: "a", Slug: "a", State: protocol.StateNeedsInput})
-	next, cmd := m.Update(key("i"))
+	m.Focus, m.CmdText = FocusCommand, "spawn"
+	next, cmd := m.Update(key("enter"))
 	m = next.(Model)
 	require.Equal(t, FocusPrompt, m.Focus)
 	require.True(t, m.spinnerRunning)

@@ -45,7 +45,7 @@ func TestRenderHelpGroupTitles(t *testing.T) {
 }
 
 func TestRenderHelpCommandVerbs(t *testing.T) {
-	plain := ansi.Strip(renderHelp(Model{}, 120, 60))
+	plain := ansi.Strip(renderHelp(Model{}, 120, 64))
 	for _, v := range []string{"q", "quit", "q!", "bg", "detach", "help", "settings", "reload",
 		"filter", "rm", "rename", "name", "done", "undone", "complete", "new", "fail", "fails",
 		"failed", "stats", "search"} {

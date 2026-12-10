@@ -4,6 +4,10 @@
 ──────────────────────────────────────────────────
                ‹ Session commands ›               
   ↑ more                                          
+  :spawn [text]           quick spawn with text   
+                          as the first prompt     
+                          (no text: open the λ    
+                          prompt)                 
   :name [text]            rename selected (no     
                           text: open editor)      
   :rename <s> <slug>      change slug             
@@ -12,10 +16,6 @@
   :uc :resume [sel]       undo done: unmark a     
                           running session, or     
                           resume an exited one    
-  :rid [sel]              show the full resume    
-                          id                      
-  :undo [sel] [-turns N]  restore the folder to   
-                          before the agent's      
   ↓ more                                          
 ──────────────────────────────────────────────────
   esc back · j/k scroll · h/l group · / filter    
@@ -25,6 +25,10 @@
 ␛[38;2;43;48;60m──────────────────────────────────────────────────␛[0m
                ␛[38;2;179;146;240m‹ ␛[0m␛[1mSession commands␛[0m␛[38;2;179;146;240m ›␛[0m               
   ␛[38;2;139;145;161m↑ more␛[0m                                          
+  ␛[1;38;2;179;146;240m:spawn [text]␛[0m           ␛[38;2;139;145;161mquick spawn with text␛[0m   
+                          ␛[38;2;139;145;161mas the first prompt␛[0m     
+                          ␛[38;2;139;145;161m(no text: open the λ␛[0m    
+                          ␛[38;2;139;145;161mprompt)␛[0m                 
   ␛[1;38;2;179;146;240m:name [text]␛[0m            ␛[38;2;139;145;161mrename selected (no␛[0m     
                           ␛[38;2;139;145;161mtext: open editor)␛[0m      
   ␛[1;38;2;179;146;240m:rename <s> <slug>␛[0m      ␛[38;2;139;145;161mchange slug␛[0m             
@@ -33,10 +37,6 @@
   ␛[1;38;2;179;146;240m:uc :resume [sel]␛[0m       ␛[38;2;139;145;161mundo done: unmark a␛[0m     
                           ␛[38;2;139;145;161mrunning session, or␛[0m     
                           ␛[38;2;139;145;161mresume an exited one␛[0m    
-  ␛[1;38;2;179;146;240m:rid [sel]␛[0m              ␛[38;2;139;145;161mshow the full resume␛[0m    
-                          ␛[38;2;139;145;161mid␛[0m                      
-  ␛[1;38;2;179;146;240m:undo [sel] [-turns N]␛[0m  ␛[38;2;139;145;161mrestore the folder to␛[0m   
-                          ␛[38;2;139;145;161mbefore the agent's␛[0m      
   ␛[38;2;139;145;161m↓ more␛[0m                                          
 ␛[38;2;43;48;60m──────────────────────────────────────────────────␛[0m
   ␛[1;38;2;230;232;238mesc␛[0m␛[38;2;139;145;161m back␛[0m␛[38;2;89;96;112m · ␛[0m␛[1;38;2;230;232;238mj/k␛[0m␛[38;2;139;145;161m scroll␛[0m␛[38;2;89;96;112m · ␛[0m␛[1;38;2;230;232;238mh/l␛[0m␛[38;2;139;145;161m group␛[0m␛[38;2;89;96;112m · ␛[0m␛[1;38;2;230;232;238m/␛[0m␛[38;2;139;145;161m filter␛[0m    
