@@ -1,11 +1,11 @@
 # Turn snapshots and undo
 
-rex can snapshot a session's folder at the start and end of every agent turn, so you can put the files back the way they were before a bad turn: `rex undo <sel>`. It is **off by default**. Turn it on in Settings → Features (`turn_snapshots`) or with `rex config set turn_snapshots true`. Read [what it stores](#what-it-stores) first.
+rex can snapshot a session's folder at the start and end of every agent turn, so you can put the files back the way they were before a bad turn: `rex undo <sel>`. It is **on by default**. Turn it off in Settings → Features (`turn_snapshots`) or with `rex config set turn_snapshots false`. Read [what it stores](#what-it-stores) first.
 
 ## Use it
 
 ```sh
-rex config set turn_snapshots true     # once; the daemon notices within about 5 seconds
+rex config set turn_snapshots false    # turn it off; the daemon notices within about 5 seconds
 rex undo fix-auth                      # restore the folder to before the agent's last turn
 rex undo fix-auth --turns 2            # two turns back
 rex redo fix-auth                      # bring back what undo replaced

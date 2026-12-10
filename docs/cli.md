@@ -438,7 +438,7 @@ On a terminal it asks `delete <id> (<slug>)? [y/N]`; anything but `y`/`yes` exit
 
 ## rex undo / rex redo
 
-Put a session's folder back the way it was before the agent's last turn, from the [turn snapshots](snapshots.md). Needs the `turn_snapshots` feature (off by default); without it both commands exit **5** with `off: enable in Settings → Features (rex config set turn_snapshots true)`.
+Put a session's folder back the way it was before the agent's last turn, from the [turn snapshots](snapshots.md). Needs the `turn_snapshots` feature (on by default); with it turned off both commands exit **5** with `off: enable in Settings → Features (rex config set turn_snapshots true)`.
 
 ```sh
 rex undo <sel> [-turns N] [-force] [-yes|-y] [-socket path] [-o text|txt|md|json|agent]

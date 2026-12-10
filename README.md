@@ -161,16 +161,16 @@ that needs no API key: [docs/quickstart.md](docs/quickstart.md).
 | Leave the board, keep agents | `:bg` | [tui.md](docs/tui.md#detach-without-quitting) |
 | Change a setting | `S`, or `rex config set <id> <value>` | [settings.md](docs/settings.md) |
 | Trust a project folder | `rex trust` | [cli.md](docs/cli.md#rex-trust) |
-| Run a loop | `rex loop start <name>` (needs `loops`) | [loops.md](docs/loops.md) |
-| Open a workspace board | `rex here` (needs `workspaces`) | [workspaces.md](docs/workspaces.md) |
-| Undo an agent's turn | `rex undo <sel>` (needs `turn_snapshots`) | [snapshots.md](docs/snapshots.md) |
+| Run a loop | `rex loop start <name>` | [loops.md](docs/loops.md) |
+| Open a workspace board | `rex here` | [workspaces.md](docs/workspaces.md) |
+| Undo an agent's turn | `rex undo <sel>` | [snapshots.md](docs/snapshots.md) |
 | Export a transcript | `rex export <sel>` | [export.md](docs/export.md) |
 | Guided tour, agent check | `rex onboard`, `rex onboard -check` | [cli.md](docs/cli.md#rex-onboard) |
 | Check the install | `rex doctor` | [cli.md](docs/cli.md#rex-doctor) |
 | Script rex from CI or an agent | `rex --agent ...`, `rex wait` | [howto/headless-ci.md](docs/howto/headless-ci.md) |
 
-`loops`, `workspaces` and `turn_snapshots` are off by default. Turn one on
-with `rex config set <id> true`.
+`loops`, `workspaces` and `turn_snapshots` are on by default. Turn one off
+with `rex config set <id> false`.
 
 ## Configuration
 
@@ -194,6 +194,10 @@ rex config set accent_color very-peri    # or "#ff6f61", "oklch(0.7 0.15 30)"
 
 - **Trust is opt-in.** No folder is trusted by default. `rex trust` adds the
   repo folder you are in; it never trusts a parent, your home folder or `/`.
+- **Turn snapshots are on by default.** rex copies the files in a session's
+  git folder, untracked ones included, to `~/.local/share/rex/snapshots`. Turn
+  them off with `rex config set turn_snapshots false`
+  ([snapshots.md](docs/snapshots.md#what-it-stores)).
 - **`skip_permissions` is off by default** and applies only in folders
   under `auto_trust_dirs`.
 - **Trust changes need a person at a terminal.** `rex trust`, `rex ws trust`
