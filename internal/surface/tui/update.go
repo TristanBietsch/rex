@@ -456,6 +456,10 @@ func updateKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	if m.Focus == FocusBoard {
 		var cmd tea.Cmd
 		var consumed bool
+		// Board modes first: the spawn-key hold, i / esc, NORMAL's lock.
+		if m, k, cmd, consumed = boardModeKey(m, k); consumed {
+			return m, cmd
+		}
 		if m, cmd, consumed = handleBoardChord(m, k.String()); consumed {
 			return m, cmd
 		}
@@ -524,10 +528,6 @@ func updateKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 				return m, nil
 			}
 			return openLoops(m), nil
-		case "i":
-			m.Focus = FocusPrompt
-			m.Err = ""
-			return m, nil
 		case "enter":
 			// Only attach when the selection points to a session that's
 			// actually on the board. A SelectedID restored from disk can
@@ -664,29 +664,20 @@ func updatePromptKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 		m.PromptText = ""
 		return m, nil
 	}
+	// Repeats of the held spawn key still in flight when the prompt opened
+	// are not typed into it.
+	if now := m.now(); now.Before(m.hold.drainUntil) {
+		if keys, _ := boardKeysOf(m); spawnCount(k, keys.spawn) > 0 {
+			m.hold.drainUntil = now.Add(holdDrainGap)
+			return m, nil
+		}
+	}
 	switch k.Type {
 	case tea.KeyEnter:
 		text := strings.TrimSpace(m.PromptText)
 		m.PromptText = ""
 		m.Focus = FocusBoard
-		if text == "" {
-			return m, nil
-		}
-		if m.Store == nil {
-			slog.Warn("tui: quick-spawn aborted, settings store not initialized")
-			return m, nil
-		}
-		choice, notice := quickChoiceOf(m)
-		if notice != "" {
-			m.Notice = notice
-		}
-		m.PendingSelectSlug = quickSpawnSlug(choice, m.Sessions, text)
-		cols, rows := spawnSizeOf(m)
-		var spawner sessionSpawner = m.Client
-		if m.spawner != nil {
-			spawner = m.spawner
-		}
-		return m, spawnSessionIn(spawnCWD(m), spawner, choice, m.Sessions, text, cols, rows)
+		return quickSpawn(m, text)
 	case tea.KeyBackspace:
 		m.PromptText = dropLastRune(m.PromptText)
 		return m, nil
@@ -700,7 +691,31 @@ func updatePromptKey(m Model, k tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// spawnSessionCmd is invoked from `i`-keybind quick-spawn. It reads the
+// quickSpawn starts a session with text as its first prompt, using the
+// default_spawn_* settings: the λ prompt's enter and :spawn <text>. Empty
+// text does nothing.
+func quickSpawn(m Model, text string) (Model, tea.Cmd) {
+	if text == "" {
+		return m, nil
+	}
+	if m.Store == nil {
+		slog.Warn("tui: quick-spawn aborted, settings store not initialized")
+		return m, nil
+	}
+	choice, notice := quickChoiceOf(m)
+	if notice != "" {
+		m.Notice = notice
+	}
+	m.PendingSelectSlug = quickSpawnSlug(choice, m.Sessions, text)
+	cols, rows := spawnSizeOf(m)
+	var spawner sessionSpawner = m.Client
+	if m.spawner != nil {
+		spawner = m.spawner
+	}
+	return m, spawnSessionIn(spawnCWD(m), spawner, choice, m.Sessions, text, cols, rows)
+}
+
+// spawnSessionCmd is invoked from the quick-spawn prompt (hold k). It reads the
 // configured default tool/model/effort from the settings store and uses the
 // wizard's existing slug helpers so a quick-spawned session is indistinguishable
 // from one created via the full wizard. Daemon-side validation surfaces errors

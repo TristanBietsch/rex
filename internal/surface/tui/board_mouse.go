@@ -118,8 +118,13 @@ func clickRow(m Model, id string) (Model, tea.Cmd) {
 	m.SelectedID = id
 	m = ensureVisible(m)
 	if double {
-		slog.Debug("tui: mouse double-click opens session", "session", id)
 		m.lastClickID = ""
+		if m.boardNormal {
+			keys, _ := boardKeysOf(m)
+			m.Notice = "NORMAL: " + keys.insert + " to insert"
+			return m, nil
+		}
+		slog.Debug("tui: mouse double-click opens session", "session", id)
 		return chooseAttach(m, id)
 	}
 	slog.Debug("tui: mouse click selects session", "session", id)

@@ -37,6 +37,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The board has NORMAL and INSERT modes, and starts locked.** In NORMAL
+  mode (`-- NORMAL --` on the prompt row) you can move, filter, search and
+  open help or `:`, but `enter` and a double-click do not attach and `C`,
+  `cc`, `uc`, `dd`, `r`, `n`, `p` and `x` do nothing, so a stray key cannot
+  reach an agent. `i` switches to INSERT (the board as before); `esc` locks
+  it again. Inside the attach popup `esc` still goes to the agent. New
+  settings: `board_start_mode` (`normal`), `board_insert_key` (`i`),
+  `board_normal_key` (`esc`). Set `board_start_mode: insert` to start
+  unlocked. The first board after the upgrade says so once.
+- **Quick spawn moved from `i` to holding `k`.** A tap of `k` still moves
+  up; holding it about half a second opens the λ prompt. Settings:
+  `board_spawn_key` (`k`) and `board_spawn_hold_ms` (`500`; `0` makes it a
+  tap). New `:spawn [text]` spawns at once, or opens the prompt, for
+  terminals whose key repeat never fires the hold. `rex onboard` teaches
+  `i`, `esc` and hold `k`.
 - **The board's shell wait label is `$ 42s`, not `sh 42s`.** Same slot, same
   Cyber Yellow; only the label text changes.
 - **Docs match the daemon on `:reload` and `FocusFilter`.** `:reload` already

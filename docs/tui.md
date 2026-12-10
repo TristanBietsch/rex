@@ -18,7 +18,7 @@ Four sections group sessions, top to bottom: **READY**, **WAITING**, **WORKING**
 
 **READY** holds sessions that wait on you. A Claude Code session is READY only when it asks you something (a permission prompt, an MCP form or link, a usage-limit wait that needs Enter), or when its turn ended (Stop, or an API error such as a rate limit) with no subagent still running and no subagent result still to come. Notifications that need nobody (sign-in done, a form answered, a background session finished, a mod notice, and any type newer than rex) change nothing, and neither does an auto-compaction in the middle of a turn. While subagents run after the main turn ended, the session stays in WAITING (`waiting_on: subagent`); each subagent that finishes wakes the main agent with its result, and only its Stop after the last one makes the session READY, once. A background subagent that finished while the agent was still busy keeps the session in WAITING after that turn's Stop until its result arrives, at most 10 seconds. A subagent whose stop report was lost stops counting a minute after its last tool call once the turn has ended (Claude lists the background tasks still running at the end of a turn), or after 15 minutes without a tool call. A turn you interrupt with Esc or Ctrl+C sends no hook at all; rex sees the key you type into the session (attach popup, `rex attach`, `rex send`) and turns the session READY 5 seconds later, plus the 2-second hold, unless the agent's main thread reports anything in between (the key closed a menu instead). Foreground subagents (Task calls, also several in parallel) interrupted with it no longer count; a background subagent still running keeps the session in WAITING until it ends. Without the key (a turn that ended some other way with no Stop) the fallback is 30 seconds of a still screen, 15 minutes when a tool call is still open, never while a subagent runs. Any move from WORKING into READY must hold for 2 seconds before rex shows it, except a question, which shows at once. Other agents (Codex, Qwen, Cursor, Grok, Antigravity) have no subagent reports: they are READY when their prompt shows or after 15 seconds of a still screen, with the same 2-second hold.
 
-**WAITING** holds working sessions that are blocked on a tool, not on you: a shell command, a subagent or a web fetch or search (Claude Code reports it through its tool hooks). A session moves there once the tool call has run for 3 seconds, so quick calls never make a row jump, and back to WORKING when the call ends. A session that needs your input is never in WAITING, and neither is one you marked done. Waiting rows play no sound and send no notification. Its marker is `◷`, which turns `◴ ◷ ◶ ◵` once a second (still `◷` with `reduce_motion`). `waiting_spinner` (Settings → Appearance, Waiting icon) picks another set: `hourglass` `⠛ ⢋ ⣉ ⣡ ⣤ ⡇` (sand runs from the top bulb to the bottom, then the glass turns), `hourglass_drip` `⠉ ⠑ ⢁ ⢄ ⣀ ⠒` (one grain at a time), `hourglass_thin` `⠃ ⡂ ⡄ ⠤` (a one-column glass), `sand` `⣀ ⣄ ⣤ ⣦ ⣶ ⣷ ⣿`, `orbit` `◜ ◝ ◞ ◟`, `pendulum` `⠂ ⡀ ⢀ ⠐ ⢀ ⡀` or `pulse` `∘ ◦ ⊚ ◦`; the row, the attach chip, the header counts and the legend all follow it. Other agents have no tool reports yet, so their sessions stay in WORKING. Known gaps: an Esc typed outside rex (a Claude session you reach some other way) is not seen, so that turn takes the 15-minute fallback when a tool call was open; an Esc that does not interrupt (it closes a menu) during a long command or subagent with no other hook in 5 seconds shows READY early, and the session turns WORKING again at the next hook, silently. A foreground subagent whose tool call was already in flight when you pressed the key counts as alive, so the session stays in WAITING until Claude reports it stopped or 15 minutes pass. An Esc while the main turn has already ended (the session waits on background subagents) changes nothing. A background shell command (`run_in_background`) or monitor has no completion hook, so a session whose turn ends while one runs shows as READY (rex does not wait on it: a server or a log tail never ends); when the command finishes Claude wakes the agent, which turns WORKING and then READY again. A subagent result that arrives more than 10 seconds after its subagent ended does the same. After you answer a permission prompt, the session stays READY until the tool's next hook (the call ends, or the subagent calls its next tool): a "no" ends the turn with no hook at all, so rex cannot tell it from a long command you allowed. A question from a subagent counts as answered when that subagent works again; when Claude does not say which subagent asks, any agent's next tool call counts. A scheduled prompt (`/loop`, a cron), a message from another session or a subagent's late result starts a new turn like one you typed: READY again after it, with its sound. A command that first needed a permission prompt shows as READY while you decide and, as above, until its call ends. The Done key shown in the fold hint (`4`) is `3` while the section is off. `waiting_section` in Settings → Features turns the section off (they then show in WORKING). The bottom prompt (`λ` by default) accepts quick-spawn text, and the help bar lists five keys: `enter open · i new · cc done · tab next · ? more`. Everything else is under `?`. `show_help_bar` in Settings → Appearance turns these hints off; errors and notices still show on that line.
+**WAITING** holds working sessions that are blocked on a tool, not on you: a shell command, a subagent or a web fetch or search (Claude Code reports it through its tool hooks). A session moves there once the tool call has run for 3 seconds, so quick calls never make a row jump, and back to WORKING when the call ends. A session that needs your input is never in WAITING, and neither is one you marked done. Waiting rows play no sound and send no notification. Its marker is `◷`, which turns `◴ ◷ ◶ ◵` once a second (still `◷` with `reduce_motion`). `waiting_spinner` (Settings → Appearance, Waiting icon) picks another set: `hourglass` `⠛ ⢋ ⣉ ⣡ ⣤ ⡇` (sand runs from the top bulb to the bottom, then the glass turns), `hourglass_drip` `⠉ ⠑ ⢁ ⢄ ⣀ ⠒` (one grain at a time), `hourglass_thin` `⠃ ⡂ ⡄ ⠤` (a one-column glass), `sand` `⣀ ⣄ ⣤ ⣦ ⣶ ⣷ ⣿`, `orbit` `◜ ◝ ◞ ◟`, `pendulum` `⠂ ⡀ ⢀ ⠐ ⢀ ⡀` or `pulse` `∘ ◦ ⊚ ◦`; the row, the attach chip, the header counts and the legend all follow it. Other agents have no tool reports yet, so their sessions stay in WORKING. Known gaps: an Esc typed outside rex (a Claude session you reach some other way) is not seen, so that turn takes the 15-minute fallback when a tool call was open; an Esc that does not interrupt (it closes a menu) during a long command or subagent with no other hook in 5 seconds shows READY early, and the session turns WORKING again at the next hook, silently. A foreground subagent whose tool call was already in flight when you pressed the key counts as alive, so the session stays in WAITING until Claude reports it stopped or 15 minutes pass. An Esc while the main turn has already ended (the session waits on background subagents) changes nothing. A background shell command (`run_in_background`) or monitor has no completion hook, so a session whose turn ends while one runs shows as READY (rex does not wait on it: a server or a log tail never ends); when the command finishes Claude wakes the agent, which turns WORKING and then READY again. A subagent result that arrives more than 10 seconds after its subagent ended does the same. After you answer a permission prompt, the session stays READY until the tool's next hook (the call ends, or the subagent calls its next tool): a "no" ends the turn with no hook at all, so rex cannot tell it from a long command you allowed. A question from a subagent counts as answered when that subagent works again; when Claude does not say which subagent asks, any agent's next tool call counts. A scheduled prompt (`/loop`, a cron), a message from another session or a subagent's late result starts a new turn like one you typed: READY again after it, with its sound. A command that first needed a permission prompt shows as READY while you decide and, as above, until its call ends. The Done key shown in the fold hint (`4`) is `3` while the section is off. `waiting_section` in Settings → Features turns the section off (they then show in WORKING). The bottom prompt (`λ` by default) accepts quick-spawn text and starts with the board mode (`-- NORMAL --` or `-- INSERT --`, see BOARD MODES), and the help bar lists five keys: `enter open · hold k new · cc done · tab next · ? more` in INSERT mode, `i insert · j k move · tab next · ? more` in NORMAL mode. Everything else is under `?`. `show_help_bar` in Settings → Appearance turns these hints off; errors and notices still show on that line.
 
 The filter bar (`all · claude · codex …`, cycled with `t`) has a chip per agent the daemon reports installed, in registry order (not `echo`, not an opt-in built-in such as `gemini`; a `tools.yaml` tool counts; `qwen`, `cursor` and `grok` only while `extra_agents` is on). Against a daemon that sends no tool list it shows `claude`, `codex`, `antigravity` and `ollama`. It only shows while sessions use more than one tool, a filter other than `all` is active, a section is hidden, or a search is active. Hidden sections are named after the chips (`done hidden (zh)`, or `needs, done hidden (z0 shows all)`), and a search reads `/auth · 3 matches · esc clear`. See FILTER AND SEARCH.
 
@@ -133,12 +133,34 @@ At 60 columns or fewer (a phone over SSH) the board stacks each session on two l
 - The help line lists three keys: `enter open · i new · ? help`.
 - There is no summary preview line, since line 2 already shows the text.
 
+## BOARD MODES
+
+The board has two modes, vim style. The prompt row starts with the mode: `-- NORMAL --` (highlighted) or `-- INSERT --` (dim). It stays with `show_help_bar` off.
+
+- **NORMAL** (the default at start, `board_start_mode`) is locked. These keys work: `j` `k` `↓` `↑` `g` `G` `tab` `1`-`4` `v` `t` `/` `esc` (clears a search) `zh` `z1`-`z9` `z0` `?` `S` `L` `:` `ctrl+c`, the mouse wheel and a click (selects), and holding `k` (quick spawn). Every other key does nothing to a session and shows `NORMAL: i to insert`: `enter` and a double-click do not attach, and `C`, `cc`, `uc`, `dd`, `r`, `n`, `p` and `x` do not act. Commands typed after `:` still run.
+- **INSERT** is the full board: every key in KEYS works.
+
+| Key | Does |
+|-----|------|
+| `i` (`board_insert_key`) | NORMAL to INSERT |
+| `esc` (`board_normal_key`) | INSERT to NORMAL. A half-typed chord (`d`, `c`, `u`, `z`) is cancelled first, and a search is cleared first |
+
+The mode stays while a page, overlay, the λ prompt or the attach popup is open. Inside the attach popup `esc` still goes to the agent (it interrupts Claude Code); leave the popup with `qq` or `ctrl+]`, and the board is in INSERT mode, where you opened it. An Alt key (`alt+i`, Option as Meta) never switches the mode.
+
+The first time a board starts after the change, the help line says so once: NORMAL is locked, `i` unlocks, `esc` locks again, quick spawn is now hold `k`.
+
+### Quick spawn: hold `k`
+
+Hold `k` (`board_spawn_key`) for half a second (`board_spawn_hold_ms`) to open the λ prompt; a tap is still a move up. Terminals send no key release, so rex reads the key's auto-repeat: the first press and the next one each move a row as usual, later repeats less than 120 ms apart move nothing, and once there are three or more events over `board_spawn_hold_ms` the selection goes back to where it was and the prompt opens. Repeats still arriving then are not typed into it. Holding `k` therefore no longer scrolls up fast; `↑` does. The hold works in both modes. `esc` or a submit returns to the mode the board was in.
+
+If holding never opens the prompt (key repeat off or slower than 120 ms, or a laggy ssh link), use `:spawn [text]`, or set `board_spawn_hold_ms` to `0` with a `board_spawn_key` no other board key uses (a tap then opens the prompt).
+
 ## FOCUS MODES
 
 | Mode | Enter | Exit |
 |------|-------|------|
-| Board | default | — |
-| Prompt | `i` | `esc` |
+| Board | default (NORMAL or INSERT, see BOARD MODES) | — |
+| Prompt | hold `k`, or `:spawn` | `esc` |
 | Command | `:` (board) or `::` (inside attach) | `esc` after command |
 | Rename | `r` | `enter` saves, `esc` cancels |
 | Search | `/` | `enter` keeps the query, `esc` restores the previous one |
@@ -219,13 +241,14 @@ Settings and help open as full-screen pages that look like the board: the same b
 | `v` | Simple / detailed rows |
 | `t` | Cycle tool filter (`all`, then each installed agent, e.g. `claude`, `codex`, `qwen`, `cursor`, `grok`) |
 | `/` | Search the board (see FILTER AND SEARCH) |
-| `esc` | Clear the search |
+| `esc` | Clear the search; with no search, NORMAL mode (see BOARD MODES) |
 | `zh` | Hide / show every completed section (Done) |
 | `z1`-`z9` | Hide / show section N (`z1` Ready, `z2` Waiting, `z3` Working, `z4` Done) |
 | `z0` | Show every section |
 | `enter` | Attach to selected session |
 | `n` | New-agent page (eight steps, one question each; the popup wizard with `new_agent_page` off) |
-| `i` | Focus bottom prompt (quick-spawn) |
+| `i` | INSERT mode (from NORMAL; see BOARD MODES) |
+| hold `k` | Focus bottom prompt (quick-spawn) |
 | `r` | Rename selected (display name; empty resets to slug) |
 | `cc` | Mark selected done / undo (see MARK DONE) |
 | `uc` | Undo done: unmark a running session, or resume an exited one (see MARK DONE) |
@@ -262,7 +285,7 @@ Detach with `qq` (two quick `q`s), **Ctrl+]** (ASCII 0x1d) or `::q`. The session
 
 The popup is never wider than the screen: its agent terminal is 40 columns wide at least while the popup fits, and follows the screen below that. In the mobile layout (60 columns or fewer, see [Mobile layout](#mobile-layout)) the popup becomes a sheet: it fills the screen with only its border, no margin and no padding, so the agent gets `columns - 2` columns. Crossing the breakpoint while attached resizes the agent.
 
-New agents (quick-spawn `i` and the new-agent page) start at the size the popup will give them, so the first attach needs no resize; agents that lay their screen out once, like Antigravity, stay correct. Until the terminal size is known the daemon default (120x32) is used.
+New agents (quick spawn and the new-agent page) start at the size the popup will give them, so the first attach needs no resize; agents that lay their screen out once, like Antigravity, stay correct. Until the terminal size is known the daemon default (120x32) is used.
 
 `rex attach <sel>` from a shell uses the same detach key. It has no banner (see [Banner](#banner)): the agent draws straight on your terminal.
 
@@ -547,7 +570,7 @@ The wizard has no context: a kept page draft gives it the task text only, and th
 
 `:trust [folder]` on the board does the same as `ctrl+a` without starting a session: it saves the repo folder of the selected session's folder (or of the folder rex runs in, or the folder you name) to `auto_trust_dirs` and says which folder it trusted. Sessions already running keep asking; new ones skip the dialog. A refused folder shows why on the status line. `rex trust` does the same from the shell.
 
-If the `rex-daemon` is older than the skills field, the status line says `this rex-daemon ignored skills; run \`rex daemon restart\``. Quick-spawn (`i`) is unchanged.
+If the `rex-daemon` is older than the skills field, the status line says `this rex-daemon ignored skills; run \`rex daemon restart\``. Quick spawn (hold `k`) is unchanged.
 
 ---
 
@@ -582,7 +605,7 @@ With several boards open (more terminals, a workspace board next to the system b
 
 - The header starts with `[<id> <name>]` in the workspace color (`[<id>]` in the mobile layout). A color that is not `#RRGGBB` is ignored and the chip uses the default style.
 - The window border is on by default and uses the workspace color while `window_border` was never set and `window_border_color` is `random`. `window_border`, an explicit `window_border_color`, and `:border` all win. `:border` says `workspace color` instead of `random` in its notice.
-- The new-agent page and the `i` quick spawn start in the workspace root.
+- The new-agent page and the quick spawn (hold `k`, `:spawn`) start in the workspace root.
 - A daemon that does not tag sessions shows every session, with the one notice ``daemon doesn't tag workspaces — `rex daemon restart` ``.
 - With `workspaces` off the scope is inert: the board shows everything, with no chip.
 
@@ -659,7 +682,7 @@ When the daemon hot-restarts, boards reconnect by themselves and an open attach 
 
 ## PROMPT
 
-`i` focuses the bottom prompt. Submitting spawns a session using `default_spawn_tool`, `default_spawn_model`, and `default_spawn_effort` from [settings.md](settings.md). The text becomes the agent's first prompt and the session's title (shown in the description column until an AI summary arrives). The new session is selected when it appears. If the daemon rejects the spawn, the error shows in the status line.
+Holding `k` (see BOARD MODES) or `:spawn` with no text focuses the bottom prompt; `:spawn <text>` spawns with that text at once. Submitting spawns a session using `default_spawn_tool`, `default_spawn_model`, and `default_spawn_effort` from [settings.md](settings.md). The text becomes the agent's first prompt and the session's title (shown in the description column until an AI summary arrives). The new session is selected when it appears. If the daemon rejects the spawn, the error shows in the status line.
 
 ## SEE ALSO
 
