@@ -34,7 +34,7 @@ stdout '^\{"v":1,"cmd":"status","data":\{"needs_input":0,"working":0,"queued":0,
 
 # agent: one line per record, then ok.
 exec rex ls --agent
-stdout '^session id=[0-9a-f]{4} state=done tool=echo model=short effort="" slug=s1 idle_s=\d+ name=""$'
+stdout '^session id=[0-9a-f]{4} state=done tool=echo model=short effort="" slug=s1 idle_s=\d+ expires_in_s=-1 name=""$'
 stdout '^ok cmd=ls count=1$'
 exec rex status -o agent
 stdout '^ok cmd=status needs_input=0 working=0 queued=0 done=1 failed=0$'

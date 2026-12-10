@@ -105,6 +105,7 @@ var errAuditFailed = errors.New("audit record could not be written; session kept
 func (s *Server) runRetireReaper(ctx context.Context) {
 	slog.Info("retire: reaper started", "interval", s.cfg.RetireSweepInterval, "default_ttl", s.RetireDefaultTTL())
 	s.logRestoredRetires()
+	s.sweepExpired()
 	s.sweepRetired()
 	t := time.NewTicker(s.cfg.RetireSweepInterval)
 	defer t.Stop()
@@ -114,6 +115,7 @@ func (s *Server) runRetireReaper(ctx context.Context) {
 			slog.Info("retire: reaper stopped")
 			return
 		case <-t.C:
+			s.sweepExpired()
 			s.sweepRetired()
 		}
 	}

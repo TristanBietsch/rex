@@ -41,6 +41,7 @@ var applyModeOf = map[string]ApplyMode{
 	"boot_screen":  ApplyLive, // read when the board starts, like boot_voice
 	"row_icon_set": ApplyLive, "ascii_glyphs": ApplyLive, "row_icons": ApplyLive,
 	"keybind_preset": ApplyLive, "mouse_enabled": ApplyLive, "retire_after_hours": ApplyLive,
+	"expire_dry_run":      ApplyLive, // the daemon reads it at each sweep
 	"screensaver_enabled": ApplyLive, "screensaver_after_minutes": ApplyLive, "screensaver_keep_awake": ApplyLive,
 	"screensaver_counts": ApplyLive, "screensaver_clock": ApplyLive, "screensaver_drift": ApplyLive,
 	"board_hidden_sections": ApplyLive, // applyLive re-reads it into the board
@@ -54,7 +55,7 @@ var applyModeOf = map[string]ApplyMode{
 	"attach_banner": ApplyNextAttach, "attach_scrollback_lines": ApplyNextAttach,
 	// Read at each spawn.
 	"default_spawn_tool": ApplyNextSpawn, "default_spawn_model": ApplyNextSpawn, "default_spawn_effort": ApplyNextSpawn,
-	"auto_trust_dirs": ApplyNextSpawn, "skip_permissions": ApplyNextSpawn,
+	"auto_trust_dirs": ApplyNextSpawn, "skip_permissions": ApplyNextSpawn, "expire_after_minutes": ApplyNextSpawn,
 	"child_env": ApplyNextSpawn, "env_ssh_agent": ApplyNextSpawn,
 	"resume": ApplyNextSpawn, "spawn_skills": ApplyNextSpawn, "usage_statusline_tap": ApplyNextSpawn,
 	// Features the TUI or CLI reads live, or the daemon applies through its

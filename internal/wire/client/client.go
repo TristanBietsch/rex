@@ -653,6 +653,12 @@ func (c *Client) Retire(sessionID string, ttl time.Duration, reqID string) error
 	return c.send(protocol.IntentRetire, reqID, protocol.Retire{SessionID: sessionID, TTLSeconds: int64(ttl / time.Second)})
 }
 
+// SetExpire sets a session's expiry to after (0 clears it) and restarts its
+// timer. reqID is echoed on the reply.
+func (c *Client) SetExpire(sessionID string, after time.Duration, reqID string) error {
+	return c.send(protocol.IntentSetExpire, reqID, protocol.SetExpire{SessionID: sessionID, ExpireAfterS: int64(after / time.Second)})
+}
+
 // Unretire cancels a pending Retire. reqID is echoed on the reply.
 func (c *Client) Unretire(sessionID, reqID string) error {
 	return c.send(protocol.IntentUnretire, reqID, protocol.Unretire{SessionID: sessionID})

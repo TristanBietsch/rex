@@ -98,6 +98,13 @@ type Config struct {
 	// env_pass. Called at each spawn. nil: fails closed, to allowlist mode
 	// with the base names and the tool's env_pass only.
 	ChildEnv func() childenv.Options
+	// ExpireDefault returns the expiry a new session in a fleet gets when
+	// its NewSession carries none (setting expire_after_minutes; 0 = none).
+	// Called at each spawn. nil: none.
+	ExpireDefault func() time.Duration
+	// ExpireDryRun reports whether the expiry sweep only logs what it would
+	// mark done (setting expire_dry_run). Called at each sweep. nil: off.
+	ExpireDryRun func() bool
 	// ResumeEnabled reports whether the resume feature is on (setting
 	// resume). Called at each spawn and Resume. Off: no conversation id is
 	// preassigned or captured, and a Resume intent is refused. nil: on.
@@ -349,6 +356,10 @@ type Server struct {
 	// retireWaitLogged dedups the "expired but busy" log line per session.
 	retireWaitMu     sync.Mutex
 	retireWaitLogged map[string]bool
+	// expireDryLogged dedups the dry-run line: session id to the deadline
+	// it was logged for.
+	expireDryMu     sync.Mutex
+	expireDryLogged map[string]time.Time
 
 	// Hot restart (hot.go).
 	freezeMu    sync.Mutex

@@ -56,6 +56,18 @@ func TestEffectOf(t *testing.T) {
 		{[]string{"reply", "ab12", "--", "hi"}, "reply", EffectSteer},
 		{[]string{"retire", "ab12"}, "done", EffectRemove},
 		{[]string{"unretire", "ab12"}, "undone", EffectSteer},
+		// An expiry ends the session later, so it is a removal; only
+		// `<sel> off`, which ends nothing, is a steer.
+		{[]string{"expire", "ab12", "off"}, "expire", EffectSteer},
+		{[]string{"expire", "ab12", "off", "-o", "json", "--agent"}, "expire", EffectSteer},
+		{[]string{"expire", "ab12", "30m"}, "expire", EffectRemove},
+		{[]string{"expire", "ab12", "1s"}, "expire", EffectRemove},
+		{[]string{"expire", "ab12"}, "expire", EffectRemove},
+		{[]string{"expire", "-o", "json", "ab12", "off"}, "expire", EffectRemove},
+		{[]string{"expire", "ab12", "off", "1s"}, "expire", EffectRemove},
+		{[]string{"expire", "ab12", "off", "--", "1s"}, "expire", EffectRemove},
+		{[]string{"expire", "ab12", "off", "-x"}, "expire", EffectRemove},
+		{[]string{"expire", "ab12", "OFF"}, "expire", EffectRemove},
 		{[]string{"prune", "-yes"}, "prune", EffectRemove},
 		{[]string{"prune", "-dry-run"}, "prune", EffectRead},
 		{[]string{"prune", "-dry-run", "-yes"}, "prune", EffectRemove},

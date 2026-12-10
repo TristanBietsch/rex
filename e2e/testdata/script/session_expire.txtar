@@ -1,0 +1,43 @@
+# rex expire and rex new -expire: set, show, clear, and a short expiry that
+# marks a finished session done.
+
+daemon-start
+exec rex new --tool echo --model short --slug m1 expire task
+exec rex wait -until done -timeout 20s m1
+
+# set, show, clear
+exec rex expire m1 30m
+stdout '^m1: expires after 30m idle \(in 30m; rex expire [0-9a-f]{4} off to cancel\)$'
+exec rex ls -o agent
+stdout 'slug=m1 idle_s=\d+ expires_in_s=1[78]\d\d '
+exec rex ls -json
+stdout '"slug":"m1".*"expire_after_s":1800'
+exec rex expire m1 off
+stdout '^m1: expiry off$'
+exec rex ls -o agent
+stdout 'slug=m1 idle_s=\d+ expires_in_s=-1 '
+exitcode 5 rex expire m1 5s
+stderr 'want off or a duration'
+exitcode 5 rex expire m1
+exitcode 2 rex expire nope 30m
+
+# a due expiry marks the session done (the retire window then clears it)
+exec rex expire m1 10s
+exec sleep 14
+exec rex ls
+stdout ' m1 .*✓done$'
+exec rex ls -json
+! stdout '"expire_after_s"'
+
+# rex new -expire
+exec rex new --tool echo --model short --slug m2 -expire 1h second task
+exec rex ls -json
+stdout '"slug":"m2".*"expire_after_s":3600'
+exitcode 5 rex new --tool echo --model short --slug m3 -expire nope third task
+stderr 'want off or a duration'
+
+daemon-stop
+
+-- home/.config/rex/config.yaml --
+summary_enabled: false
+model_autodetect: false

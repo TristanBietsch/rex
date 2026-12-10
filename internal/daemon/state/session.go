@@ -77,6 +77,12 @@ type Session struct {
 	// legacy mark persisted before this field existed).
 	RetiredAt time.Time
 
+	// ExpireAfter is the session's expiry (zero = none) and ExpireFrom when
+	// its timer was last restarted (see protocol.SessionSummary.ExpireDeadline).
+	// Both persisted in meta.json.
+	ExpireAfter time.Duration
+	ExpireFrom  time.Time
+
 	// WorkingSince is when the current working stretch began (zero unless
 	// State is working). Maintained by Store.Transition.
 	WorkingSince time.Time
@@ -143,6 +149,15 @@ type Session struct {
 	screen string
 }
 
+// expireViewLocked is the part of the summary the expiry rules read
+// (protocol.SessionSummary.ExpireArmed and ExpireDeadline). Caller holds s.mu.
+func (s *Session) expireViewLocked() protocol.SessionSummary {
+	return protocol.SessionSummary{
+		State: s.State, WaitReason: s.WaitReason, RetireAt: s.RetireAt, LoopID: s.LoopID,
+		LastEventAt: s.LastEventAt, ExpireAfterS: int64(s.ExpireAfter / time.Second), ExpireFrom: s.ExpireFrom,
+	}
+}
+
 // Summary copies the session into a wire-friendly SessionSummary.
 func (s *Session) Summary() protocol.SessionSummary {
 	s.mu.Lock()
@@ -177,6 +192,8 @@ func (s *Session) Summary() protocol.SessionSummary {
 		Name:              s.Name,
 		RetireAt:          s.RetireAt,
 		RetiredAt:         s.RetiredAt,
+		ExpireAfterS:      int64(s.ExpireAfter / time.Second),
+		ExpireFrom:        s.ExpireFrom,
 		WorkingSince:      s.WorkingSince,
 		EndedAt:           s.EndedAt,
 		ResumeID:          s.ResumeID,

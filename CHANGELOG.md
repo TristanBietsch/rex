@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Session expiry.** `rex expire <sel> 30m` (or `rex new -expire 30m`)
+  marks a session done once it has sat settled and unchanged for 30
+  minutes; the usual `retire_after_hours` window then clears it. The timer
+  runs only while the session waits for review or has exited: never while
+  it works or asks a question, so a prompt is never lost. Any state change,
+  new screen line or wait-reason change restarts it, and it fires once.
+  `expire_after_minutes` (default off) gives new fleet sessions an expiry;
+  `expire_dry_run` only logs. `rex ls` shows `EXPIRES` and agent lines
+  `expires_in_s`. New intent `SetExpire`; sessions carry `expire_after_s`
+  and `expire_from`. `rex hook pre-tool-use` treats an expiry as a
+  removal: `rex expire <sel> 30m` and `rex new -expire 30m` ask the user,
+  even for the agent's own sessions; only `rex expire <sel> off` is a
+  steer.
+
 ### Fixed
 
 - **`rex send` to a session that just ended fails.** For a moment after a

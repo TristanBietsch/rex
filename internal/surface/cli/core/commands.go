@@ -51,6 +51,10 @@ type Command struct {
 	// ReadFlags are flags that, alone, make the command read-only
 	// (prune -dry-run, trust -ls), named without dashes.
 	ReadFlags []string
+	// OffSteers makes exactly `<sel> off` (then only output flags) a steer:
+	// rex expire with a duration ends the session later (Effect is remove),
+	// rex expire <sel> off ends nothing.
+	OffSteers bool
 }
 
 // Help section names, in display order.
@@ -125,6 +129,9 @@ var Commands = []Command{
 		Example: "rex done fix-auth -after 24h", Class: ClassAction, Effect: EffectRemove},
 	{Name: "undone", Aliases: []string{"unretire"}, Section: SectionManage, Args: "<sel>", Brief: "<sel>", Short: "cancel a pending done",
 		Example: "rex undone fix-auth", Class: ClassAction, Effect: EffectSteer},
+	{Name: "expire", Section: SectionManage, Args: "<sel> <duration|off>", Brief: "<sel> <30m|off>", Short: "mark done after idle this long",
+		Long:    "Mark the session done once it has been settled (waiting for review, or exited) and unchanged this long; off cancels. Never while it works or asks a question. Restarts the timer.",
+		Example: "rex expire fix-auth 30m", Class: ClassAction, Effect: EffectRemove, OffSteers: true},
 	{Name: "complete", Section: SectionManage, Args: "<sel>", Brief: "<sel>", Short: "stop a session now and mark it done",
 		Example: "rex complete fix-auth", Class: ClassAction, Effect: EffectRemove},
 	{Name: "resume", Section: SectionManage, Args: "<sel> [-print]", Brief: "<sel> [-print]", Short: "respawn an exited session",

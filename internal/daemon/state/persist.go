@@ -511,7 +511,13 @@ func fromSummary(sum protocol.SessionSummary) *Session {
 	if protocol.ValidWorkspaceID(sum.WorkspaceID) {
 		wsID = sum.WorkspaceID
 	}
+	// And the expiry, which can end the session.
+	expAfter, expFrom := time.Duration(sum.ExpireAfterS)*time.Second, sum.ExpireFrom
+	if !protocol.ValidExpireAfter(expAfter) {
+		expAfter, expFrom = 0, time.Time{}
+	}
 	return &Session{
+		ExpireAfter: expAfter, ExpireFrom: expFrom,
 		WorkspaceID: wsID,
 		ID:          sum.ID, ShortID: sum.ShortID, ToolID: sum.ToolID, ModelID: sum.ModelID,
 		Effort: sum.Effort, Slug: sum.Slug, CWD: sum.CWD,

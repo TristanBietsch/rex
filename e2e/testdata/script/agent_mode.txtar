@@ -6,7 +6,7 @@ exec rex new -tool echo -model short -slug s1 hello
 
 env REX_AGENT=1
 exec rex ls
-stdout '^session id=\S+ state=\S+ tool=echo model=short effort="" slug=s1 idle_s=\d+ name=""$'
+stdout '^session id=\S+ state=\S+ tool=echo model=short effort="" slug=s1 idle_s=\d+ expires_in_s=-1 name=""$'
 stdout '^ok cmd=ls count=1$'
 ! stderr .
 

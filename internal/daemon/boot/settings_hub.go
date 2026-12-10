@@ -292,7 +292,8 @@ func SummaryScheduleApplier(w *summarizer.Worker) func(*settings.Store) {
 }
 
 // WireSpawnReads points cfg's spawn-time settings reads (AutoTrustDirs,
-// SkipPermissions, ChildEnv, ResumeEnabled, SkillsEnabled, SnapshotsEnabled, UsageTap)
+// SkipPermissions, ChildEnv, ResumeEnabled, SkillsEnabled, SnapshotsEnabled, UsageTap,
+// ExpireDefault, ExpireDryRun)
 // at the hub's current settings, so each spawn sees the latest reload. socket
 // is the daemon's own socket, as UsageTap takes it.
 func (h *SettingsHub) WireSpawnReads(cfg *server.Config, socket string) {
@@ -303,6 +304,16 @@ func (h *SettingsHub) WireSpawnReads(cfg *server.Config, socket string) {
 	cfg.SkillsEnabled = func() bool { return SpawnSkillsEnabled(h.Current()) }
 	cfg.SnapshotsEnabled = func() bool { return TurnSnapshotsEnabled(h.Current()) }
 	cfg.UsageTap = UsageTap(socket, h.Current)
+	cfg.ExpireDefault = func() time.Duration { return ExpireDefault(h.Current()) }
+	cfg.ExpireDryRun = func() bool { on, _ := h.Current().Get("expire_dry_run").(bool); return on }
+}
+
+// ExpireDefault is the expire_after_minutes setting as a duration (0 = off).
+func ExpireDefault(s *settings.Store) time.Duration {
+	if m, ok := s.Get("expire_after_minutes").(int); ok && m > 0 {
+		return time.Duration(m) * time.Minute
+	}
+	return 0
 }
 
 // RetireTTL is the retire_after_hours setting as a duration (0 = unset).

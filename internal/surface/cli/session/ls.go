@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,10 +59,30 @@ func RunLs(args []string) error {
 	st, _, _ := settings.LoadDefault()
 	return p.Emit(core.Result{
 		Cmd:    "ls",
-		Data:   filtered,
+		Data:   lsData(filtered, p.Now()),
 		View:   lsView(filtered, p.Now(), p.Glyphs, lsOpts{Waiting: settings.FeatureOn(st, "waiting_section"), Wide: *wide, Times: *wide && featureOn("timestamps"), Resume: *wide && featureOn("resume")}),
 		Legacy: func(w io.Writer) error { return core.WriteSessionsJSONL(w, filtered) },
 	})
+}
+
+// lsRow is one session in `rex ls -o json`: the session as the daemon sent
+// it plus expires_in_s, the seconds until its expiry marks it done (omitted
+// with no expiry or while the timer is paused).
+type lsRow struct {
+	protocol.SessionSummary
+	ExpiresInS *int64 `json:"expires_in_s,omitempty"`
+}
+
+func lsData(sessions []protocol.SessionSummary, now time.Time) []lsRow {
+	rows := make([]lsRow, len(sessions))
+	for i, s := range sessions {
+		rows[i].SessionSummary = s
+		if left, ok := s.ExpiresIn(now); ok {
+			n := int64(left.Seconds())
+			rows[i].ExpiresInS = &n
+		}
+	}
+	return rows
 }
 
 // lsOpts selects the extra `-wide` columns.
@@ -109,6 +130,19 @@ func endedAt(s protocol.SessionSummary) time.Time {
 	return time.Time{}
 }
 
+// expiresCell is the EXPIRES text ("" with no expiry, "-" while paused, else
+// the time left) and expires_in_s (-1 with no expiry or while paused).
+func expiresCell(s protocol.SessionSummary, now time.Time) (string, int) {
+	if s.ExpireAfterS <= 0 {
+		return "", -1
+	}
+	left, ok := s.ExpiresIn(now)
+	if !ok {
+		return "-", -1
+	}
+	return shortDuration(left), int(left.Seconds())
+}
+
 func rfc3339(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -147,6 +181,13 @@ func lsView(sessions []protocol.SessionSummary, now time.Time, g core.Glyphs, op
 		{Key: "idle", Title: "Idle", Align: core.AlignRight, Formats: human},
 		{Key: "idle_s", Title: "Idle s", Formats: agent},
 	}
+	// EXPIRES only when some session has an expiry; agent lines always
+	// carry expires_in_s (-1 when none or paused).
+	expiring := slices.ContainsFunc(sessions, func(s protocol.SessionSummary) bool { return s.ExpireAfterS > 0 })
+	if expiring {
+		cols = append(cols, core.Col{Key: "expires", Title: "Expires", Align: core.AlignRight, Formats: human})
+	}
+	cols = append(cols, core.Col{Key: "expires_in_s", Title: "Expires in s", Formats: agent})
 	if opts.Wide && opts.Times {
 		// Before NAME, which stays last in txt.
 		cols = append(cols,
@@ -214,6 +255,11 @@ func lsView(sessions []protocol.SessionSummary, now time.Time, g core.Glyphs, op
 			{Text: strings.TrimSuffix(ago, " ago"), Tone: core.ToneDim},
 			{Text: fmt.Sprint(idleS), Raw: idleS},
 		}
+		expText, expS := expiresCell(s, now)
+		if expiring {
+			cells = append(cells, core.Cell{Text: expText, Tone: core.ToneDim})
+		}
+		cells = append(cells, core.Cell{Text: fmt.Sprint(expS), Raw: expS})
 		if opts.Wide && opts.Times {
 			end := endedAt(s)
 			cells = append(cells,

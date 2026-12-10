@@ -183,6 +183,17 @@ var Registry = []Setting{
 		Help: "Hours a session marked done (c) lingers before rex kills it and deletes its transcript. Typing into it cancels; a working session waits until it settles.",
 	},
 	{
+		ID: "expire_after_minutes", Label: "Expire fleet after (min)", Section: SectionBehavior, Apply: ApplyNextSpawn,
+		Type: TypeInt, Default: 0,
+		Min: 0, Max: 525600,
+		Help: "Minutes a new session in a fleet may sit finished and unchanged before rex marks it done (then cleared after retire_after_hours). 0 turns it off. A session asking a question or still working never expires. rex new -expire sets one session; applies to new sessions.",
+	},
+	{
+		ID: "expire_dry_run", Label: "Expiry dry run", Section: SectionBehavior, Apply: ApplyLive,
+		Type: TypeBool, Default: false,
+		Help: "Expiry only writes what it would mark done to the daemon log and changes nothing.",
+	},
+	{
 		ID: "attach_scrollback_lines", Label: "Attach scrollback lines", Section: SectionBehavior, Apply: ApplyNextAttach,
 		Type: TypeInt, Default: 5000,
 		Min: 0, Max: 50000,

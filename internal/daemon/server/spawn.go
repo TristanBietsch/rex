@@ -63,6 +63,15 @@ func spawnSession(ctx context.Context, intentID string, p protocol.NewSession, s
 			p.Effort, p.ToolID, p.ModelID, strings.Join(model.Effort.Options, ", "))
 	}
 
+	expireAfter, err := srv.newSessionExpiry(p)
+	if err != nil {
+		slog.Warn("spawn: rejected", "req_id", intentID, "slug", p.Slug, "reason", err)
+		return "", badIntent(err)
+	}
+	if loopID != "" {
+		expireAfter = 0 // the loop owns its sessions' lifecycle
+	}
+
 	if len(p.Skills) > 0 {
 		if err := srv.checkSkillsSupported(tool); err != nil {
 			slog.Warn("spawn: rejected", "req_id", intentID, "slug", p.Slug, "reason", err)
@@ -172,6 +181,10 @@ func spawnSession(ctx context.Context, intentID string, p protocol.NewSession, s
 		Skills:      slices.Clone(p.Skills),
 		LoopID:      loopID,
 		LoopIter:    loopIter,
+	}
+	if expireAfter > 0 {
+		sess.ExpireAfter, sess.ExpireFrom = expireAfter, created
+		slog.Info("spawn: expiry set", "slug", p.Slug, "fleet", p.Fleet, "expire_after_s", int64(expireAfter.Seconds()))
 	}
 	sess.SetRequestedBy(by) // whatever the prompt: meta.json says who started it
 	if cfg.Audit != nil {

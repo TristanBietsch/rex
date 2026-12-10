@@ -603,9 +603,11 @@ func (c *checker) rex(args []string, appended bool) {
 	}
 }
 
-// spawn reads rex new's flags with rex new's own flag set.
+// spawn reads rex new's flags with rex new's own flag set. -expire with
+// anything but off schedules the session's removal, so it asks like any
+// removal (rex done, rex expire <sel> 30m).
 func (c *checker) spawn(rest []string, appended bool) {
-	fleet, trust, err := session.ParseNewFlags(rest)
+	fleet, trust, expire, err := session.ParseNewFlags(rest)
 	switch {
 	case errors.Is(err, flag.ErrHelp):
 		return // rex new only prints its help
@@ -615,6 +617,10 @@ func (c *checker) spawn(rest []string, appended bool) {
 		c.v.add(Deny, "rex new -trust is for a person at a terminal")
 	case c.p.Own != "" && (appended || !strings.HasPrefix(fleet, c.p.Own)):
 		c.v.add(Deny, fmt.Sprintf("rex new needs -fleet %s<name> so the session is marked as yours", c.p.Own))
+	case expire != "" && expire != "off":
+		c.v.add(Ask, "rex new -expire ends the session later; the user confirms each one")
+	case appended:
+		c.v.add(Ask, "rex new with arguments added by another program (they could set -expire)")
 	}
 }
 

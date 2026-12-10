@@ -29,6 +29,7 @@ type newFlags struct {
 	socket                                      *core.SocketFlag
 	out                                         *core.OutputFlags
 	tool, model, effort, slug, cwd, fleet, name *string
+	expire                                      *string
 	skills                                      core.StringList
 	trust, noAttach                             *bool
 	wait                                        *time.Duration
@@ -46,6 +47,7 @@ func newFlagSet() *newFlags {
 	f.cwd = fs.String("cwd", "", "working directory for the agent (defaults to $PWD)")
 	f.fleet = fs.String("fleet", "", "fleet name (optional; groups related sessions)")
 	f.name = fs.String("name", "", "display name (optional; the slug is shown when empty)")
+	f.expire = fs.String("expire", "", "mark done after this long settled and unchanged (e.g. 30m), or off; default expire_after_minutes for a fleet session")
 	fs.Var(&f.skills, "skill", "skill `NAME` from ~/.config/rex/skills to load into this session (repeatable; see rex skills)")
 	f.trust = fs.Bool("trust", false, "trust the working folder for this session only (answers the agent's trust dialog; only at a terminal; nothing is saved, see `rex trust` to save it)")
 	f.noAttach = fs.Bool("no-attach", true, "(deprecated, no effect)")
@@ -54,13 +56,13 @@ func newFlagSet() *newFlags {
 }
 
 // ParseNewFlags reads rex new's arguments with rex new's own flag set and
-// returns the -fleet and -trust they set, for the hook guard. Like RunNew
+// returns the -fleet, -trust and -expire they set, for the hook guard. Like RunNew
 // it parses flags anywhere before `--`, a flag that takes a value takes the
 // next argument even when it starts with "-", and the last of a repeated
 // flag wins. It prints nothing and has no side effects. flag.ErrHelp means
 // rex new would only print its help; any other error means rex new would
 // refuse the arguments.
-func ParseNewFlags(args []string) (fleet string, trust bool, err error) {
+func ParseNewFlags(args []string) (fleet string, trust bool, expire string, err error) {
 	f := newFlagSet()
 	f.fs.SetOutput(io.Discard)
 	f.fs.Usage = func() {}
@@ -69,14 +71,14 @@ func ParseNewFlags(args []string) (fleet string, trust bool, err error) {
 	}
 	for len(args) > 0 {
 		if err := f.fs.Parse(args); err != nil {
-			return "", false, err
+			return "", false, "", err
 		}
 		args = f.fs.Args()
 		if len(args) > 0 {
 			args = args[1:] // a positional; flags may follow it
 		}
 	}
-	return *f.fleet, *f.trust, nil
+	return *f.fleet, *f.trust, *f.expire, nil
 }
 
 // RunNew spawns a new agent session non-interactively.
@@ -98,6 +100,17 @@ func RunNew(args []string) error {
 	*name, err = checkNewExtras(*name, skillNames)
 	if err != nil {
 		return err
+	}
+	var expireS int64 // 0: the daemon's default
+	if *f.expire != "" {
+		d, err := parseExpire("new", *f.expire)
+		if err != nil {
+			return err
+		}
+		expireS = int64(d / time.Second)
+		if d == 0 {
+			expireS = -1 // off, even in a fleet with a default
+		}
 	}
 
 	absCwd, err := resolveNewCwd(*cwd)
@@ -152,6 +165,7 @@ func RunNew(args []string) error {
 		ToolID: *tool, ModelID: *model, Effort: *effort,
 		Slug: *slug, Title: prompt, CWD: *cwd, InitialPrompt: prompt,
 		Fleet: *fleet, Name: *name, Skills: skillNames, TrustFolder: *trust,
+		ExpireAfterS: expireS,
 	}
 	// Start the agent at this terminal's size when there is one, so `rex
 	// attach` from it needs no first resize (0, 0 lets the daemon choose).

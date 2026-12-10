@@ -19,6 +19,7 @@ const (
 	IntentSetSessionName   = "SetSessionName"
 	IntentRetire           = "Retire"
 	IntentUnretire         = "Unretire"
+	IntentSetExpire        = "SetExpire"
 	IntentResume           = "Resume"
 	IntentReload           = "Reload"
 	// IntentRestart asks the daemon to restart; see Restart.
@@ -151,6 +152,12 @@ type NewSession struct {
 	// and audit. Metadata only: the daemon accepts it and does not store it
 	// yet. A daemon that predates the field ignores it.
 	ContextSummary []ContextRef `json:"context_summary,omitempty"`
+	// ExpireAfterS is the session's expiry in seconds (see
+	// SessionSummary.ExpireAfterS): 0 takes the daemon's default
+	// (expire_after_minutes, for sessions in a fleet only), a negative value
+	// means none, a positive one must be within MinExpireAfter and
+	// MaxExpireAfter, else the intent is bad_intent.
+	ExpireAfterS int64 `json:"expire_after_s,omitempty"`
 }
 
 // MaxInitialPromptBytes caps NewSession.InitialPrompt (UTF-8 bytes). It
@@ -241,6 +248,15 @@ type SetSessionName struct {
 type Retire struct {
 	SessionID  string `json:"session_id"`
 	TTLSeconds int64  `json:"ttl_seconds,omitempty"`
+}
+
+// SetExpire sets a session's expiry to ExpireAfterS seconds and restarts
+// its timer; 0 clears it. A positive value must be within MinExpireAfter
+// and MaxExpireAfter, else the intent is bad_intent. ExpireAfterS is sent
+// without omitempty so 0 is explicit.
+type SetExpire struct {
+	SessionID    string `json:"session_id"`
+	ExpireAfterS int64  `json:"expire_after_s"`
 }
 
 // Unretire cancels a pending Retire. Fails with bad_state once the daemon has

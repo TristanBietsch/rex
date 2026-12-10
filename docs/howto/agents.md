@@ -84,7 +84,8 @@ the strictest decision wins:
 |---|---|
 | Reads: `ls`, `status`, `log`, `wait`, `export`, `-h`, `prune -dry-run` | pass |
 | `rm`, `prune`, `done`, `complete`, `archive`, `undo`, `redo` | ask |
-| `reply`, `send`, `name`, `rename`, `resume`, `undone`, `fleet set` to a session outside the `-own` fleet | ask |
+| `expire <sel> <duration>` and `new -expire <duration>`: an expiry ends the session later, even the caller's own | ask |
+| `reply`, `send`, `name`, `rename`, `resume`, `undone`, `expire <sel> off`, `fleet set` to a session outside the `-own` fleet | ask |
 | `reply` or `send` to a session showing a permission prompt or a question | ask |
 | A selector it cannot resolve or that is not the first argument, a `-socket`, an unknown command | ask |
 | A shell reading a script, stdin or a heredoc, `source`, or a command name from a variable, glob or brace pattern, in a line that mentions rex | ask |
