@@ -165,6 +165,7 @@ that needs no API key: [docs/quickstart.md](docs/quickstart.md).
 | Open a workspace board | `rex here` (needs `workspaces`) | [workspaces.md](docs/workspaces.md) |
 | Undo an agent's turn | `rex undo <sel>` (needs `turn_snapshots`) | [snapshots.md](docs/snapshots.md) |
 | Export a transcript | `rex export <sel>` | [export.md](docs/export.md) |
+| Desktop notifications | `rex config set notify_desktop true`, `rex notify test` | [settings.md](docs/settings.md#desktop-notifications) |
 | Guided tour, agent check | `rex onboard`, `rex onboard -check` | [cli.md](docs/cli.md#rex-onboard) |
 | Check the install | `rex doctor` | [cli.md](docs/cli.md#rex-doctor) |
 | Script rex from CI or an agent | `rex --agent ...`, `rex wait` | [howto/headless-ci.md](docs/howto/headless-ci.md) |

@@ -483,7 +483,7 @@ var Registry = []Setting{
 	{
 		ID: "soundset", Label: "Soundset", Section: SectionAudio, Apply: ApplyLive,
 		Type: TypeEnum, Default: "factorio",
-		Options: []string{"factorio", "evangelion", "bell", "chiptune", "off"},
+		Options: []string{"factorio", "evangelion", "bell", "chiptune", "signal", "off"},
 		Help:    "Synthesized tone catalog.",
 	},
 	{
@@ -505,7 +505,36 @@ var Registry = []Setting{
 	{
 		ID: "audio_dedupe", Label: "One sound across boards", Section: SectionAudio, Apply: ApplyLive,
 		Type: TypeBool, Default: true,
-		Help: "With several boards open, a session's sound (needs input, resume, done, new, deleted) plays once, from one board, instead of once per board.",
+		Help: "With several boards open, a session's sound (needs input, resume, done, failed, new, deleted) plays once, from one board, instead of once per board.",
+	},
+	{
+		ID: "notify_desktop", Label: "Desktop notifications", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeBool, Default: false,
+		Help: "The daemon posts a desktop notification when a session needs input, finishes its turn, ends, fails or crashes, with or without a board open. macOS: terminal-notifier when installed, else osascript. Linux: notify-send when installed. Try it with rex notify test.",
+	},
+	{
+		ID: "notify_events", Label: "Notify on", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeString, Default: "input,review,done,failed,crashed", ListSep: ",",
+		Free: true, Normalize: normalizeNotifyEvents,
+		Help: "Which events post a desktop notification, comma-separated: input (a question or approval), review (finished its turn), done, failed, crashed. Empty: none.",
+	},
+	{
+		ID: "notify_quiet_hours", Label: "Quiet hours", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeString, Default: "",
+		Free: true, Normalize: normalizeQuietHours,
+		Help: "No desktop notifications between these local times, HH:MM-HH:MM (22:00-07:00 crosses midnight). Notifications in that window are dropped, not held. Empty: off. Board sounds are not affected.",
+	},
+	{
+		ID: "notify_gap", Label: "Notify gap (s)", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeInt, Default: 15,
+		Min: 0, Max: 600,
+		Help: "At most one desktop notification per fleet (or per session outside a fleet) every this many seconds. Events in between are folded into one notification at the end of the gap. 0: every event.",
+	},
+	{
+		ID: "notify_click_app", Label: "Notification click", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeString, Default: "auto",
+		Options: NotifyClickApps, Free: true, Normalize: normalizeNotifyClickApp,
+		Help: "macOS: the app a click on a desktop notification brings to the front. auto: the first installed of Ghostty, iTerm, WezTerm, kitty, Alacritty, Warp, Terminal. Or a name from that list, or a bundle id (com.mitchellh.ghostty). off: no click action. Needs terminal-notifier: an osascript notification opens Script Editor on a click.",
 	},
 	// Advanced
 	{

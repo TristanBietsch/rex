@@ -105,7 +105,9 @@ func TestStateChangeNotifyPerTransition(t *testing.T) {
 		{"working to done plays done", protocol.StateWorking, protocol.StateDone, []string{audio.EventDone}},
 		{"queued to needs_input is silent", protocol.StateQueued, protocol.StateNeedsInput, nil},
 		{"queued to working is silent", protocol.StateQueued, protocol.StateWorking, nil},
-		{"needs_input to crashed is silent", protocol.StateNeedsInput, protocol.StateCrashed, nil},
+		{"needs_input to crashed plays failed", protocol.StateNeedsInput, protocol.StateCrashed, []string{audio.EventFailed}},
+		{"working to failed plays failed", protocol.StateWorking, protocol.StateFailed, []string{audio.EventFailed}},
+		{"failed to failed is silent", protocol.StateFailed, protocol.StateFailed, nil},
 		{"done to done is silent", protocol.StateDone, protocol.StateDone, nil},
 	}
 	for _, tc := range cases {

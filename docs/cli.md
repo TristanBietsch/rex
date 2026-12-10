@@ -611,6 +611,16 @@ rex config lua-export [-o FORMAT]
 
 ---
 
+## rex notify
+
+```sh
+rex notify test [input|review|done|failed|crashed] [-o FORMAT] [--agent]
+```
+
+Posts the desktop notification the daemon sends for that event (default `input`), for a pretend session called `notify-test`, through the backend this machine has (macOS: `terminal-notifier`, else `osascript`; Linux: `notify-send`). Then it plays the event's sound from the current `soundset` at `master_volume`, and waits for it to end. It ignores `notify_desktop`, `notify_events` and `notify_quiet_hours`, and says when `notify_desktop` is off. It uses `notify_click_app` as the click action, as the daemon does (`terminal-notifier` only). Prints the backend, the sound (`played signal/failed`, or why not: `sound_enabled` off, soundset `off`, no audio device, or a soundset without that sound) and the click app's bundle id (empty for none). Agent mode: `ok cmd=notify event=… backend=… sound=… notify_desktop=… click=…`; `-o json` adds `soundset`. Exit **1** when no backend could post (`no notification posted`); the sound still plays. Exit **5** for an unknown event. Settings: [settings.md](settings.md#desktop-notifications).
+
+---
+
 ## rex theme
 
 ```sh
