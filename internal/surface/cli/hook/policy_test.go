@@ -83,6 +83,8 @@ func TestPolicy_CheckBash(t *testing.T) {
 		// Spawning: only into the caller's fleet, never with -trust.
 		{"rex new -tool claude -model haiku -fleet mgr-t -- hi", Pass},
 		{"rex new -tool claude -model haiku -fleet=mgr-t -cwd /tmp -- hi", Pass},
+		{"rex new -tool claude -model haiku -fleet mgr-t -expire 30m -- hi", Pass},
+		{"rex new -tool claude -model haiku -expire 30m -- hi", Deny},
 		{"rex new -tool claude -model haiku --fleet mgr-t < brief.txt", Pass},
 		{"rex new -tool claude -model haiku < brief.txt", Deny},
 		{"rex new -tool claude -fleet team -- hi", Deny},
@@ -121,6 +123,9 @@ func TestPolicy_CheckBash(t *testing.T) {
 		{"rex name -clear ab12", Ask}, // a flag before the selector could take it as its value
 		{"rex fleet set ab12 mgr-other", Pass},
 		{"rex undone ab12", Pass},
+		{"rex expire ab12 30m", Pass}, // an expiry on the caller's own session
+		{"rex expire 4cba 30m", Ask},  // never on anyone else's without the user
+		{"rex expire -socket /tmp/other.sock ab12 30m", Ask},
 		{"rex reply cd34 -- 1", Ask},
 		{"rex send cd34", Ask},
 		{"rex reply 4cba -- yes", Ask},

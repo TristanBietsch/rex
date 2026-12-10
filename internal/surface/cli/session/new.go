@@ -29,6 +29,7 @@ type newFlags struct {
 	socket                                      *core.SocketFlag
 	out                                         *core.OutputFlags
 	tool, model, effort, slug, cwd, fleet, name *string
+	expire                                      *string
 	skills                                      core.StringList
 	trust, noAttach                             *bool
 	wait                                        *time.Duration
@@ -46,6 +47,7 @@ func newFlagSet() *newFlags {
 	f.cwd = fs.String("cwd", "", "working directory for the agent (defaults to $PWD)")
 	f.fleet = fs.String("fleet", "", "fleet name (optional; groups related sessions)")
 	f.name = fs.String("name", "", "display name (optional; the slug is shown when empty)")
+	f.expire = fs.String("expire", "", "mark done after this long settled and unchanged (e.g. 30m), or off; default expire_after_minutes for a fleet session")
 	fs.Var(&f.skills, "skill", "skill `NAME` from ~/.config/rex/skills to load into this session (repeatable; see rex skills)")
 	f.trust = fs.Bool("trust", false, "trust the working folder for this session only (answers the agent's trust dialog; only at a terminal; nothing is saved, see `rex trust` to save it)")
 	f.noAttach = fs.Bool("no-attach", true, "(deprecated, no effect)")
@@ -98,6 +100,17 @@ func RunNew(args []string) error {
 	*name, err = checkNewExtras(*name, skillNames)
 	if err != nil {
 		return err
+	}
+	var expireS int64 // 0: the daemon's default
+	if *f.expire != "" {
+		d, err := parseExpire("new", *f.expire)
+		if err != nil {
+			return err
+		}
+		expireS = int64(d / time.Second)
+		if d == 0 {
+			expireS = -1 // off, even in a fleet with a default
+		}
 	}
 
 	absCwd, err := resolveNewCwd(*cwd)
@@ -152,6 +165,7 @@ func RunNew(args []string) error {
 		ToolID: *tool, ModelID: *model, Effort: *effort,
 		Slug: *slug, Title: prompt, CWD: *cwd, InitialPrompt: prompt,
 		Fleet: *fleet, Name: *name, Skills: skillNames, TrustFolder: *trust,
+		ExpireAfterS: expireS,
 	}
 	// Start the agent at this terminal's size when there is one, so `rex
 	// attach` from it needs no first resize (0, 0 lets the daemon choose).

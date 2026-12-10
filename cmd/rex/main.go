@@ -137,6 +137,8 @@ func run(args []string) error {
 		return session.RunDone(args[1:])
 	case "undone", "unretire":
 		return session.RunUndone(args[1:])
+	case "expire":
+		return session.RunExpire(args[1:])
 	case "archive":
 		return session.RunArchive(args[1:])
 	case "resume":

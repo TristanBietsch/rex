@@ -61,6 +61,7 @@ Store broadcasts are gated until `Hello` completes on that connection.
 | `SetSessionName` | yes | `session_id`, `name` (always sent; `""` clears; normalized, max 64 runes). `name_taken` when another session holds the name (see [Unique names](#unique-names)) |
 | `Retire` | yes | `session_id`, `ttl_seconds` (0 = daemon default; 10 s – 365 d). Marks done; no-op if already marked |
 | `Unretire` | yes | `session_id`. `bad_state` once the reaper has claimed the session |
+| `SetExpire` | yes | `session_id`, `expire_after_s` (always sent; `0` clears; else 10 s – 365 d, `bad_intent` outside). Sets the expiry and restarts its timer (`expire_from` = now); patches `expire_after_s` and `expire_from`, also when nothing changed |
 | `Resume` | yes | `session_id`. Makes the session live and not marked done; see [Resume](#resume) |
 | `Undo` | yes | `session_id`, `turns` (0 = 1; at most 1000), `force`, `dry_run`, `expect`. Restores the folder from the turn snapshots; see [Undo and Redo](#undo-and-redo) |
 | `Redo` | yes | `session_id`, `force`, `dry_run`, `expect`. Brings back what the last `Undo` replaced |
@@ -151,6 +152,7 @@ An intent whose envelope carries a non-empty `id` gets exactly one terminal repl
 | `Rename`, `SetSessionName` | `Ack` | The `SessionUpdated` broadcast arrives first |
 | `SetSessionFleet` | `Ack` | |
 | `Retire`, `Unretire` | `Ack` | Also when nothing changed |
+| `SetExpire` | `Ack` | The `SessionUpdated` broadcast arrives first |
 | `Resume` | `Ack` | The `queued` patch arrives first when an exited session respawns; also when it was already running |
 | `Delete` | `Ack` | The `SessionRemoved` broadcast arrives first |
 | `Complete` | `Ack` | Termination requested, not finished |
@@ -201,6 +203,8 @@ An intent whose envelope carries a non-empty `id` gets exactly one terminal repl
 `last_event_at` is the last real activity — the session's creation (it equals `started_at` until something else happens; a daemon that predates this leaves it zero until the first event, and clients then fall back to `started_at`), a state change, a new screen line, or the child's exit; stats and digest treat it as a finished session's end. Metadata edits (`rename`, fleet, `name`, retire, AI `description`) leave it unchanged and their patches omit it.
 
 Patches for `name` always carry the key (`""` = cleared). Patches for `retire_at`, `retired_at`, `working_since` and `ended_at` send `null` to clear (`ended_at` clears when a session goes live again; every terminal state change carries `ended_at` and `working_since: null`; a `Resume` of an exited session also patches `exit_code: null`); a mark patches `retire_at` and `retired_at` together.
+
+`expire_after_s` (the session's expiry in seconds; omitted when none) and `expire_from` (RFC 3339; when the expiry timer was last restarted by something that does not move `last_event_at`: setting the expiry, or a `wait_reason` change; omitted when no expiry). The expiry fires at `max(last_event_at, expire_from) + expire_after_s` while the session is settled (`needs_input` with `wait_reason` `review`, or `done`, `failed`, `crashed`), not marked done and not a loop session; the daemon then marks it done as `Retire` with the default ttl would, in one patch `{retire_at, retired_at, expire_after_s: 0, expire_from: null}`. A `wait_reason` patch on a session with an expiry also carries `expire_from`. `NewSession.expire_after_s`: `0` takes `expire_after_minutes` for a session with a `fleet` (none otherwise), negative means none, positive must be 10 s – 365 d (`bad_intent` otherwise).
 
 On disk the same shape is stored in `meta.json`. See [paths.md](paths.md).
 

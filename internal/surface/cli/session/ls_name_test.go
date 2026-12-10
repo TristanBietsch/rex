@@ -19,7 +19,7 @@ func TestLsDoneMarkerOnlyInTextAndTXT(t *testing.T) {
 		require.NotContains(t, out, "✓done", f)
 		require.Contains(t, out, "Tests", f)
 	}
-	require.Contains(t, emitLs(t, "agent", 80, false, ss), `slug=write-tests idle_s=3600 name=Tests`)
+	require.Contains(t, emitLs(t, "agent", 80, false, ss), `slug=write-tests idle_s=3600 expires_in_s=-1 name=Tests`)
 }
 
 // A narrow terminal never loses NAME: it moves to a dim second line.

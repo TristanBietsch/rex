@@ -18,6 +18,10 @@ The `rex-daemon` process. Owns the Unix socket, session store, and one PTY super
 
 One-line activity summary on a session row. Optional. Produced by the local summarizer (Ollama) when enabled.
 
+## expiry
+
+Per-session idle timer (`rex expire`, `rex new -expire`, `expire_after_minutes` for fleet sessions). Once the session has been settled (waiting for review, or exited) and unchanged that long, the daemon **marks it done**, which then clears it after `retire_after_hours`. Paused while the session works or asks a question. Fires once. `expire_after_s` and `expire_from` on the wire.
+
 ## fleet
 
 Named label on a session. Groups related work. Set with `rex fleet set` or at spawn time.

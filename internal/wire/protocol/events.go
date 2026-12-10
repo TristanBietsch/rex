@@ -104,6 +104,16 @@ type SessionSummary struct {
 	// clients then show the mark without a time.
 	RetiredAt time.Time `json:"retired_at,omitzero"`
 
+	// ExpireAfterS is the session's expiry in seconds (0 = none): once the
+	// session has been settled and unchanged this long, the daemon marks it
+	// done as RetireAt does. See ExpireDeadline and ExpireArmed.
+	ExpireAfterS int64 `json:"expire_after_s,omitempty"`
+
+	// ExpireFrom is when the expiry timer was last restarted by something
+	// that does not move LastEventAt (setting the expiry, a WaitReason
+	// change). Zero unless an expiry is set. Patched with ExpireAfterS.
+	ExpireFrom time.Time `json:"expire_from,omitzero"`
+
 	// WorkingSince is when the current uninterrupted working stretch began.
 	// Zero unless State is working. Drives the long-running badge.
 	WorkingSince time.Time `json:"working_since,omitzero"`

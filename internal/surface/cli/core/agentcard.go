@@ -13,13 +13,15 @@ line: <kind> key=value…  bare [A-Za-z0-9._:/@+%-]+ or "quoted"; empty ""
 end:  stdout "ok cmd=<c> …" | stderr "error code=N kind=K msg=… hint=…"
 exit: 0 ok 1 error 2 not_found 3 ambiguous 4 daemon_unreachable 5 invalid_args 6 refused 7 timeout
 sel:  short id (4+ hex) | slug | full id
-read  rex ls [-state S] [-tool T]   -> session id state tool model effort slug idle_s name
+read  rex ls [-state S] [-tool T]   -> session id state tool model effort slug idle_s expires_in_s name
       rex status                    -> ok needs_input working queued done failed (exit 1 if needs_input>0)
       rex log <sel> -n 50           -> transcript text, ANSI stripped
       rex wait <sel> -until needs_input -timeout 10m   (any = done, failed or crashed)
 write rex new -tool claude -model opus [-cwd D] -- <prompt> -> ok cmd=new id slug
       rex reply <sel> -- <text> (then Enter) | rex send <sel> -- <bytes> (no Enter)
       rex done <sel> | rex resume <sel> | rex rm <sel> -force | rex prune -yes
+      rex expire <sel> 30m|off | rex new -expire 30m … -> marked done after 30m settled and unchanged
+      (never while working or asking a question; expires_in_s -1 = none or paused)
 never rex (TUI), rex attach, rex setup without -yes, rex onboard without -check: interactive, exit 5 here
 more  rex <cmd> -h · rex errors -n 5 · formats: -o json|txt|md
 `

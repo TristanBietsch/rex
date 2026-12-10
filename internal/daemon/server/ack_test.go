@@ -138,6 +138,12 @@ func TestEveryIntentWithAnIDGetsExactlyOneTerminalReply(t *testing.T) {
 		{intent: protocol.IntentSetSessionFleet, payload: protocol.SetSessionFleet{SessionID: "s1", Fleet: "f"}, want: ack, session: "s1"},
 		{intent: protocol.IntentSetSessionFleet, payload: protocol.SetSessionFleet{SessionID: "zz", Fleet: "f"}, want: fail, code: unknown},
 
+		{intent: protocol.IntentSetExpire, payload: protocol.SetExpire{SessionID: "s3", ExpireAfterS: 3600}, want: ack, session: "s3"},
+		{intent: protocol.IntentSetExpire, payload: protocol.SetExpire{SessionID: "s3"}, want: ack, session: "s3"},
+		{intent: protocol.IntentSetExpire, payload: protocol.SetExpire{SessionID: "s3"}, want: ack, session: "s3"}, // already off
+		{intent: protocol.IntentSetExpire, payload: protocol.SetExpire{SessionID: "s3", ExpireAfterS: 1}, want: fail, code: bad},
+		{intent: protocol.IntentSetExpire, payload: protocol.SetExpire{SessionID: "zz", ExpireAfterS: 60}, want: fail, code: unknown},
+
 		{intent: protocol.IntentRetire, payload: protocol.Retire{SessionID: "s3"}, want: ack, session: "s3"},
 		{intent: protocol.IntentRetire, payload: protocol.Retire{SessionID: "s3"}, want: ack, session: "s3"}, // already marked
 		{intent: protocol.IntentRetire, payload: protocol.Retire{SessionID: "s3", TTLSeconds: 1}, want: fail, code: bad},

@@ -47,6 +47,13 @@ type retireEnv struct {
 // enough that tests drive sweeps explicitly via sweepRetired.
 func startRetireServer(t *testing.T, seed ...*state.Session) *retireEnv {
 	t.Helper()
+	return startRetireServerCfg(t, nil, seed...)
+}
+
+// startRetireServerCfg is startRetireServer with a change to the Config
+// before the server starts (nil for none).
+func startRetireServerCfg(t *testing.T, mod func(*Config), seed ...*state.Session) *retireEnv {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "rex-ret")
 	require.NoError(t, err)
 	t.Cleanup(func() { os.RemoveAll(dir) })
@@ -59,8 +66,12 @@ func startRetireServer(t *testing.T, seed ...*state.Session) *retireEnv {
 	require.NoError(t, err)
 	clock := &fakeClock{now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	sock := filepath.Join(dir, "rex.sock")
-	srv, err := New(Config{Socket: sock, StateDir: dir, Registry: reg, Store: store,
-		Now: clock.Now, RetireSweepInterval: time.Hour})
+	cfg := Config{Socket: sock, StateDir: dir, Registry: reg, Store: store,
+		Now: clock.Now, RetireSweepInterval: time.Hour}
+	if mod != nil {
+		mod(&cfg)
+	}
+	srv, err := New(cfg)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan struct{})

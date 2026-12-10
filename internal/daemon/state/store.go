@@ -686,7 +686,9 @@ func (s *Store) SetPrompts(id string, n int) error {
 
 // SetWaitReason records why a needs_input session waits (protocol.WaitReview,
 // protocol.WaitInput, or "" for unknown or none) and broadcasts a change. It
-// is not activity: last_event_at is left alone.
+// is not activity: last_event_at is left alone. It does restart an expiry
+// timer (expire_from), so a question that turns into a review waits a full
+// expiry again.
 func (s *Store) SetWaitReason(id, reason string) error {
 	switch reason {
 	case "", protocol.WaitReview, protocol.WaitInput:
@@ -705,9 +707,59 @@ func (s *Store) SetWaitReason(id, reason string) error {
 		return nil
 	}
 	sess.WaitReason = reason
+	patch := map[string]any{"wait_reason": reason}
+	if sess.ExpireAfter > 0 {
+		sess.ExpireFrom = time.Now().UTC()
+		patch["expire_from"] = sess.ExpireFrom
+	}
 	sess.mu.Unlock()
-	s.broadcast(Event{Kind: EventUpdated, SessionID: id, Patch: map[string]any{"wait_reason": reason}})
+	s.broadcast(Event{Kind: EventUpdated, SessionID: id, Patch: patch})
 	return nil
+}
+
+// SetExpire sets the session's expiry (0 clears it) and restarts its timer
+// at now. changed is false only when clearing an expiry that was not set.
+// Like SetRetire it does not broadcast: the caller persists, then
+// broadcasts {"expire_after_s": n, "expire_from": now or nil}.
+func (s *Store) SetExpire(id string, after time.Duration, now time.Time) (changed bool, err error) {
+	sess, ok := s.Get(id)
+	if !ok {
+		return false, fmt.Errorf("session %s not found", id)
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if after <= 0 {
+		changed = sess.ExpireAfter > 0
+		sess.ExpireAfter, sess.ExpireFrom = 0, time.Time{}
+		return changed, nil
+	}
+	sess.ExpireAfter, sess.ExpireFrom = after, now
+	return true, nil
+}
+
+// ExpireMark marks the session done (retire_at = retireAt, retired_at =
+// now) when its expiry is armed and due at now, and clears the expiry (it
+// fires once). The check and the mark happen under the session lock, so a
+// session that changed since the caller looked is not marked. Like SetRetire
+// it does not broadcast: the caller persists, then broadcasts
+// {"retire_at", "retired_at", "expire_after_s": 0, "expire_from": nil}.
+func (s *Store) ExpireMark(id string, now, retireAt time.Time) (marked bool, err error) {
+	sess, ok := s.Get(id)
+	if !ok {
+		return false, fmt.Errorf("session %s not found", id)
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
+	if sess.reaping || sess.deleting || sess.removed {
+		return false, nil
+	}
+	v := sess.expireViewLocked()
+	if !v.ExpireArmed() || v.ExpireDeadline().After(now) {
+		return false, nil
+	}
+	sess.RetireAt, sess.RetiredAt = retireAt, now
+	sess.ExpireAfter, sess.ExpireFrom = 0, time.Time{}
+	return true, nil
 }
 
 // SetLoop records the loop that owns a session and its turn in progress, and

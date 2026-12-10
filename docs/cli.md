@@ -312,7 +312,9 @@ rex ls [-socket path] [-state dir] [-tool id] [-model id] [-show-archived] [-sho
 
 `-wide` adds `STARTED` and `ENDED` columns before `NAME` (local `2006-01-02 15:04`, `-` when unset; a finished session from an older daemon shows its last event as the end). In `txt` that keeps `NAME` last; in `text` they are dropped below 100 columns; `agent` lines get `started=` and `ended=` (RFC 3339 UTC, `""` when unset) before `name`. `-o json` already carries `started_at` and `ended_at`. With the `resume` feature on, `-wide` also adds a `RESUME ID` column (the full id, `-` when unknown; `text` drops it below 140 columns; agent key `resume_id`). The `timestamps` feature (Settings → Features) switches the columns off.
 
-The table's last column is `NAME`: the display name set with `rex name` (or `r` in the TUI), plus `✓done` when the session is marked done. It is last so scripts that cut earlier columns keep working. That layout is the `txt` format. `text` adds a state marker and a compact `IDLE` column and, on a terminal too narrow for the table, drops `TOOL` (below 60 columns) and moves `NAME` to a dim second line under each row. The `✓done` marker appears only in `text` and `txt`; `md`, `agent` and `json` carry the real name. `agent` lines carry `id state tool model effort slug idle_s name` (`idle_s` counts from `last_event_at`, or `started_at` when a daemon that predates creation stamping sends none; -1 when both are unknown).
+The table's last column is `NAME`: the display name set with `rex name` (or `r` in the TUI), plus `✓done` when the session is marked done. It is last so scripts that cut earlier columns keep working. That layout is the `txt` format. `text` adds a state marker and a compact `IDLE` column and, on a terminal too narrow for the table, drops `TOOL` (below 60 columns) and moves `NAME` to a dim second line under each row. The `✓done` marker appears only in `text` and `txt`; `md`, `agent` and `json` carry the real name. `agent` lines carry `id state tool model effort slug idle_s expires_in_s name` (`idle_s` counts from `last_event_at`, or `started_at` when a daemon that predates creation stamping sends none; -1 when both are unknown).
+
+When some session has an expiry (`rex expire`, `rex new -expire`), `text` and `md` add an `EXPIRES` column after `IDLE`: the time left before the session is marked done, `-` while its timer is paused (working, queued, asking a question, marked done) and empty for a session with no expiry. `agent` lines always carry `expires_in_s` (seconds; -1 with no expiry or while paused). `-o json` session objects carry `expire_after_s` and `expire_from` from the daemon plus a computed `expires_in_s` (omitted with no expiry or while paused). `txt` is unchanged.
 
 A working session blocked on a tool (a shell command, subagent or web call, for 3 s or more; Claude Code) shows `waiting (shell)`, `waiting (subagent)` or `waiting (web)` in the `STATE` column of `text` and `md`, and the header counts it as `N waiting`. `txt` and the agent `state=` key keep `working`, so scripts do not change; `json` carries `waiting_on` and `waiting_since`. `waiting_section` off shows plain `working`. `rex status` is unchanged: a waiting session counts as working and does not make it exit 1.
 
@@ -325,7 +327,7 @@ Spawn a session.
 ```sh
 rex new [prompt] [-socket path] [-tool id] [-model id] [-effort tier]
            [-slug name] [-cwd dir] [-fleet name] [-name text] [-skill name]...
-           [-trust] [-wait duration] [-no-attach]
+           [-trust] [-expire duration|off] [-wait duration] [-no-attach]
 ```
 
 Defaults: `-tool echo`, `-model short`, `-cwd` `$PWD`. `-cwd` must be an existing folder (exit 5 otherwise); a relative path is made absolute by the CLI. Prompt from arguments or stdin when stdin is not a TTY.
@@ -339,6 +341,8 @@ Without `-slug` the slug is derived from the prompt (`session` if none) and suff
 `-skill name` loads a skill from the library at `~/.config/rex/skills` into this session only; repeat it for more (at most 16). The daemon copies the skills into the session's folder and starts Claude Code with `--plugin-dir`, so nothing is written to `~/.claude`. List the names with `rex skills`; see [howto/skills.md](howto/skills.md). Exit 5 when a name is invalid or not in the library, when the tool cannot load skills per session (Antigravity cannot), or when the `spawn_skills` setting is off (`off: enable in Settings → Features (rex config set spawn_skills true)`). Against a `rex-daemon` older than these flags, `rex new` still spawns and prints `warning: this rex-daemon ignored skills; run \`rex daemon restart\`` on stderr.
 
 `-trust` trusts the session's folder (`-cwd`) for this one session, as if it were listed in [`auto_trust_dirs`](settings.md#auto-trust): the agent's trust dialog is answered and `skip_permissions` may apply. Nothing is saved (use `rex trust` for that). Exit 5 before anything is sent when the folder is the home folder, a folder that holds it or a filesystem root. `-trust` works only at a terminal: in agent mode, with `-o` or with stdin or stdout not a terminal it exits **6** (`needs_terminal`) before anything is sent. It also exits 6 when an agent's environment variable is set (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED`, `CODEX_THREAD_ID`, `GEMINI_CLI`, `CURSOR_AGENT`), since a pty wrapper such as `script` gives an agent's command a terminal. This is a speed bump for agents, not a sandbox: an agent that clears those variables and runs rex under a pty gets past it.
+
+`-expire 30m` gives the session an expiry (see `rex expire`). `-expire off` gives it none, even in a fleet. Without the flag a session in a fleet (`-fleet`) gets `expire_after_minutes` when that setting is above 0; a session without a fleet gets none. Exit 5 for a value that is not `off` or a duration from 10s to 365 days.
 
 `-wait` (default `5s`) is how long to wait for the daemon to confirm the spawn. If it does not, `rex new` exits 1 with `daemon did not confirm the spawn within 5s; check \`rex ls\``: the session may still appear.
 
@@ -512,6 +516,30 @@ rex undone <sel> [-socket path]
 ```
 
 `rex attach` exits with "session cleared (marked done)" and `rex wait` exits with code 2 ("session removed") when the session disappears.
+
+---
+
+## rex expire
+
+Give a session an expiry: once it has been **settled and unchanged** that long, the daemon marks it done, exactly as `rex done` does, and it is cleared after `retire_after_hours`. `off` removes the expiry. Setting it restarts the timer.
+
+```sh
+rex expire <sel> <duration|off> [-socket path] [-o FORMAT] [--agent]
+```
+
+```text
+$ rex expire fix-auth 30m
+fix-auth: expires after 30m idle (in 30m; rex expire 7d4f off to cancel)
+```
+
+- **Settled** means waiting for review (`needs_input` with `wait_reason` `review`) or exited (`done`, `failed`, `crashed`). The timer is paused while the session is `working` or `queued`, while it asks a question or shows a permission prompt (`wait_reason` `input`), while rex cannot tell which (no `wait_reason`, as for agents without hooks and after a daemon restart), while it is marked done, and for loop sessions. A question is never expired: it stays on the board until someone answers. An unknown `wait_reason` counts as a question, so for agents without hooks (screen-only detection) an expiry fires only after the session has exited.
+- Your own sessions never expire on their own: `expire_after_minutes` applies only to sessions started in a fleet, and there is no setting to apply it to all sessions. A session without a fleet gets an expiry only from an explicit `rex expire` or `rex new -expire`.
+- **Unchanged** means no state change, no new screen line and no `wait_reason` change: each of those restarts the timer. Raw output that does not change the screen's summary line (a cursor or spinner repaint) does not.
+- It fires **once**: the expiry is cleared when it marks the session done, so `rex undone` (or typing into the session) keeps it until someone sets an expiry again.
+- The deadline is kept in `meta.json` and survives daemon restarts. One that passed while the daemon was down fires on its first sweep (every 2 s).
+- With `expire_dry_run` on, the daemon only logs `expire: dry run; would mark done` and changes nothing.
+
+Duration: `off`, or 10s to 365 days (`30m`, `2h`); anything else exits 5. `-o json` returns `{outcome, expire_after_s, expires_in_s}` (`outcome` `set` or `off`; `expires_in_s` omitted while paused). Under [`rex hook pre-tool-use -own PREFIX`](#rex-hook) an agent's `rex expire` on a session outside its fleet asks the user, as other steering commands do.
 
 ---
 
