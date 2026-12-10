@@ -17,7 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `expire_after_minutes` (default off) gives new fleet sessions an expiry;
   `expire_dry_run` only logs. `rex ls` shows `EXPIRES` and agent lines
   `expires_in_s`. New intent `SetExpire`; sessions carry `expire_after_s`
-  and `expire_from`.
+  and `expire_from`. `rex hook pre-tool-use` treats an expiry as a
+  removal: `rex expire <sel> 30m` and `rex new -expire 30m` ask the user,
+  even for the agent's own sessions; only `rex expire <sel> off` is a
+  steer.
 
 ### Fixed
 

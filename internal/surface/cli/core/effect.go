@@ -97,7 +97,36 @@ func EffectOf(args []string) (cmd Command, rest []string, eff Effect, found bool
 			return cmd, rest, e, true
 		}
 	}
+	if cmd.OffSteers && selectorOff(rest) {
+		return cmd, rest, EffectSteer, true
+	}
 	return cmd, rest, cmd.Effect, true
+}
+
+// selectorOff reports whether rest is a selector, the literal off, and
+// then only output flags. Any other shape, a flag first included, is read
+// the strict way.
+func selectorOff(rest []string) bool {
+	if len(rest) < 2 || strings.HasPrefix(rest[0], "-") || rest[1] != "off" {
+		return false
+	}
+	for i := 2; i < len(rest); i++ {
+		a := rest[i]
+		if !strings.HasPrefix(a, "-") || a == "-" || a == "--" {
+			return false
+		}
+		name, _, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		switch {
+		case outputValueFlags[name]:
+			if !hasVal {
+				i++
+			}
+		case outputBoolFlags[name]:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // subcommand returns the first argument after any leading output flags,

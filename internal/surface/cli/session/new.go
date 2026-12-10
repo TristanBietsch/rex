@@ -56,13 +56,13 @@ func newFlagSet() *newFlags {
 }
 
 // ParseNewFlags reads rex new's arguments with rex new's own flag set and
-// returns the -fleet and -trust they set, for the hook guard. Like RunNew
+// returns the -fleet, -trust and -expire they set, for the hook guard. Like RunNew
 // it parses flags anywhere before `--`, a flag that takes a value takes the
 // next argument even when it starts with "-", and the last of a repeated
 // flag wins. It prints nothing and has no side effects. flag.ErrHelp means
 // rex new would only print its help; any other error means rex new would
 // refuse the arguments.
-func ParseNewFlags(args []string) (fleet string, trust bool, err error) {
+func ParseNewFlags(args []string) (fleet string, trust bool, expire string, err error) {
 	f := newFlagSet()
 	f.fs.SetOutput(io.Discard)
 	f.fs.Usage = func() {}
@@ -71,14 +71,14 @@ func ParseNewFlags(args []string) (fleet string, trust bool, err error) {
 	}
 	for len(args) > 0 {
 		if err := f.fs.Parse(args); err != nil {
-			return "", false, err
+			return "", false, "", err
 		}
 		args = f.fs.Args()
 		if len(args) > 0 {
 			args = args[1:] // a positional; flags may follow it
 		}
 	}
-	return *f.fleet, *f.trust, nil
+	return *f.fleet, *f.trust, *f.expire, nil
 }
 
 // RunNew spawns a new agent session non-interactively.

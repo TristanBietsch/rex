@@ -539,7 +539,7 @@ fix-auth: expires after 30m idle (in 30m; rex expire 7d4f off to cancel)
 - The deadline is kept in `meta.json` and survives daemon restarts. One that passed while the daemon was down fires on its first sweep (every 2 s).
 - With `expire_dry_run` on, the daemon only logs `expire: dry run; would mark done` and changes nothing.
 
-Duration: `off`, or 10s to 365 days (`30m`, `2h`); anything else exits 5. `-o json` returns `{outcome, expire_after_s, expires_in_s}` (`outcome` `set` or `off`; `expires_in_s` omitted while paused). Under [`rex hook pre-tool-use -own PREFIX`](#rex-hook) an agent's `rex expire` on a session outside its fleet asks the user, as other steering commands do.
+Duration: `off`, or 10s to 365 days (`30m`, `2h`); anything else exits 5. `-o json` returns `{outcome, expire_after_s, expires_in_s}` (`outcome` `set` or `off`; `expires_in_s` omitted while paused). Under [`rex hook pre-tool-use`](#rex-hook) an agent's `rex expire <sel> <duration>` and `rex new -expire <duration>` always ask the user, even for the agent's own sessions: an expiry ends the session later, like `rex done`. `rex expire <sel> off` (exactly that, then only output flags) ends nothing and is a steer: it passes for the agent's own sessions and asks for any other.
 
 ---
 

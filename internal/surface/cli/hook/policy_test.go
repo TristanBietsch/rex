@@ -83,7 +83,15 @@ func TestPolicy_CheckBash(t *testing.T) {
 		// Spawning: only into the caller's fleet, never with -trust.
 		{"rex new -tool claude -model haiku -fleet mgr-t -- hi", Pass},
 		{"rex new -tool claude -model haiku -fleet=mgr-t -cwd /tmp -- hi", Pass},
-		{"rex new -tool claude -model haiku -fleet mgr-t -expire 30m -- hi", Pass},
+		// -expire with a duration schedules the session's removal: the user
+		// confirms it, as for rex done. -expire off removes nothing.
+		{"rex new -tool claude -model haiku -fleet mgr-t -expire 30m -- hi", Ask},
+		{"rex new -tool claude -model haiku -fleet mgr-t -expire=1s -- hi", Ask},
+		{"rex new -tool claude -model haiku -fleet mgr-t --expire 2h -- hi", Ask},
+		{"rex new -tool claude -model haiku -fleet mgr-t -expire $X -- hi", Ask},
+		{"rex new -tool claude -model haiku -fleet mgr-t -expire 30m -expire off -- hi", Pass}, // the last one wins, as in rex new
+		{"rex new -tool claude -model haiku -fleet mgr-t -expire off -- hi", Pass},
+		{"rex new -tool claude -model haiku -fleet mgr-t -- -expire 30m", Pass}, // prompt text, not a flag
 		{"rex new -tool claude -model haiku -expire 30m -- hi", Deny},
 		{"rex new -tool claude -model haiku --fleet mgr-t < brief.txt", Pass},
 		{"rex new -tool claude -model haiku < brief.txt", Deny},
@@ -123,9 +131,18 @@ func TestPolicy_CheckBash(t *testing.T) {
 		{"rex name -clear ab12", Ask}, // a flag before the selector could take it as its value
 		{"rex fleet set ab12 mgr-other", Pass},
 		{"rex undone ab12", Pass},
-		{"rex expire ab12 30m", Pass}, // an expiry on the caller's own session
-		{"rex expire 4cba 30m", Ask},  // never on anyone else's without the user
-		{"rex expire -socket /tmp/other.sock ab12 30m", Ask},
+		// An expiry removes the session later, even the caller's own: ask,
+		// as for rex done. Clearing one (off) is a steer.
+		{"rex expire ab12 off", Pass},
+		{"rex expire ab12 off -o json", Pass},
+		{"rex expire 4cba off", Ask}, // not the caller's session
+		{"rex expire ab12 30m", Ask},
+		{"rex expire ab12 1s", Ask},
+		{"rex expire 4cba 30m", Ask},
+		{"rex expire ab12 $D", Ask},
+		{"rex expire -o json ab12 off", Ask}, // only <sel> off first is read as off
+		{"rex expire -socket /tmp/other.sock ab12 off", Ask},
+		{"rex expire ab12 off -socket /tmp/other.sock", Ask},
 		{"rex reply cd34 -- 1", Ask},
 		{"rex send cd34", Ask},
 		{"rex reply 4cba -- yes", Ask},
@@ -198,6 +215,12 @@ func TestPolicy_NoOwner(t *testing.T) {
 		"rex daemon stop":                Deny,
 		"rex fleet set 4cba mgr-x":       Pass,
 		"echo hi | xargs rex reply 4cba": Ask,
+		// An expiry is a removal whoever owns the session.
+		"rex new -tool claude -expire 30m -- hi":       Ask,
+		"rex new -tool claude -expire off -- hi":       Pass,
+		"echo -expire 1s | xargs rex new -tool claude": Ask,
+		"rex expire 4cba 30m":                          Ask,
+		"rex expire 4cba off":                          Pass,
 	} {
 		if got := p.CheckBash(cmd); got.Decision != want {
 			t.Errorf("CheckBash(%q) = %v %q, want %v", cmd, got.Decision, got.Reasons, want)
