@@ -424,13 +424,13 @@ func renderBoard(m Model, width, height int) string {
 		case slotRow:
 			if stacked {
 				name, _ := renderRowStacked(m, sl.sess, width)
-				lines = append(lines, name)
+				lines = append(lines, selBar(m, sl.sess.ID, name, width))
 			} else {
-				lines = append(lines, renderRow(m, sl.sess, cols))
+				lines = append(lines, selBar(m, sl.sess.ID, renderRow(m, sl.sess, cols), width))
 			}
 		case slotRowCont:
 			_, text := renderRowStacked(m, sl.sess, width)
-			lines = append(lines, text)
+			lines = append(lines, selBar(m, sl.sess.ID, text, width))
 		}
 	}
 
@@ -787,6 +787,19 @@ func blinkRow(m Model, id, row string) string {
 		return styleDone.Render(ansi.Strip(row))
 	}
 	return row
+}
+
+// selBar draws the selected session's line as one bar, width cells wide, when
+// the theme sets sel_bar: like a file manager's cursor row, every cell takes
+// the bar's two colors (each cell sets its own color, so the line is
+// stripped first, as blinkRow does). Other lines, and every line of a theme
+// without sel_bar, pass through.
+func selBar(m Model, id, line string, width int) string {
+	if !selBarOn || m.SelectedID != id {
+		return line
+	}
+	plain := ansi.Strip(line)
+	return styleSelBar.Render(plain + strings.Repeat(" ", max(width-ansi.StringWidth(plain), 0)))
 }
 
 // subagentGlyph marks the subagent count (a fork: work split in parallel).

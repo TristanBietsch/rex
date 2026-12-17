@@ -24,6 +24,11 @@ func TestEveryBuiltinComplete(t *testing.T) {
 				if name == "ansi" && ansiNeutral[f.Name] {
 					continue
 				}
+				// The selection bar is opt-in: no shipped theme sets it.
+				if f.Name == "SelBar" || f.Name == "SelBarFg" {
+					require.Empty(t, v.Field(i).String(), "%s.%s: shipped themes keep the marker-only selection", name, f.Name)
+					continue
+				}
 				require.NotEmpty(t, v.Field(i).String(), "%s.%s is empty", name, f.Name)
 			case reflect.Slice:
 				require.NotZero(t, v.Field(i).Len(), "%s.%s is empty", name, f.Name)

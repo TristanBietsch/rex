@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A full-width selection bar, for themes that want one.** A theme file
+  can set `sel_bar` (and `sel_bar_fg` for its text): the selected board
+  row is then one bar across the board, like a file manager's cursor row.
+  No shipped theme sets it, so nothing changes unless your theme asks.
+  See [docs/themes.md](docs/themes.md#colors).
+
 ### Changed
 
 - **A new agent swooshes in.** The new-session sound in every soundset now

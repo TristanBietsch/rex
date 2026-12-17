@@ -20,7 +20,11 @@ type Palette struct {
 	// scheme that leaves them to the terminal ("ansi").
 	Bg, Fg, FgDim, FgMuted string
 	BgSel, Border          string
-	BorderFocus            string
+	// SelBar draws the selected board row as one full-width bar of this
+	// color, with SelBarFg as its text (empty: the terminal's own). An empty
+	// SelBar, as in every shipped theme, keeps the marker-only selection.
+	SelBar, SelBarFg string
+	BorderFocus      string
 	// Accent marks the prompt arrow, the focused input and command names in
 	// help. The logo takes Fg.
 	Accent string

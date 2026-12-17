@@ -54,7 +54,8 @@ func colorKeys(p *Palette) map[string]*string {
 		"working": &p.Working, "queued": &p.Queued, "needs": &p.Needs,
 		"done": &p.Done, "failed": &p.Failed, "crashed": &p.Crashed,
 		"warn": &p.Warn, "danger": &p.Danger, "success": &p.Success, "info": &p.Info,
-		"cyber": &p.Cyber,
+		"cyber":   &p.Cyber,
+		"sel_bar": &p.SelBar, "sel_bar_fg": &p.SelBarFg,
 	}
 }
 
@@ -73,6 +74,7 @@ var colorOrder = []string{
 	"bg", "fg", "fg_dim", "fg_muted", "bg_sel", "border", "border_focus", "accent",
 	"working", "queued", "needs", "done", "failed", "crashed",
 	"warn", "danger", "success", "info", "cyber",
+	"sel_bar", "sel_bar_fg",
 }
 
 // glyphOrder is the order glyphs are listed in.
@@ -388,6 +390,10 @@ func contrastWarnings(p Palette) []string {
 		{"done", p.Done}, {"failed", p.Failed}, {"crashed", p.Crashed},
 	} {
 		check(t.label, t.c, 3)
+	}
+	// The bar's text sits on the bar, not on bg.
+	if c := Contrast(p.SelBarFg, p.SelBar); c > 0 && c < 4.5 {
+		out = append(out, fmt.Sprintf("low contrast: sel_bar_fg %s on sel_bar %s is %.1f:1 (aim for 4.5:1)", p.SelBarFg, p.SelBar, c))
 	}
 	return out
 }

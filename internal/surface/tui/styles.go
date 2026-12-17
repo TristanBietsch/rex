@@ -37,6 +37,7 @@ var (
 	colorFleet       []lipgloss.Color
 	faintTones       bool // dim, muted and border tones are drawn faint (theme.Palette.Faint)
 	selReverse       bool // the selection is reverse video (theme.Palette.SelReverse)
+	selBarOn         bool // the selected board row is a full-width bar (theme.Palette.SelBar)
 )
 
 // Live styles. Rebuilt by rebuildStyles().
@@ -57,6 +58,7 @@ var (
 	styleBorderFg     lipgloss.Style
 	styleBorderFocus  lipgloss.Style // overlay panel frame
 	styleSelected     lipgloss.Style
+	styleSelBar       lipgloss.Style // the selected board row as one bar, see selBar
 	styleCursor       lipgloss.Style // lit cursor: reverse video
 
 	// Feedback.
@@ -153,6 +155,8 @@ func applyPalette(p theme.Palette) {
 	colorBorderFocus = c(p.BorderFocus)
 	colorBgSel = c(p.BgSel)
 	selReverse = p.SelReverse
+	selBarOn = p.SelBar != ""
+	styleSelBar = lipgloss.NewStyle().Background(c(p.SelBar)).Foreground(c(p.SelBarFg))
 	faintTones = p.Faint
 	colorAccent = c(p.Accent)
 	colorWorking = c(p.Working)

@@ -170,6 +170,7 @@ Tokens under `colors:`:
 | `working`, `queued`, `needs`, `done`, `failed`, `crashed` | One color per session state (`needs` is READY) |
 | `warn`, `danger`, `success`, `info` | Feedback messages |
 | `cyber` | The `sh` wait label (`sh 3m`) and the spend `$` on board rows. Built-ins use Pantone Cyber Yellow (14-0760); `paper` darkens it for its light background. A theme that omits it inherits it from `extends` |
+| `sel_bar`, `sel_bar_fg` | Optional. Set `sel_bar` and the selected board row becomes one full-width bar of that color, like a file manager's cursor row, with all of its text in `sel_bar_fg` (`""`: the terminal's own). The row's own colors (state marker, icons) are not shown on the bar. No shipped theme sets it: without `sel_bar` the selection is the marker only |
 | `fleet` | A list of 1 to 16 colors, one per fleet |
 
 `rex theme new` lists every token with its base value. `rex theme show <name>` prints the result after `extends`.
@@ -184,7 +185,7 @@ A file that breaks a rule below is skipped, with the reason in `rex theme list`,
 
 - Unknown keys, unknown color or glyph tokens: a warning; the rest of the file still loads.
 - A color or glyph that is not valid, an unknown `extends`, a name that is invalid or a built-in's, a file over 64 KiB, more than 64 files: the file (or the files past the limit) is skipped.
-- Low contrast between a color and the theme's own `bg` (text under 4.5:1, dim text and the accent and state colors under 3:1): a warning only.
+- Low contrast between a color and the theme's own `bg` (text under 4.5:1, dim text and the accent and state colors under 3:1), or between `sel_bar_fg` and `sel_bar` (under 4.5:1): a warning only.
 - Symlinks work, so a theme can live in a dotfiles repo and be linked in (GNU stow does this). What the link points to must be a regular file that passes the same checks as any other theme file: owned by you, not writable by group or others, within the size cap. A dangling or looping link, a link to a directory, a FIFO or a device, and a link to a file someone else owns or others can write are skipped, with the reason. On Windows a link must stay inside the themes directory.
 - On macOS and Linux a theme file (or the file a link points to), and the `themes` directory, must be owned by you and not writable by group or others. Otherwise rex skips them and says `chmod go-w`. On Windows this check does not apply.
 
