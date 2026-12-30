@@ -62,6 +62,9 @@ type Config struct {
 	Soundset string  // catalog name; empty defaults to factorio
 	// BootVoice enables the spoken boot announcement (EventBootVoice).
 	BootVoice bool
+	// MuteCreate silences EventCreate; MuteInteraction silences nav, open,
+	// close, command and filter. Inverted so the zero value keeps every sound.
+	MuteCreate, MuteInteraction bool
 }
 
 // Player synthesizes and plays event sounds. Safe for concurrent calls.
@@ -180,6 +183,32 @@ func (p *Player) SetEnabled(b bool) {
 	}
 }
 
+// SetCreateSound turns the new-agent sound on or off under any soundset.
+func (p *Player) SetCreateSound(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cfg.MuteCreate = !on
+}
+
+// SetInteractionSounds turns the key and page sounds (nav, open, close,
+// command, filter) on or off under any soundset.
+func (p *Player) SetInteractionSounds(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cfg.MuteInteraction = !on
+}
+
+// eventMuted reports whether a per-event setting silences event. Caller holds p.mu.
+func (p *Player) eventMuted(event string) bool {
+	switch event {
+	case EventCreate:
+		return p.cfg.MuteCreate
+	case EventNav, EventOpen, EventClose, EventCommand, EventFilter:
+		return p.cfg.MuteInteraction
+	}
+	return false
+}
+
 // SetSoundset swaps the active catalog and re-bakes PCM, muted or not, so the
 // set picked while muted is the one heard when sound turns on. Unknown or
 // "off" names leave the existing catalog in place (the enabled flag governs
@@ -205,7 +234,11 @@ func (p *Player) Play(event string) {
 	}
 	p.mu.Lock()
 	pcm := p.pcm[event]
+	muted := p.eventMuted(event)
 	p.mu.Unlock()
+	if muted {
+		return
+	}
 	p.playPCM(event, pcm)
 }
 
@@ -219,7 +252,7 @@ func (p *Player) Audible(event string) bool {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.dev != nil && p.cfg.Enabled && p.cfg.Volume > 0 && len(p.pcm[event]) > 0
+	return p.dev != nil && p.cfg.Enabled && p.cfg.Volume > 0 && len(p.pcm[event]) > 0 && !p.eventMuted(event)
 }
 
 // playPCM plays pcm if the player is enabled; volume is read at call time.

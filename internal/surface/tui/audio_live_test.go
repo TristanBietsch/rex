@@ -17,6 +17,10 @@ func (a *audioCalls) SetVolume(v float64)     { a.calls = append(a.calls, fmt.Sp
 func (a *audioCalls) SetEnabled(b bool)       { a.calls = append(a.calls, fmt.Sprintf("enabled %t", b)) }
 func (a *audioCalls) SetSoundset(name string) { a.calls = append(a.calls, "soundset "+name) }
 func (a *audioCalls) SetBootVoice(b bool)     { a.calls = append(a.calls, fmt.Sprintf("voice %t", b)) }
+func (a *audioCalls) SetCreateSound(b bool)   { a.calls = append(a.calls, fmt.Sprintf("create %t", b)) }
+func (a *audioCalls) SetInteractionSounds(b bool) {
+	a.calls = append(a.calls, fmt.Sprintf("keys %t", b))
+}
 
 // An edit to config.yaml from outside this TUI (rex config set, another
 // board, an editor) reaches the player on the next poll.
@@ -73,7 +77,7 @@ func TestSettingsPageAppliesAudioSettings(t *testing.T) {
 	steps := []struct {
 		id   string
 		step int
-	}{{"sound_enabled", -1}, {"soundset", +1}, {"master_volume", +1}, {"boot_voice", -1}}
+	}{{"sound_enabled", -1}, {"soundset", +1}, {"master_volume", +1}, {"boot_voice", -1}, {"new_agent_sound", -1}, {"interaction_sounds", -1}}
 	for _, s := range steps {
 		m.Settings.CursorID = s.id
 		m = applySettingsAction(m, s.step)
@@ -83,5 +87,7 @@ func TestSettingsPageAppliesAudioSettings(t *testing.T) {
 		"enabled false", "soundset evangelion",
 		"volume 0.82",
 		"voice false",
+		"create false",
+		"keys false",
 	}, a.calls)
 }

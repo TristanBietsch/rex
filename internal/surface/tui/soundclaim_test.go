@@ -266,3 +266,29 @@ func TestSoundClaims_ReplayOnOneBoardPlaysOnce(t *testing.T) {
 	}
 	require.Equal(t, []string{audio.EventAttention, audio.EventCreate}, a.rec.Events)
 }
+
+// eventMuteAudio is a board whose settings mute one event (like Player.Audible
+// with new_agent_sound off): Audible is false for it, true for the rest.
+type eventMuteAudio struct {
+	mutableAudio
+	mute string
+}
+
+func (a *eventMuteAudio) Audible(e string) bool { return e != a.mute }
+func (a *eventMuteAudio) Play(e string) {
+	if e != a.mute {
+		a.recordingAudio.Play(e)
+	}
+}
+
+// A board that mutes the new-agent sound never claims it, so a board that
+// plays it still does, once.
+func TestSoundClaims_MutedEventNotClaimed(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "sound-claims")
+	now := time.Date(2026, 11, 12, 15, 0, 0, 0, time.UTC)
+	a, b := newClaimBoard(dir, &now), newClaimBoard(dir, &now)
+	a.m.Audio = &eventMuteAudio{mute: audio.EventCreate} // hears first, muted
+	boards := []*claimBoard{a, b}
+	fanOut(boards, claimEnv(t, protocol.EventSessionAdded, protocol.SessionSummary{ID: "s2", Slug: "two", State: protocol.StateWorking}))
+	require.Equal(t, []string{audio.EventCreate}, b.rec.Events, "the playing board still gets the claim")
+}

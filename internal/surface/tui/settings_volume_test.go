@@ -13,11 +13,13 @@ import (
 
 type volumeAudio struct{ vols []float64 }
 
-func (a *volumeAudio) Play(string)         {}
-func (a *volumeAudio) SetVolume(v float64) { a.vols = append(a.vols, v) }
-func (a *volumeAudio) SetEnabled(bool)     {}
-func (a *volumeAudio) SetSoundset(string)  {}
-func (a *volumeAudio) SetBootVoice(bool)   {}
+func (a *volumeAudio) Play(string)               {}
+func (a *volumeAudio) SetVolume(v float64)       { a.vols = append(a.vols, v) }
+func (a *volumeAudio) SetEnabled(bool)           {}
+func (a *volumeAudio) SetSoundset(string)        {}
+func (a *volumeAudio) SetBootVoice(bool)         {}
+func (a *volumeAudio) SetCreateSound(bool)       {}
+func (a *volumeAudio) SetInteractionSounds(bool) {}
 
 func volumeModel(t *testing.T) (Model, *volumeAudio) {
 	t.Helper()

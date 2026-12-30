@@ -14,11 +14,13 @@ import (
 // recordingAudio is a recording audioPlayer fake.
 type recordingAudio struct{ Events []string }
 
-func (r *recordingAudio) Play(e string)        { r.Events = append(r.Events, e) }
-func (r *recordingAudio) SetVolume(_ float64)  {}
-func (r *recordingAudio) SetEnabled(_ bool)    {}
-func (r *recordingAudio) SetSoundset(_ string) {}
-func (r *recordingAudio) SetBootVoice(_ bool)  {}
+func (r *recordingAudio) Play(e string)             { r.Events = append(r.Events, e) }
+func (r *recordingAudio) SetVolume(_ float64)       {}
+func (r *recordingAudio) SetEnabled(_ bool)         {}
+func (r *recordingAudio) SetSoundset(_ string)      {}
+func (r *recordingAudio) SetBootVoice(_ bool)       {}
+func (r *recordingAudio) SetCreateSound(bool)       {}
+func (r *recordingAudio) SetInteractionSounds(bool) {}
 
 func newBootModelWithSeq(steps int) Model {
 	bootSequence = make([]stepFunc, steps)

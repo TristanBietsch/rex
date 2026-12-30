@@ -46,7 +46,7 @@ var applyModeOf = map[string]ApplyMode{
 	"board_hidden_sections": ApplyLive, // applyLive re-reads it into the board
 	"desc_animation":        ApplyLive, "summary_scan": ApplyLive, "summary_scan_color": ApplyLive, "filter_chips": ApplyLive,
 	"sound_enabled": ApplyLive, "soundset": ApplyLive, "master_volume": ApplyLive,
-	"notify_on_state_change": ApplyLive, "boot_voice": ApplyLive, "audio_dedupe": ApplyLive,
+	"notify_on_state_change": ApplyLive, "boot_voice": ApplyLive, "audio_dedupe": ApplyLive, "new_agent_sound": ApplyLive, "interaction_sounds": ApplyLive,
 	// The cap is set live by the TUI (SetMaxConcurrent); the daemon never
 	// reads it from config.yaml, only from its -max-concurrent-sessions flag.
 	"max_concurrent_sessions": ApplyFromTUI,
