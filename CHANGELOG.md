@@ -69,6 +69,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   one of them. The lists are
   hardcoded for now, until they come from the tools themselves.
 
+### Security
+
+- **Built with Go 1.26.12.** Go 1.26.11's `net/http` had three
+  vulnerabilities that govulncheck reaches from rex's own calls
+  (GO-2026-7049, GO-2026-7051, GO-2026-7052); 1.26.12 fixes them.
+
 ## [2.3.0] - 2026-12-03
 
 ### Added
