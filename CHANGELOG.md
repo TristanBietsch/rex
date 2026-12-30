@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-30
+
 ### Fixed
 
 - **`rex send` to a session that just ended fails.** For a moment after a
@@ -34,6 +36,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   header instead of only in the daemon log. A later `:reload` that loads
   it cleanly clears the line. Old clients ignore the new
   `startup_warnings` snapshot field and `StartupWarnings` event.
+- **TUI selectors match the CLI's.** `:rm`, `:done`, `:undo`, `:rename` and
+  the other commands that take a session now resolve it with the CLI's own
+  resolver: full id, slug, short id (4+ hex, any case) or id prefix. A slug
+  that is also another session's id prefix is reported as ambiguous, as
+  `rex rm` does.
+- `rex ls -short`, `rex ls -show-archived` and `rex new -no-attach` still do
+  nothing, but now say so on stderr (`rex: -short is deprecated and has no
+  effect`). They stay accepted and out of help.
+- **Selecting text in Claude Code from the attach window copies it.** Claude
+  Code's fullscreen view selects text itself and copies it when you let go of
+  the mouse. A drag that ended on the popup's padding, border or footer lost
+  its release, so nothing was copied and Claude was left mid-selection. A
+  drag that starts on the agent now keeps reaching it, held at the nearest
+  edge cell, until you let go. The docs now name `Fn` (not Option) as
+  Terminal.app's key for its own selection.
 
 ### Changed
 
@@ -88,22 +105,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   prompt size. See [docs/tui.md](docs/tui.md#new-agent-page).
 
 ### Fixed
-
-- **TUI selectors match the CLI's.** `:rm`, `:done`, `:undo`, `:rename` and
-  the other commands that take a session now resolve it with the CLI's own
-  resolver: full id, slug, short id (4+ hex, any case) or id prefix. A slug
-  that is also another session's id prefix is reported as ambiguous, as
-  `rex rm` does.
-- `rex ls -short`, `rex ls -show-archived` and `rex new -no-attach` still do
-  nothing, but now say so on stderr (`rex: -short is deprecated and has no
-  effect`). They stay accepted and out of help.
-- **Selecting text in Claude Code from the attach window copies it.** Claude
-  Code's fullscreen view selects text itself and copies it when you let go of
-  the mouse. A drag that ended on the popup's padding, border or footer lost
-  its release, so nothing was copied and Claude was left mid-selection. A
-  drag that starts on the agent now keeps reaching it, held at the nearest
-  edge cell, until you let go. The docs now name `Fn` (not Option) as
-  Terminal.app's key for its own selection.
 
 - **Wide characters (CJK, emoji) take two columns in the attach window and
   the task box.** Text after one used to shift a column left (`😀 x` showed
@@ -2133,7 +2134,8 @@ Baseline release: `rex` CLI and TUI, `rex-daemon` PTY supervisor, JSONL
 protocol over a Unix socket, tool registry, Lua hooks, and native Windows
 support (ConPTY).
 
-[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/TristanBietsch/rex/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/TristanBietsch/rex/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/TristanBietsch/rex/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/TristanBietsch/rex/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/TristanBietsch/rex/compare/v2.1.0...v2.1.1
