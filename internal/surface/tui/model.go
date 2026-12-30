@@ -331,6 +331,8 @@ type audioPlayer interface {
 	SetEnabled(b bool)
 	SetSoundset(name string)
 	SetBootVoice(b bool)
+	SetCreateSound(on bool)
+	SetInteractionSounds(on bool)
 }
 
 func (m Model) applyEvent(env protocol.Envelope) Model {

@@ -1071,6 +1071,18 @@ func applyLive(m *Model, id string, value any) {
 				m.Audio.SetBootVoice(b)
 			}
 		}
+	case "new_agent_sound":
+		if m.Audio != nil {
+			if b, ok := value.(bool); ok {
+				m.Audio.SetCreateSound(b)
+			}
+		}
+	case "interaction_sounds":
+		if m.Audio != nil {
+			if b, ok := value.(bool); ok {
+				m.Audio.SetInteractionSounds(b)
+			}
+		}
 	case "master_volume":
 		if m.Audio != nil {
 			m.Audio.SetVolume(settings.VolumeGain(value))

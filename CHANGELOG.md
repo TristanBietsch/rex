@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Settings to mute the new-agent sound and the key sounds.**
+  `new_agent_sound` and `interaction_sounds` are on by default. Turned off,
+  they silence the sound for a new agent and the sounds for your own keys
+  and pages (move, open, close, command, filter) under every soundset.
+
 ### Fixed
 
 - **`rex send` to a session that just ended fails.** For a moment after a

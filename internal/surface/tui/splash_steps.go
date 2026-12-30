@@ -191,6 +191,10 @@ func stepAudioInit(m Model) tea.Cmd {
 		m.Audio.SetVolume(settings.VolumeGain(m.Store.Get("master_volume")))
 		voice, _ := m.Store.Get("boot_voice").(bool)
 		m.Audio.SetBootVoice(voice)
+		createSound, _ := m.Store.Get("new_agent_sound").(bool)
+		keySounds, _ := m.Store.Get("interaction_sounds").(bool)
+		m.Audio.SetCreateSound(createSound)
+		m.Audio.SetInteractionSounds(keySounds)
 		slog.Info("tui: audio init", "soundset", soundset, "volume", vol, "boot_voice", voice)
 		return stepOK, fmt.Sprintf("soundset=%s · vol=%s · voice=%t", soundset, vol, voice), nil
 	})

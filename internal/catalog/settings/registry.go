@@ -507,6 +507,16 @@ var Registry = []Setting{
 		Type: TypeBool, Default: true,
 		Help: "With several boards open, a session's sound (needs input, resume, done, new, deleted) plays once, from one board, instead of once per board.",
 	},
+	{
+		ID: "new_agent_sound", Label: "New-agent sound", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeBool, Default: true,
+		Help: "Play the sound when a new agent starts, under every soundset.",
+	},
+	{
+		ID: "interaction_sounds", Label: "Key and page sounds", Section: SectionAudio, Apply: ApplyLive,
+		Type: TypeBool, Default: true,
+		Help: "Play the sounds for your own keys and pages (move, open, close, command, filter), under every soundset.",
+	},
 	// Advanced
 	{
 		ID: "lua_config_path", Label: "Lua config", Section: SectionAdvanced, Apply: ApplyDaemonRestart,

@@ -48,11 +48,13 @@ func RunWith(socket string, opts RunOptions) error {
 	soundset, _ := store.Get("soundset").(string)
 	volume := settings.VolumeGain(store.Get("master_volume"))
 	bootVoice, _ := store.Get("boot_voice").(bool)
+	createSound, _ := store.Get("new_agent_sound").(bool)
+	keySounds, _ := store.Get("interaction_sounds").(bool)
 	bootScreen, _ := store.Get("boot_screen").(bool)
 	if soundset == "off" {
 		soundEnabled = false
 	}
-	player := audio.New(audio.Config{Enabled: soundEnabled, Volume: volume, Soundset: soundset, BootVoice: bootVoice})
+	player := audio.New(audio.Config{Enabled: soundEnabled, Volume: volume, Soundset: soundset, BootVoice: bootVoice, MuteCreate: !createSound, MuteInteraction: !keySounds})
 	// The auto theme asks the terminal for its background here, before Bubble
 	// Tea reads stdin (a reply arriving later would be eaten as keys), and
 	// only when theme is auto.
