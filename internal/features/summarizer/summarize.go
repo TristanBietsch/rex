@@ -65,11 +65,19 @@ func (w *Worker) Summarize(ctx context.Context, kind Kind, in Input) (string, er
 	if !w.BackendAvailable() {
 		return "", ErrUnavailable
 	}
+	screen := kind == KindActivity || kind == KindProgress
+	if screen && !enoughText(in.Text) {
+		return "", nil
+	}
 	resp, err := w.complete(ctx, p)
 	if err != nil {
 		return "", err
 	}
-	return Clean(resp, p.MaxRunes, in.Tool), nil
+	line := Clean(resp, p.MaxRunes, in.Tool)
+	if screen && !grounded(line, in) {
+		return "", nil // names something the screen does not show
+	}
+	return line, nil
 }
 
 // complete makes the call for p with the retry policy and the shared slot.

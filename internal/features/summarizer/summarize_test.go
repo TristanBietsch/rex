@@ -41,7 +41,7 @@ func TestSummarize_ReturnsCleanedLine(t *testing.T) {
 	f := newFakeOllama(t, nil)
 	w := New(Config{BaseURL: f.srv.URL, Model: "m"}, state.NewStore(), uniqueTranscript(nil, nil))
 	got, err := w.Summarize(context.Background(), KindActivity,
-		Input{Tool: "codex", Task: "t", State: protocol.StateWorking, Text: "running tests"})
+		Input{Tool: "codex", Task: "t", State: protocol.StateWorking, Text: "running the tests"})
 	require.NoError(t, err)
 	require.Equal(t, "Running tests", got)
 }
@@ -88,7 +88,7 @@ func TestSummarize_UsesSharedSlot(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := w.Summarize(context.Background(), KindActivity, Input{Text: "screen"})
+			_, err := w.Summarize(context.Background(), KindActivity, Input{Text: "screen text here"})
 			require.NoError(t, err)
 		}()
 	}

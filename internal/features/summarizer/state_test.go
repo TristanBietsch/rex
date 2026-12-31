@@ -55,7 +55,7 @@ func TestWorker_StateChangeBypassesUnchangedHash(t *testing.T) {
 	cfg := Defaults()
 	cfg.BaseURL = f.srv.URL
 	cfg.MinInterval = 20 * time.Millisecond
-	w := startWorker(t, cfg, st, transcriptStub("same screen"))
+	w := startWorker(t, cfg, st, transcriptStub("same screen text"))
 
 	w.Channel() <- "sess-hash"
 	require.Eventually(t, func() bool { return f.count() == 1 }, 2*time.Second, 5*time.Millisecond)
