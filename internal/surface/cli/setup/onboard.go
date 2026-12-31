@@ -436,10 +436,11 @@ func (t *tour) runSetup(key string) bool {
 
 // tourKeys are the board keys the tour teaches, by their help label; the
 // descriptions come from the board's key table.
-var tourKeys = []string{"n", "enter", "qq / ctrl+]", "tab", "cc", "uc", "S", "?"}
+var tourKeys = []string{"i", "esc", "n", "hold k", "enter", "qq / ctrl+]", "tab", "cc", "uc", "S", "?"}
 
 func (t *tour) stepBoard() bool {
 	t.printf("Run rex to open the board. Each agent is a row in one of four\nsections: READY needs you, WAITING waits on a tool, WORKING is busy,\nDONE is finished. Closing the board stops nothing.\n\n")
+	t.printf("The board opens in NORMAL mode (-- NORMAL -- under it): you can move\nand look, but no key reaches an agent. Press i for INSERT mode, where\nenter opens an agent and the other keys act; esc locks it again.\n\n")
 	items := make([]core.Def, 0, len(tourKeys))
 	for _, k := range tourKeys {
 		if desc, ok := tui.BoardKeyDesc(k); ok {

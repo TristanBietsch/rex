@@ -118,7 +118,11 @@ type Model struct {
 	PromptText   string
 	CmdText      string
 	PendingChord string
-	Err          string
+	// boardNormal is the board's NORMAL (locked) mode; false is INSERT. See
+	// board_mode.go. hold follows the quick-spawn key's repeat stream.
+	boardNormal bool
+	hold        holdState
+	Err         string
 	// Notice is a transient, non-error status line message (cleared on the
 	// next board key).
 	Notice      string

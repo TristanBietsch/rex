@@ -21,8 +21,8 @@
     ✗  no-model     │    10-30s   ░░░░░░░░░░░░░░░░░░░░ 0  │                    -
   ↳ draft ready — wh│    30s-2m   ░░░░░░░░░░░░░░░░░░░░ 0  │                     
 ────────────────────│    2-5m     ░░░░░░░░░░░░░░░░░░░░ 0  │─────────────────────
-  λ press i to descr│    5m+      ░░░░░░░░░░░░░░░░░░░░ 0  │                     
-  enter open · i new│                                     │                     
+  -- INSERT -- λ hol│    5m+      ░░░░░░░░░░░░░░░░░░░░ 0  │n                    
+  enter open · hold │                                     │                     
 -- plain.120x40 --
 
   ∴ REX    1 ready · 3 working · 1 done  · 2 failed                                                                     
@@ -62,5 +62,5 @@
                                         └─────────────────────────────────────┘
   ↳ draft ready — which feature leads?                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                                                        
-  enter open · i new · cc done · tab next · ? more                                                                      
+  -- INSERT -- λ hold k to describe a task for a new session                                                            
+  enter open · hold k new · cc done · tab next · ? more                                                                 

@@ -35,13 +35,32 @@ func renderPrompt(m Model, width int) string {
 	default:
 		body := protocol.FlattenDisplayText(m.PromptText)
 		if body == "" {
-			body = styleDim.Render("press i to describe a task for a new session")
+			body = styleDim.Render(boardPromptHint(m))
 		} else {
 			body = stylePrimary.Render(body)
 		}
-		line = styleArrow.Render(glyph) + " " + body
+		line = modeBadge(m) + " " + styleArrow.Render(glyph) + " " + body
 	}
 	return padLine("  "+line, width)
+}
+
+// modeBadge is the board mode indicator at the start of the prompt row,
+// vim style. NORMAL (locked) stands out; INSERT is dim.
+func modeBadge(m Model) string {
+	if m.boardNormal {
+		return styleArrowYellow.Render("-- NORMAL --")
+	}
+	return styleDim.Render("-- INSERT --")
+}
+
+// boardPromptHint is the prompt row's hint on the board, naming the
+// configured keys.
+func boardPromptHint(m Model) string {
+	keys, _ := boardKeysOf(m)
+	if m.boardNormal {
+		return keys.insert + " to insert · " + keys.spawnLabel() + " for a new session"
+	}
+	return keys.spawnLabel() + " to describe a task for a new session"
 }
 
 // promptGlyph returns the configured prompt glyph or the λ default.
@@ -120,14 +139,27 @@ func renderHelpLine(m Model, width int) string {
 	if !helpBarOn(m) {
 		return padLine("", width) // keep the row: the layout math counts it
 	}
-	// Five keys (three on mobile); the rest live under ?.
+	// Five keys (three on mobile), per board mode; the rest live under ?.
 	keys := helpLineKeys
-	if mobileLayout(m) {
+	switch {
+	case m.boardNormal && mobileLayout(m):
+		keys = helpLineKeysNormalMobile
+	case m.boardNormal:
+		keys = helpLineKeysNormal
+	case mobileLayout(m):
 		keys = helpLineKeysMobile
 	}
+	mk, _ := boardKeysOf(m)
 	var parts []string
 	for _, k := range keys {
-		parts = append(parts, styleKey.Render(k)+styleDim.Render(" "+helpLineLabel(k)))
+		shown := k
+		switch k {
+		case defaultInsertKey:
+			shown = mk.insert
+		case "hold " + defaultSpawnKey:
+			shown = mk.spawnLabel()
+		}
+		parts = append(parts, styleKey.Render(shown)+styleDim.Render(" "+helpLineLabel(k)))
 	}
 	sep := styleMuted.Render(" · ")
 	line := "  " + strings.Join(parts, sep)

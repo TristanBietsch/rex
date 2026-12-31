@@ -21,8 +21,8 @@
 
   ↳ porting billing to the new processor: 12 of 14 handlers moved, webhooks next
 ────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                
-  enter open · i new · cc done · tab next · ? more                              
+  -- INSERT -- λ hold k to describe a task for a new session                    
+  enter open · hold k new · cc done · tab next · ? more                         
 -- plain.120x40 --
 
   ∴ REX    2 ready · 2 waiting · 3 working · 1 done  · 1 failed                                                         
@@ -62,5 +62,5 @@
 
   ↳ porting billing to the new processor: 12 of 14 handlers moved, webhooks next                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                                                        
-  enter open · i new · cc done · tab next · ? more                                                                      
+  -- INSERT -- λ hold k to describe a task for a new session                                                            
+  enter open · hold k new · cc done · tab next · ? more                                                                 

@@ -54,4 +54,4 @@ See [registry.md](../registry.md) for `detect` kinds and validation rules.
 
 ## See also
 
-- [settings.md](../settings.md) — `default_spawn_tool` for TUI `i` key
+- [settings.md](../settings.md) — `default_spawn_tool` for the TUI quick spawn (hold `k`)

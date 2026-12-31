@@ -192,7 +192,7 @@ func TestMobileHeaderHelpFit40x20(t *testing.T) {
 		require.Contains(t, top, "⚑")
 		help := ansi.Strip(renderHelpLine(m, 40))
 		require.Contains(t, help, "enter open")
-		require.Contains(t, help, "i new")
+		require.Contains(t, help, "hold k new")
 		require.Contains(t, help, "? ")
 		require.NotContains(t, help, "tab")
 		require.NotContains(t, help, "cc")

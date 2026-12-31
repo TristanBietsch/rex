@@ -262,6 +262,15 @@ func TestTourKeysAreBound(t *testing.T) {
 	}
 }
 
+// The board opens in NORMAL mode, so the tour teaches i and esc first.
+func TestTourTeachesBoardModes(t *testing.T) {
+	require.Equal(t, []string{"i", "esc"}, tourKeys[:2])
+	desc, _ := tui.BoardKeyDesc("esc")
+	require.Contains(t, desc, "NORMAL")
+	desc, _ = tui.BoardKeyDesc("i")
+	require.Contains(t, desc, "INSERT")
+}
+
 // Step 1 starts a daemon that is not running, and reports a start that
 // fails; without start it only warns.
 func TestInstallChecks_StartsDaemon(t *testing.T) {

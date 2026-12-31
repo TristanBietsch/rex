@@ -119,6 +119,11 @@ The three bundled themes are theme files that ship inside rex; a file of your ow
 | ID | Type | Default | Range | Notes |
 |----|------|---------|-------|-------|
 | `keybind_preset` | enum | `default` | `default` only | Hidden on the TUI settings page until a second preset exists; `rex config` still lists it |
+| `board_start_mode` | enum | `normal` | `normal`, `insert` | The board's mode at start. NORMAL is locked: moving, filters, search, help and `:` work; `enter`, `cc`, `dd`, `C`, `r`, `n`, `p` and `x` wait for `board_insert_key` (see [tui.md](tui.md#board-modes)). Read when the board starts |
+| `board_insert_key` | string | `i` | one key | NORMAL to INSERT. One character or a key name (`a`, `f2`, `ctrl+g`). A key another board key uses is refused, with an error on the status line, and `i` is used. Live |
+| `board_normal_key` | string | `esc` | one key | INSERT to NORMAL; with a search set, `esc` clears it first. Refused like `board_insert_key`; then `esc` is used. Live |
+| `board_spawn_key` | string | `k` | one key | Held, opens the λ quick-spawn prompt; a tap still does what the key does. It may share only `j` or `k`, and only while `board_spawn_hold_ms` is above 0. Live |
+| `board_spawn_hold_ms` | int | `500` | 0–3000 | How long `board_spawn_key` must be held (read from key repeat). `0` makes it a tap that opens the prompt. Live |
 | `mouse_enabled` | bool | `true` | | Board and attach-popup mouse: click selects, double-click attaches, wheel moves the selection. Capturing the mouse disables the terminal's native text selection; hold Option (iTerm2/Terminal.app) or Shift (Ghostty/kitty) to select anyway, or turn this off. Applies live |
 | `max_concurrent_sessions` | int | `16` | 1–64 | See below |
 | `attach_scrollback_lines` | int | `5000` | 0–50000 | Lines the attach popup keeps after they scroll off a primary-screen agent (see [tui.md](tui.md#scrollback)). `0` disables. Also capped at 8 MiB per popup. Read when a popup opens |
@@ -171,7 +176,7 @@ One on/off switch per optional feature. A feature that is off is inert: no backg
 
 | ID | Type | Default | Notes |
 |----|------|---------|-------|
-| `default_spawn_tool` | string | `claude` | Tool id for `i` quick-spawn |
+| `default_spawn_tool` | string | `claude` | Tool id for quick spawn (hold `k`, `:spawn`) |
 | `default_spawn_model` | string | `opus` | Model id on that tool |
 | `default_spawn_effort` | string | `max` | Ignored if tool has no effort axis |
 | `auto_trust_dirs` | string | `""` | Folders (separated by `:`, `;` on Windows; `~/` allowed) whose sessions get the agent's "trust this folder" dialog accepted. Empty: always ask. Set with `rex trust`, `ctrl+a` on the new-agent page, `:trust`, `rex setup -auto-trust` or `rex config set` (the CLI ones only at a terminal; exit 6 for agents and pipes); all refuse the values listed below (exit 5). A change made through rex reaches a running daemon at once; a hand edit of `config.yaml` applies within 5 s, or on `rex reload` with `live_reload` off |

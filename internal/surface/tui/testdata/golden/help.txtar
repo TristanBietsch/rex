@@ -17,50 +17,50 @@
     │   z0    show every section                                           │  2h
     │                                                                      │
   DO│   ── Actions ─────────────────────────────────────────────────────   │    
-    │   enter  attach to selected session                                  │  9d
-    │   n      new agent                                                   │   -
+    │   enter   attach to selected session                                 │  9d
+    │   n       new agent                                                  │   -
   ↳ │   ↓ more                                                             │    
 ────│                                                                      │────
-  λ │   j/k scroll · / filter · esc close                                  │    
+  --│   j/k scroll · / filter · esc close                                  │    
   en└──────────────────────────────────────────────────────────────────────┘    
 -- plain.120x40 --
      ┌─ HELP ─────────────────────────────────────────────────────────────────────────────────────────── rex dev ─┐
   ∴ R│   ── Navigation ───────────────────────────────────    ── Session commands ─────────────────────────────   │     
   all│   j k  move row selection                              :new                    new agent                   │     
-     │   g G  top / bottom                                    :name [text]            rename selected (no text:   │
-─────│   tab  next Ready session                                                      open editor)                │─────
-     │   1-4  jump to Ready / Waiting / Working / Done (4     :rename <s> <slug>      change slug                 │
-  REA│        also folds a long Done column)                  :done [sel]             mark done                   │     
-    ⚑│   v    simple / detailed rows (id, model, tokens,      :undone [sel]           undo done                   │   4m
-     │        AI summary)                                     :uc :resume [sel]       undo done: unmark a         │
-  WAI│                                                                                running session, or         │     
-     │   ── Filter & search ──────────────────────────────                            resume an exited one        │
-     │   t     cycle tool filter                              :rid [sel]              show the full resume id     │
-  WOR│   /     search the board (every word must match)       :undo [sel] [-turns N]  restore the folder to       │     
- ▸  ⠋│   esc   clear the search                                                       before the agent's last     │  11m
-    ⠋│   zh    hide / show completed sections                                         turn (asks first)           │   7s
-    ⠋│   z1-9  hide / show section N                          :redo [sel]             bring back what :undo       │   2h
-     │   z0    show every section                                                     replaced                    │
-  DON│                                                        :complete [sel]         kill agent + mark done      │     
-    ✓│   ── Actions ──────────────────────────────────────                            now                         │   9d
-    ✗│   enter  attach to selected session                    :rm <sel>               delete                      │    -
-    ✗│   n      new agent                                     :prune                  clear Done (keeps           │    -
-     │   r      rename selected (empty = slug)                                        sessions still working)     │
-     │   cc     mark done / undo                              :export [sel] [fmt]     write session to exports/   │
-     │   uc     undo done (unmark, or resume an exited        :loop pause|resume|st…  pause, resume or stop a     │
-     │          session)                                                              loop (stop asks first)      │
-     │   C      complete now (kill agent, mark done)          :loops                  list loops: state, turn,    │
-     │   dd     delete selected                                                       time, last check            │
-     │   i      focus λ prompt (new-session text)             :filter [what]          tool, or hide|show|only     │
-     │   S      settings                                                              <section…>; no argument     │
-     │   p      pause / resume the selected loop                                      clears every filter         │
-     │   x      stop the selected loop (asks first)           :search [text]          search the board (every     │
-     │   L      list loops: state, turn, time, last check                             word must match); no text   │
-     │   q      quit (confirm)                                                        clears                      │
-     │                                                                                                            │
-     │   ── Mouse ────────────────────────────────────────    ── App commands ─────────────────────────────────   │
-     │   click         select row / filter chip               :q :quit         quit (confirm)                     │
+     │   g G  top / bottom                                    :spawn [text]           quick spawn with text as    │
+─────│   tab  next Ready session                                                      the first prompt (no        │─────
+     │   1-4  jump to Ready / Waiting / Working / Done (4                             text: open the λ prompt)    │
+  REA│        also folds a long Done column)                  :name [text]            rename selected (no text:   │     
+    ⚑│   v    simple / detailed rows (id, model, tokens,                              open editor)                │   4m
+     │        AI summary)                                     :rename <s> <slug>      change slug                 │
+  WAI│                                                        :done [sel]             mark done                   │     
+     │   ── Filter & search ──────────────────────────────    :undone [sel]           undo done                   │
+     │   t     cycle tool filter                              :uc :resume [sel]       undo done: unmark a         │
+  WOR│   /     search the board (every word must match)                               running session, or         │     
+ ▸  ⠋│   esc   clear the search                                                       resume an exited one        │  11m
+    ⠋│   zh    hide / show completed sections                 :rid [sel]              show the full resume id     │   7s
+    ⠋│   z1-9  hide / show section N                          :undo [sel] [-turns N]  restore the folder to       │   2h
+     │   z0    show every section                                                     before the agent's last     │
+  DON│                                                                                turn (asks first)           │     
+    ✓│   ── Actions ──────────────────────────────────────    :redo [sel]             bring back what :undo       │   9d
+    ✗│   enter   attach to selected session                                           replaced                    │    -
+    ✗│   n       new agent                                    :complete [sel]         kill agent + mark done      │    -
+     │   r       rename selected (empty = slug)                                       now                         │
+     │   cc      mark done / undo                             :rm <sel>               delete                      │
+     │   uc      undo done (unmark, or resume an exited       :prune                  clear Done (keeps           │
+     │           session)                                                             sessions still working)     │
+     │   C       complete now (kill agent, mark done)         :export [sel] [fmt]     write session to exports/   │
+     │   dd      delete selected                              :loop pause|resume|st…  pause, resume or stop a     │
+     │   hold k  λ prompt: type a task, enter spawns a                                loop (stop asks first)      │
+     │           session (board_spawn_key)                    :loops                  list loops: state, turn,    │
+     │   S       settings                                                             time, last check            │
+     │   p       pause / resume the selected loop             :filter [what]          tool, or hide|show|only     │
+     │   x       stop the selected loop (asks first)                                  <section…>; no argument     │
+     │   L       list loops: state, turn, time, last check                            clears every filter         │
+     │   q       quit (confirm)                               :search [text]          search the board (every     │
+     │                                                                                word must match); no text   │
+     │   ── Mouse ────────────────────────────────────────                            clears                      │
   ↳ d│   ↓ more                                                                                                   │     
 ─────│                                                                                                            │─────
-  λ p│   j/k scroll · / filter · esc close                                                                        │     
+  -- │   j/k scroll · / filter · esc close                                                                        │     
   ent└────────────────────────────────────────────────────────────────────────────────────────────────────────────┘     

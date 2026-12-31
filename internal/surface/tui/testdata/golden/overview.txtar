@@ -21,8 +21,8 @@
    │    j/k select · enter attach · esc close                               │ 2h
   ↳└────────────────────────────────────────────────────────────────────────┘   
 ────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                
-  enter open · i new · cc done · tab next · ? more                              
+  -- INSERT -- λ hold k to describe a task for a new session                    
+  enter open · hold k new · cc done · tab next · ? more                         
 -- plain.120x40 --
 
   ∴ REX    2 ready · 1 working · 3 done  · 1 failed                                                                     
@@ -62,5 +62,5 @@
 
   ↳ Done: 48 tests pass                                                                                                 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  λ press i to describe a task for a new session                                                                        
-  enter open · i new · cc done · tab next · ? more                                                                      
+  -- INSERT -- λ hold k to describe a task for a new session                                                            
+  enter open · hold k new · cc done · tab next · ? more                                                                 

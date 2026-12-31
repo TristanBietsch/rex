@@ -40,7 +40,10 @@ var applyModeOf = map[string]ApplyMode{
 	"header_style": ApplyLive, "window_border": ApplyLive, "window_border_color": ApplyLive, "column_layout": ApplyLive, "mobile_layout": ApplyLive,
 	"boot_screen":  ApplyLive, // read when the board starts, like boot_voice
 	"row_icon_set": ApplyLive, "ascii_glyphs": ApplyLive, "row_icons": ApplyLive,
-	"keybind_preset": ApplyLive, "mouse_enabled": ApplyLive, "retire_after_hours": ApplyLive,
+	"keybind_preset": ApplyLive, "mouse_enabled": ApplyLive,
+	"board_start_mode": ApplyLive,                                                                                                // read when the board starts, like boot_screen
+	"board_insert_key": ApplyLive, "board_normal_key": ApplyLive, "board_spawn_key": ApplyLive, "board_spawn_hold_ms": ApplyLive, // read on every board key
+	"retire_after_hours":  ApplyLive,
 	"screensaver_enabled": ApplyLive, "screensaver_after_minutes": ApplyLive, "screensaver_keep_awake": ApplyLive,
 	"screensaver_counts": ApplyLive, "screensaver_clock": ApplyLive, "screensaver_drift": ApplyLive,
 	"board_hidden_sections": ApplyLive, // applyLive re-reads it into the board

@@ -195,7 +195,7 @@ func TestTabCyclesSessionsThatNeedYou(t *testing.T) {
 func TestHelpBarHasFiveKeys(t *testing.T) {
 	m := simpleBoard(protocol.SessionSummary{ID: "a", State: protocol.StateWorking})
 	line := strings.TrimSpace(ansi.Strip(renderHelpLine(m, 200)))
-	require.Equal(t, "enter open · i new · cc done · tab next · ? more", line)
+	require.Equal(t, "enter open · hold k new · cc done · tab next · ? more", line)
 }
 
 // 4 on a short Done column just jumps to Done.
