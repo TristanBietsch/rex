@@ -16,9 +16,10 @@ func sglText(q *syntax.SglQuoted) string {
 }
 
 // ansiC decodes the backslash escapes of a $'...' string the way bash
-// does: \a \b \e \E \f \n \r \t \v \\ \' \" \?, \NNN octal, \xHH, \uHHHH,
-// \UHHHHHHHH and \cX. Any other escape stays as written. The value ends
-// at a decoded NUL, as in bash, since a C string ends there.
+// does: \a \b \e \E \f \n \r \t \v \\ \' \" \?, \NNN octal, \xHH, \uHHHH
+// and \UHHHHHHHH. Any other escape stays as written, \cX included: bash
+// versions disagree on it, so CheckBash asks on it instead (ctrlEscape).
+// The value ends at a decoded NUL, as in bash, since a C string ends there.
 func ansiC(s string) string {
 	if !strings.Contains(s, `\`) {
 		return s
@@ -80,13 +81,6 @@ func ansiC(s string) string {
 				b.WriteRune(n)
 			}
 			i += k
-		case 'c':
-			if i+1 < len(s) {
-				i++
-				b.WriteByte(s[i] & 0x1f)
-			} else {
-				b.WriteString(`\c`)
-			}
 		default:
 			b.WriteByte('\\')
 			b.WriteByte(c)
@@ -97,6 +91,21 @@ func ansiC(s string) string {
 		out = out[:i]
 	}
 	return out
+}
+
+// ctrlEscape reports whether a $'...' value holds a \cX escape. bash 3.2
+// and 5.3 decode \c\\, \c? and a trailing \c differently, and \c@ ends
+// the word, so the guard cannot know what such a word runs.
+func ctrlEscape(s string) bool {
+	for i := 0; i+1 < len(s); i++ {
+		if s[i] == '\\' {
+			if s[i+1] == 'c' {
+				return true
+			}
+			i++
+		}
+	}
+	return false
 }
 
 // digitVal is a hex digit's value, or -1.
