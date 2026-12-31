@@ -149,7 +149,7 @@ At 60 columns or fewer (a phone over SSH) the board stacks each session on two l
 | Help | `?` or `:help` | `esc`, `?`, `q` (page only) |
 | Stats | `:stats` | `esc`, `:` |
 | Overview | `:overview` | `esc`, `q`, `:overview` |
-| Loops | `L` or `:loops` (needs `loops`) | `esc`, `q`, `L`, `:loops` |
+| Loops | `L` or `:loops` | `esc`, `q`, `L`, `:loops` |
 | Confirm stop loop | `x` or `:loop stop` | `y` / any other key |
 | Usage | `:usage`, or a click on the header meter | `esc`, `q`, `:` |
 | Undo / redo dialog | `:undo`, `:redo` | `esc`, `n`, or `esc` after the result |
@@ -234,9 +234,9 @@ Settings and help open as full-screen pages that look like the board: the same b
 | `:` | Command mode |
 | `?` | Help page |
 | `S` | Settings |
-| `p` | Pause / resume the selected loop (needs `loops`; see [loops.md](loops.md#on-the-board)) |
-| `x` | Stop the selected loop, after `y` / `N` (needs `loops`) |
-| `L` | List loops: state, turn, time over `max_minutes`, last check (needs `loops`) |
+| `p` | Pause / resume the selected loop (see [loops.md](loops.md#on-the-board)) |
+| `x` | Stop the selected loop, after `y` / `N` |
+| `L` | List loops: state, turn, time over `max_minutes`, last check |
 | `ctrl+c`, `q` | Quit (confirm with `:q`) |
 
 ### Mouse
@@ -439,7 +439,7 @@ antigravity              1     ~40k         — wk ▰▰▰▰▰  91%  as of 1
 
 ## UNDO AND REDO
 
-`:undo [sel] [-turns N]` and `:redo [sel]` put a session's folder back from the turn snapshots ([snapshots.md](snapshots.md)); they are the TUI side of `rex undo` / `rex redo` ([cli.md](cli.md#rex-undo--rex-redo)). `sel` defaults to the selected row. They belong to the `turn_snapshots` feature (Settings → Features, **off by default**): off, both answer `off: enable in Settings → Features (rex config set turn_snapshots true)` and send nothing.
+`:undo [sel] [-turns N]` and `:redo [sel]` put a session's folder back from the turn snapshots ([snapshots.md](snapshots.md)); they are the TUI side of `rex undo` / `rex redo` ([cli.md](cli.md#rex-undo--rex-redo)). `sel` defaults to the selected row. They belong to the `turn_snapshots` feature (Settings → Features, on by default): off, both answer `off: enable in Settings → Features (rex config set turn_snapshots true)` and send nothing.
 
 The dialog never changes a file until you confirm:
 
@@ -578,7 +578,7 @@ With several boards open (more terminals, a workspace board next to the system b
 
 ## WORKSPACE BOARD
 
-`rex here` (or `rex ws open [path]`) opens the board fixed to one workspace ([workspaces.md](workspaces.md#sessions-and-the-workspace-board), needs `workspaces`). The filter is not a user filter: no key or command changes it, and the chip row does not mention it. Rows, header counts, the screensaver, the overview, `:prune`, `:fail`, the loops overlay, session selectors (`:rm fix-auth`, `:undo 7d4f`, …) and sounds and notifications only see that workspace's sessions. The daemon-wide overview headline is hidden, since it speaks for every workspace.
+`rex here` (or `rex ws open [path]`) opens the board fixed to one workspace ([workspaces.md](workspaces.md#sessions-and-the-workspace-board)). The filter is not a user filter: no key or command changes it, and the chip row does not mention it. Rows, header counts, the screensaver, the overview, `:prune`, `:fail`, the loops overlay, session selectors (`:rm fix-auth`, `:undo 7d4f`, …) and sounds and notifications only see that workspace's sessions. The daemon-wide overview headline is hidden, since it speaks for every workspace.
 
 - The header starts with `[<id> <name>]` in the workspace color (`[<id>]` in the mobile layout). A color that is not `#RRGGBB` is ignored and the chip uses the default style.
 - The window border is on by default and uses the workspace color while `window_border` was never set and `window_border_color` is `random`. `window_border`, an explicit `window_border_color`, and `:border` all win. `:border` says `workspace color` instead of `random` in its notice.

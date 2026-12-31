@@ -2,7 +2,7 @@
 
 A workspace is a folder that has a `.rex/` folder in it, like Cursor's `.cursor/`. rex gives the workspace a short id, a name and a color, and keeps a history of its finished work there.
 
-Workspaces are off by default. Turn them on in Settings → Features → `workspaces`, or with `rex config set workspaces true`. Off means inert: rex never looks for or writes a `.rex/` folder, the daemon does not look for a workspace when a session starts, and `rex ws` and `rex here` exit 5.
+Workspaces are on by default. Turn them off in Settings → Features → `workspaces`, or with `rex config set workspaces false`. Off means inert: rex never looks for or writes a `.rex/` folder, the daemon does not look for a workspace when a session starts, and `rex ws` and `rex here` exit 5.
 
 The audit trail is on by default (`audit_trail`) and works with or without workspaces.
 
