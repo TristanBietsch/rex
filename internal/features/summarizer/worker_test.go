@@ -232,6 +232,14 @@ func TestWorkerSkipsEmptyScreen(t *testing.T) {
 	require.Equal(t, int32(0), atomic.LoadInt32(&calls))
 }
 
+func TestLastLine(t *testing.T) {
+	const menu = "  Do you want to proceed?\n ❯ 1. Yes\n 2. No, keep editing\n ╰───╯\n"
+	require.Equal(t, "Do you want to proceed?", lastLine(menu, true))
+	require.Equal(t, "2. No, keep editing", lastLine(menu, false))
+	require.Equal(t, "2. No, keep editing", lastLine("2. No, keep editing\n", true))
+	require.Empty(t, lastLine("──\n\n", false))
+}
+
 // The health callback fires once per flip, not once per call: the daemon
 // broadcasts each flip as a SummarizerHealth event to every client.
 func TestWorker_HealthCallbackFiresOnFlipsOnly(t *testing.T) {

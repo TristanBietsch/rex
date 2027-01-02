@@ -2,6 +2,7 @@ package summarizer
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -72,4 +73,29 @@ func specific(tok string, clauseStart bool) bool {
 		return true
 	}
 	return !clauseStart && strings.ContainsFunc(tok[:size], unicode.IsUpper)
+}
+
+// screenMarks are the bullets and gutters agent TUIs put before a line.
+const screenMarks = " \t⏺⎿●•◦✻✽✶✳✢└├│❯›>*-·"
+
+// lastLine is what is stored instead of an ungrounded reply: the newest line
+// of screen with words in it. A session waiting for the user prefers its
+// newest question, because the last line is often a menu option.
+func lastLine(screen string, waiting bool) string {
+	lines := strings.Split(screen, "\n")
+	slices.Reverse(lines)
+	last := ""
+	for _, l := range lines {
+		l = strings.TrimLeft(strings.TrimSpace(l), screenMarks)
+		if letterCount(l) < 3 {
+			continue
+		}
+		if !waiting || strings.HasSuffix(l, "?") {
+			return l
+		}
+		if last == "" {
+			last = l
+		}
+	}
+	return last
 }

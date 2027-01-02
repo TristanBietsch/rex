@@ -1,0 +1,6 @@
+⏺ Read(docs/engine.md)
+  ⎿  PreToolUse:Bash hook succeeded
+  ⎿  Read 80 lines
+⏺ Search(pattern: "retry", path: "internal/engine")
+  ⎿  Found 4 files
+⏺ Bash(go test ./internal/engine/...)
