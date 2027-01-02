@@ -2,8 +2,11 @@ package summarizer
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -105,8 +108,8 @@ func TestSummarize_ShortScreenSkipsModel(t *testing.T) {
 	require.Equal(t, 0, f.count())
 }
 
-// The worker never stores an invented line, and a near-empty screen costs
-// no model call.
+// The worker never stores an invented line (it stores the last screen line
+// instead), and a near-empty screen costs no model call.
 func TestWorker_InventedLineNotStored(t *testing.T) {
 	f := newFakeOllama(t, func(_ int, w http.ResponseWriter) bool {
 		_, _ = io.WriteString(w, `{"response":"`+inventedLines[0]+`"}`)
@@ -123,7 +126,57 @@ func TestWorker_InventedLineNotStored(t *testing.T) {
 	require.Eventually(t, func() bool { return f.count() >= 1 }, 2*time.Second, 10*time.Millisecond)
 	time.Sleep(50 * time.Millisecond)
 	sess, _ := st.Get("sess-aaaa")
-	require.Empty(t, sess.Summary().Description)
+	require.NotContains(t, sess.Summary().Description, "Stripe")
+	require.Equal(t, "Updated app/sync/retry.ts with 3 additions and 1 removal", sess.Summary().Description)
+}
+
+// describe runs one worker request for screen against a model that answers
+// reply, and returns the description that was stored.
+func describe(t *testing.T, screen, reply string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"response": reply})
+	}))
+	defer srv.Close()
+	st, sess := newTestStoreWithSession("sess-grnd")
+	cfg := Defaults()
+	cfg.BaseURL = srv.URL
+	w := New(cfg, st, transcriptStub(screen))
+	w.handle(context.Background(), sess.ID, pendingReq{since: time.Now()})
+	return sess.Summary().Description
+}
+
+func recordedScreen(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/grounding/worker.txt")
+	require.NoError(t, err)
+	return string(raw)
+}
+
+// A rejected reply stores the newest screen line, not nothing.
+func TestWorker_UngroundedReplyFallsBackToLastLine(t *testing.T) {
+	screen := recordedScreen(t)
+	for name, reply := range map[string]string{
+		"copied example": "Waiting: approve the release branch, the changelog and version bump commits and all 48 tests pass",
+		"unseen file":    "Reading internal/engine/retry.go",
+		"unseen name":    "Running Stripe checks",
+		"unseen count":   "Running go test — 3 failures",
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, "Bash(go test ./internal/engine/...)", describe(t, screen, reply))
+		})
+	}
+}
+
+func TestWorker_GroundedReplyIsKept(t *testing.T) {
+	screen := recordedScreen(t)
+	for _, reply := range []string{
+		"Running go test ./internal/engine/...",
+		"Searching internal/engine for retry — found 4 files",
+		"Reading docs/engine.md, then testing the engine",
+	} {
+		require.Equal(t, reply, describe(t, screen, reply))
+	}
 }
 
 func TestWorker_ShortScreenSkipsModel(t *testing.T) {

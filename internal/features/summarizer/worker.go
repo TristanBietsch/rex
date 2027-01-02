@@ -336,8 +336,8 @@ func (w *Worker) handle(ctx context.Context, id string, req pendingReq) {
 
 	cleaned := Clean(resp, prompt.MaxRunes, snap.ToolID)
 	if cleaned != "" && !grounded(cleaned, in) {
-		slog.Debug("summarizer: rejected_ungrounded", "session", id)
-		cleaned = ""
+		slog.Info("summarizer: ungrounded_reply", "session", id)
+		cleaned = Clean(lastLine(in.Text, snap.State == protocol.StateNeedsInput), prompt.MaxRunes, snap.ToolID)
 	}
 	slog.Debug("summarizer: response", "session", id, "duration_ms", elapsed.Milliseconds(), "chars_out", len([]rune(cleaned)))
 	if cleaned == "" {
